@@ -1,4 +1,4 @@
-import type { MyPrStatus, Need, PullRequest, RawInputs, Session, Stage, WorkItem } from "./types";
+import type { MyPrStatus, Need, NeedKind, PullRequest, RawInputs, Session, Stage, WorkItem } from "./types";
 
 export function keyFor(branch: string, pattern: RegExp): { key: string; kind: "ticket" | "adhoc" } {
   const m = branch.match(pattern);
@@ -66,6 +66,59 @@ export function myPrStatus(itemKey: string, pr: PullRequest): MyPrStatus {
   };
 }
 
+const TEAM_ONLY_PRIORITY = 4.5;
+
+/**
+ * Whose move is a PR someone asked me to review, and does my review still matter?
+ * GitHub's reviewDecision can't say: one outstanding change request hides every approval.
+ */
+export function reviewRequestNeed(
+  pr: PullRequest,
+  viewer: string | undefined,
+  required: number,
+): { kind: NeedKind; priority: number; detail: string } {
+  const lastCommit = pr.lastCommitAt ? Date.parse(pr.lastCommitAt) : 0;
+  const blockers = blockingChanges(pr);
+  const mine = viewer ? pr.reviews.find((r) => r.author === viewer) : undefined;
+  const others = pr.reviews.filter((r) => r.author !== viewer);
+  const approvals = others.filter((r) => r.state === "APPROVED");
+  const addressed = others.filter((r) => r.state === "CHANGES_REQUESTED" && !blockers.includes(r.author)).map((r) => r.author);
+  const viaTeam = !!viewer && !pr.requestedReviewers.includes(viewer);
+  const team = pr.requestedReviewers.filter((r) => r.startsWith("@")).join(", ");
+  const asReview = (detail: string) =>
+    viaTeam
+      ? { kind: "review" as const, priority: TEAM_ONLY_PRIORITY, detail: [detail, `via ${team || "a team"}`].filter(Boolean).join(", ") }
+      : { kind: "review" as const, priority: 1, detail };
+
+  // D: someone's change request is newer than the last commit: the author's move.
+  if (blockers.length) return { kind: "review-blocked", priority: 5.6, detail: `waiting on author (changes requested by ${blockers.join(", ")})` };
+
+  // B, C: I reviewed before and I'm asked again: a re-review that is mine.
+  if (mine?.state === "CHANGES_REQUESTED") return asReview("re-review: new commits since you requested changes");
+  if (mine?.state === "APPROVED") return asReview("re-review requested after your approval");
+
+  // E, F: enough approvals already: my review is optional.
+  const stale = approvals.filter((a) => Date.parse(a.submittedAt) < lastCommit).map((a) => a.author);
+  const approvedBy = approvals.map((a) => (stale.includes(a.author) ? `${a.author} (before the latest commits)` : a.author));
+  if (pr.reviewDecision === "APPROVED" || approvals.length >= required) {
+    const by = approvedBy.length ? ` by ${approvedBy.join(", ")}` : "";
+    const next = addressed.length ? ` · ${addressed.join(", ")} to re-review new commits` : "";
+    return { kind: "review-approved", priority: 5.5, detail: `already approved${by}${next}` };
+  }
+
+  // H: some approvals, not enough.
+  if (approvals.length) {
+    const more = required - approvals.length;
+    return asReview(`${more} more approval${more === 1 ? "" : "s"} needed (approved by ${approvedBy.join(", ")})`);
+  }
+
+  // G: someone's change request was addressed and nobody has approved: my approval could unblock it.
+  if (addressed.length) return asReview(`new commits since ${addressed.join(", ")} requested changes`);
+
+  // A: nobody has weighed in.
+  return asReview("");
+}
+
 function prNeeds(item: WorkItem, pr: PullRequest, ticket: string | undefined): Need[] {
   const links = { ticket, pr: pr.url };
   const label = `${pr.repo.split("/")[1]} #${pr.number}`;
@@ -73,7 +126,10 @@ function prNeeds(item: WorkItem, pr: PullRequest, ticket: string | undefined): N
   const out: Need[] = [];
   const blockers = blockingChanges(pr);
   if (blockers.length > 0) {
-    out.push({ kind: "changes", priority: 2, itemKey: item.key, summary: item.title, detail: `${label} changes requested by ${blockers.join(", ")}`, links, target: workspaceTarget(item) ?? toPr });
+    // Only bots asking for changes gets its own kind, so it can have its own playbook.
+    const bots = new Set(pr.reviews.filter((r) => r.bot).map((r) => r.author));
+    const kind = blockers.every((b) => bots.has(b)) ? "bot-changes" : "changes";
+    out.push({ kind, priority: 2, itemKey: item.key, summary: item.title, detail: `${label} changes requested by ${blockers.join(", ")}`, links, target: workspaceTarget(item) ?? toPr });
   }
   if (pr.ci === "FAILURE" || pr.ci === "ERROR") {
     out.push({ kind: "ci", priority: 3, itemKey: item.key, summary: item.title, detail: `${label} CI failing`, links, target: workspaceTarget(item) ?? toPr });
@@ -162,15 +218,9 @@ export function buildSnapshot(raw: RawInputs): { items: WorkItem[]; needs: Need[
   for (const pr of raw.reviewRequests) {
     const { key, kind: keyKind } = keyFor(pr.branch, raw.keyPattern);
     const label = `${pr.repo.split("/")[1]} #${pr.number} by ${pr.author}`;
-    const blockers = blockingChanges(pr);
-    const reRequested = pr.reviewDecision === "CHANGES_REQUESTED" && blockers.length === 0;
-    const [kind, priority, detail]: [Need["kind"], number, string] =
-      blockers.length > 0 ? ["review-blocked", 5.6, `${label}, waiting on author (changes requested by ${blockers.join(", ")})`]
-      : pr.reviewDecision === "APPROVED" ? ["review-approved", 5.5, `${label}, already approved`]
-      : reRequested ? ["review", 1, `${label}, re-review: new commits since changes requested`]
-      : ["review", 1, label];
+    const r = reviewRequestNeed(pr, raw.viewer, raw.requiredApprovals?.(pr.repo) ?? 1);
     needs.push({
-      kind, priority, itemKey: key, summary: pr.title, detail,
+      kind: r.kind, priority: r.priority, itemKey: key, summary: pr.title, detail: r.detail ? `${label}, ${r.detail}` : label,
       links: { ticket: ticketLink(key, keyKind, items.get(key), raw.browseUrl), pr: pr.url },
       target: { type: "url", url: pr.url },
     });

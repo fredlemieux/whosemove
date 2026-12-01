@@ -50,12 +50,16 @@ function toPrs(port: string, value: unknown): PullRequest[] {
   });
 }
 
-export function toCodeHost(value: unknown): { myPrs: PullRequest[]; reviewRequests: PullRequest[] } {
+export function toCodeHost(value: unknown): { myPrs: PullRequest[]; reviewRequests: PullRequest[]; viewer?: string } {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error(`command (codeHost): expected a JSON object { myPrs, reviewRequests }`);
   }
   const v = value as Record<string, unknown>;
-  return { myPrs: toPrs("codeHost.myPrs", v.myPrs ?? []), reviewRequests: toPrs("codeHost.reviewRequests", v.reviewRequests ?? []) };
+  return {
+    myPrs: toPrs("codeHost.myPrs", v.myPrs ?? []),
+    reviewRequests: toPrs("codeHost.reviewRequests", v.reviewRequests ?? []),
+    viewer: typeof v.viewer === "string" ? v.viewer : undefined,
+  };
 }
 
 export function toSessions(value: unknown): Session[] {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildAdapter } from "../src/adapters/registry";
-import { parseConfig } from "../src/config";
+import { approvalsFor, parseConfig } from "../src/config";
 
 describe("parseConfig", () => {
   describe("with an empty object", () => {
@@ -69,5 +69,19 @@ describe("buildAdapter", () => {
     test("collects nothing", async () => {
       expect(await buildAdapter("tickets", { adapter: "none" }).collect({ now: 0, env: {} })).toEqual([]);
     });
+  });
+});
+
+describe("approvalsFor", () => {
+  test("defaults to one approval", () => {
+    expect(approvalsFor(parseConfig({}), "acme/app")).toBe(1);
+  });
+
+  test("uses a repo's own setting", () => {
+    expect(approvalsFor(parseConfig({ requiredApprovals: { "acme/app": 2 } }), "acme/app")).toBe(2);
+  });
+
+  test("falls back to the * setting", () => {
+    expect(approvalsFor(parseConfig({ requiredApprovals: { "*": 3 } }), "acme/other")).toBe(3);
   });
 });

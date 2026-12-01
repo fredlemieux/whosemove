@@ -7,6 +7,7 @@ const bold = c(1);
 const BADGE: Record<Need["kind"], string> = {
   review: "⏳ REVIEW ",
   changes: "✋ CHANGES",
+  "bot-changes": "🤖 BOT    ",
   ci: "🔴 CI     ",
   agent: "💬 AGENT  ",
   merge: "✅ MERGE  ",

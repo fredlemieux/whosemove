@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { CACHE_PATH, type Config } from "./config";
+import { approvalsFor, CACHE_PATH, type Config } from "./config";
 import { adapterEnv } from "./adapters/env";
 import { buildAdapter } from "./adapters/registry";
 import type { AdapterContext, AdapterOptions, PortName, Ports } from "./adapters/types";
@@ -45,7 +45,7 @@ export async function collect(cfg: Config): Promise<Snapshot> {
   const host = tryWire("codeHost", cfg, now, errors);
   const tk = tryWire("tickets", cfg, now, errors);
   const ss = tryWire("sessions", cfg, now, errors);
-  const noPrs = { myPrs: [], reviewRequests: [] };
+  const noPrs: { myPrs: never[]; reviewRequests: never[]; viewer?: string } = { myPrs: [], reviewRequests: [] };
   const [worktrees, prs, tickets, rawSessions] = await Promise.all([
     wt ? attempt(wt.label, errors, () => wt.adapter.collect(wt.ctx), []) : [],
     host ? attempt(host.label, errors, () => host.adapter.collect(host.ctx), noPrs) : noPrs,
@@ -59,6 +59,8 @@ export async function collect(cfg: Config): Promise<Snapshot> {
     now,
     staleAfterMs: cfg.staleAfterHours * 3_600_000,
     browseUrl: tk?.adapter.browseUrl,
+    viewer: prs.viewer,
+    requiredApprovals: (repo) => approvalsFor(cfg, repo),
   });
   return {
     schemaVersion: SCHEMA_VERSION, generatedAt: new Date().toISOString(),

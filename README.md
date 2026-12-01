@@ -33,6 +33,20 @@ Everything is joined on the **ticket key** in the branch name (`ABC-12-paginate`
 - **Opens each item where it lives.** `work go <n>` opens a PR in the browser, focuses an agent's terminal tab, or opens a stale branch's worktree.
 - **Or hands it to an agent.** `work go <n> --session` starts (or refocuses) an agent session for that item with a prompt that fits it: review this PR, address these review comments, fix this CI failure.
 
+## Whose move is a review?
+
+GitHub's overall review status hides approvals as soon as anyone requests changes, so `work` reads the individual reviews:
+
+| Situation | Shown as |
+|---|---|
+| Nobody has reviewed; or someone's change request was addressed and nobody approved; or approved but the repo needs more approvals | ⏳ REVIEW, top |
+| You requested changes (or approved) earlier and are asked again | ⏳ REVIEW, "re-review" |
+| Someone's change request is newer than the last commit | ⏸️ waiting on the author |
+| Enough approvals (stale ones count, and are labelled) | 👍 REVIEW+, low, naming who moves next |
+| Requested only through a team | ⏳ REVIEW, below individual requests |
+
+Change requests from bots (e.g. CodeRabbit) block like anyone's. On your own PRs they show as 🤖 BOT, with their own `bot-changes` playbook.
+
 ## Commands
 
 ```
@@ -63,7 +77,7 @@ With no extra config it starts `claude "<prompt>"` in the repo's main checkout (
 "checkout": { "strategy": "worktree", "path": "~/dev/worktrees/{repoName}/{branch}" }
 ```
 
-- **playbooks**: a prompt per kind of need (`review`, `review-approved`, `changes`, `ci`, `stale`, `merge`), merged over the defaults; `null` turns one off. Placeholders: `{url} {repo} {number} {branch} {author} {title} {key} {worktree}`, and `{where}`, a sentence saying whether the PR's code really is at `{worktree}`. Slash commands and skills work, since a playbook is just the text you would type.
+- **playbooks**: a prompt per kind of need (`review`, `review-approved`, `changes`, `bot-changes`, `ci`, `stale`, `merge`), merged over the defaults; `null` turns one off. Placeholders: `{url} {repo} {number} {branch} {author} {title} {key} {worktree}`, and `{where}`, a sentence saying whether the PR's code really is at `{worktree}`. Slash commands and skills work, since a playbook is just the text you would type.
 - **agent.command**: how to start your agent. `{prompt}`, `{promptFile}` (the prompt written to a file), `{worktree}` and `{launchDir}` are filled shell-quoted. Examples: `codex {prompt}`, `aider --message {prompt}`, `claude "$(cat {promptFile})"`.
 - **agent.launchDir**: start the agent somewhere other than the code, e.g. a home directory whose config should always apply. Pair it with `--add-dir {worktree}` for Claude Code.
 - **checkout.strategy**: `none` (default; work in the repo as it is), `worktree` (a git worktree per PR: someone else's PR is fetched by `pull/<n>/head` and checked out detached; your own branch tracks origin and an existing local branch is never reset), or `command` (`checkout.run` is your own script; it prints the directory to use). `checkout.repos` maps `owner/name` to a local clone when the repo name alone doesn't match `worktrees.repos`.
@@ -195,6 +209,7 @@ The hook never blocks and prints nothing. A session counts as asking when its la
 | `cacheTtlSeconds` | `60` | how long a snapshot is reused |
 | `worktrees` / `codeHost` / `tickets` / `sessions` | `git` / `github` / `none` / `none` | adapter per port |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see above |
+| `requiredApprovals` | `1` | approvals after which a review asked of you becomes optional; a number or `{ "owner/name": 2, "*": 1 }` |
 
 Environment: `WORK_CONFIG` (config path), `WORK_CACHE` (snapshot path), `WORK_SESSIONS_DIR` (hook state), `WORK_LEDGER` (sessions `--session` launched), `WORK_PROMPTS_DIR` (prompt files).
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { blockingChanges, buildSnapshot, myPrStatus, deriveStage, keyFor } from "../src/engine";
+import { blockingChanges, reviewRequestNeed, buildSnapshot, myPrStatus, deriveStage, keyFor } from "../src/engine";
 import type { PullRequest, RawInputs, Worktree } from "../src/types";
 
 const PATTERN = /^(?:[\w-]+\/)?([A-Z][A-Z0-9]+-\d+)/;
@@ -267,8 +267,8 @@ describe("review requests with mixed reviews", () => {
   });
 
   describe("author pushed after the changes request", () => {
-    test("is a normal review, flagged as a re-review", () => {
-      expect(reviewNeed([approval, changesBeforeCommit])).toMatchObject({ kind: "review", priority: 1 });
+    test("is already approved, so my review is optional", () => {
+      expect(reviewNeed([approval, changesBeforeCommit])).toMatchObject({ kind: "review-approved", priority: 5.5 });
     });
   });
 });
@@ -325,5 +325,136 @@ describe("buildSnapshot myPrs ordering", () => {
       myPrs: [pr({ number: 1, branch: "DEV-1-a" }), pr({ number: 2, branch: "DEV-2-b", ci: "FAILURE" })],
     }));
     expect(myPrs.map((p) => p.pr.number)).toEqual([2, 1]);
+  });
+});
+
+describe("reviewRequestNeed", () => {
+  // Last commit: 2026-11-29. Reviews before it predate the latest code.
+  const ME = "me-reviewer";
+  const review = (author: string, state: string, submittedAt: string, bot = false) => ({ author, state, submittedAt, bot });
+  const approvedBefore = review("alice", "APPROVED", "2026-11-28T00:00:00Z");
+  const approvedAfter = review("alice", "APPROVED", "2026-11-30T00:00:00Z");
+  const changesAddressed = review("carol", "CHANGES_REQUESTED", "2026-11-28T00:00:00Z");
+  const changesOutstanding = review("carol", "CHANGES_REQUESTED", "2026-11-30T00:00:00Z");
+  const requested = (over: Partial<PullRequest> = {}) =>
+    pr({ author: "teammate", reviewDecision: "REVIEW_REQUIRED", requestedReviewers: [ME], ...over });
+  const need = (over: Partial<PullRequest> = {}, required = 1) => reviewRequestNeed(requested(over), ME, required);
+
+  describe("A: nobody has reviewed", () => {
+    test("is my review, at the top", () => {
+      expect(need()).toMatchObject({ kind: "review", priority: 1 });
+    });
+
+    test("adds nothing to the detail", () => {
+      expect(need().detail).toBe("");
+    });
+  });
+
+  describe("B: I requested changes and the author pushed since", () => {
+    test("is my re-review, at the top", () => {
+      const mine = review(ME, "CHANGES_REQUESTED", "2026-11-28T00:00:00Z");
+      expect(need({ reviews: [mine], reviewDecision: "CHANGES_REQUESTED" })).toMatchObject({ kind: "review", priority: 1, detail: "re-review: new commits since you requested changes" });
+    });
+  });
+
+  describe("C: I approved and was asked again", () => {
+    test("is my re-review, even though the PR is approved", () => {
+      const mine = review(ME, "APPROVED", "2026-11-28T00:00:00Z");
+      expect(need({ reviews: [mine], reviewDecision: "APPROVED" })).toMatchObject({ kind: "review", detail: "re-review requested after your approval" });
+    });
+  });
+
+  describe("D: someone's change request is newer than the last commit", () => {
+    test("waits on the author", () => {
+      expect(need({ reviews: [approvedBefore, changesOutstanding] }).kind).toBe("review-blocked");
+    });
+  });
+
+  describe("D: a bot's change request is newer than the last commit", () => {
+    test("also waits on the author", () => {
+      expect(need({ reviews: [review("coderabbitai", "CHANGES_REQUESTED", "2026-11-30T00:00:00Z", true)] }).kind).toBe("review-blocked");
+    });
+  });
+
+  describe("E: GitHub says approved", () => {
+    test("is optional for me", () => {
+      expect(need({ reviewDecision: "APPROVED", reviews: [approvedAfter] })).toMatchObject({ kind: "review-approved", priority: 5.5 });
+    });
+
+    test("names the approver", () => {
+      expect(need({ reviewDecision: "APPROVED", reviews: [approvedAfter] }).detail).toBe("already approved by alice");
+    });
+  });
+
+  describe("F: approved, and someone else's change request has been addressed", () => {
+    const f = () => need({ reviewDecision: "CHANGES_REQUESTED", reviews: [approvedBefore, changesAddressed] });
+
+    test("is optional for me despite GitHub saying changes requested", () => {
+      expect(f().kind).toBe("review-approved");
+    });
+
+    test("labels an approval older than the latest commits", () => {
+      expect(f().detail).toContain("alice (before the latest commits)");
+    });
+
+    test("says whose move it is", () => {
+      expect(f().detail).toContain("carol to re-review new commits");
+    });
+  });
+
+  describe("G: a change request was addressed and nobody has approved", () => {
+    test("is my review, at the top", () => {
+      expect(need({ reviewDecision: "CHANGES_REQUESTED", reviews: [changesAddressed] })).toMatchObject({ kind: "review", priority: 1, detail: "new commits since carol requested changes" });
+    });
+  });
+
+  describe("H: approved, but the repo needs more approvals", () => {
+    test("is my review, at the top", () => {
+      expect(need({ reviews: [approvedAfter] }, 2)).toMatchObject({ kind: "review", priority: 1 });
+    });
+
+    test("says how many more are needed", () => {
+      expect(need({ reviews: [approvedAfter] }, 2).detail).toBe("1 more approval needed (approved by alice)");
+    });
+  });
+
+  describe("when I'm only requested through a team", () => {
+    test("ranks below individual requests and agents", () => {
+      expect(need({ requestedReviewers: ["@platform"] }).priority).toBeGreaterThan(4);
+    });
+
+    test("names the team", () => {
+      expect(need({ requestedReviewers: ["@platform"] }).detail).toBe("via @platform");
+    });
+  });
+
+  describe("without my login", () => {
+    test("treats the request as individual", () => {
+      expect(reviewRequestNeed(requested({ requestedReviewers: ["@platform"] }), undefined, 1).priority).toBe(1);
+    });
+  });
+});
+
+describe("my PR with changes requested", () => {
+  const needsFor = (reviews: PullRequest["reviews"]) =>
+    buildSnapshot(inputs({ myPrs: [pr({ reviewDecision: "CHANGES_REQUESTED", reviews })] })).needs.filter((n) => n.priority === 2);
+
+  describe("only by a bot", () => {
+    test("is a bot-changes need, for its own playbook", () => {
+      expect(needsFor([{ author: "coderabbitai", state: "CHANGES_REQUESTED", submittedAt: "2026-11-30T00:00:00Z", bot: true }])[0]?.kind).toBe("bot-changes");
+    });
+
+    test("ranks with human change requests", () => {
+      expect(needsFor([{ author: "coderabbitai", state: "CHANGES_REQUESTED", submittedAt: "2026-11-30T00:00:00Z", bot: true }])[0]?.priority).toBe(2);
+    });
+  });
+
+  describe("by a bot and a person", () => {
+    test("is a normal changes need", () => {
+      expect(needsFor([
+        { author: "coderabbitai", state: "CHANGES_REQUESTED", submittedAt: "2026-11-30T00:00:00Z", bot: true },
+        { author: "carol", state: "CHANGES_REQUESTED", submittedAt: "2026-11-30T00:00:00Z" },
+      ])[0]?.kind).toBe("changes");
+    });
   });
 });

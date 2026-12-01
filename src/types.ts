@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export type CiState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED" | null;
 export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null;
@@ -31,7 +31,7 @@ export interface PullRequest {
   updatedAt: string;
   author: string;
   /** Latest approve/request-changes review per reviewer. */
-  reviews: { author: string; state: "APPROVED" | "CHANGES_REQUESTED" | string; submittedAt: string }[];
+  reviews: { author: string; state: "APPROVED" | "CHANGES_REQUESTED" | string; submittedAt: string; bot?: boolean }[];
   lastCommitAt: string | null;
   /** Pending review requests (users or teams). */
   requestedReviewers: string[];
@@ -80,7 +80,7 @@ export interface WorkItem {
   stage: Stage;
 }
 
-export type NeedKind = "review" | "changes" | "ci" | "agent" | "merge" | "review-approved" | "review-blocked" | "stale";
+export type NeedKind = "review" | "changes" | "bot-changes" | "ci" | "agent" | "merge" | "review-approved" | "review-blocked" | "stale";
 
 export interface Need {
   kind: NeedKind;
@@ -116,4 +116,8 @@ export interface RawInputs {
   staleAfterMs: number;
   /** Tracker browse URL prefix; ticket keys without a fetched ticket link to `${browseUrl}/${key}`. */
   browseUrl?: string;
+  /** My login on the code host, to tell my own past reviews apart. */
+  viewer?: string;
+  /** Approvals a repo ("owner/name") needs before a review from me stops mattering. Default 1. */
+  requiredApprovals?: (repo: string) => number;
 }

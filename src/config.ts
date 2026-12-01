@@ -36,6 +36,10 @@ export const DEFAULT_PLAYBOOKS: Playbooks = {
     "Do not post comments or push anything; report back to me.",
   "review-approved":
     "Pull request {url} is already approved by someone else. Skim it for anything the approver may have missed and report back. Do not post comments.",
+  "bot-changes":
+    'A code-review bot requested changes on my pull request {url}: "{title}". {where} ' +
+    "Work through each of its unresolved comments: fix the ones that are right, and reply briefly to the ones that are not, saying why. " +
+    "Run the tests and summarise what you changed and what you pushed back on. Do not push until I confirm.",
   changes:
     'Reviewers requested changes on my pull request {url}: "{title}". {where} ' +
     "Read the review comments, address each one, run the tests, and summarise what you changed. Do not push until I confirm.",
@@ -56,6 +60,8 @@ export interface Config {
   agent: AgentConfig;
   checkout: CheckoutConfig;
   playbooks: Playbooks;
+  /** Approvals after which my review is optional: a number, or { "owner/name": n, "*": default }. */
+  requiredApprovals: number | Record<string, number>;
 }
 
 export const PORTS: PortName[] = ["worktrees", "codeHost", "tickets", "sessions"];
@@ -71,6 +77,7 @@ const DEFAULTS: Config = {
   agent: { command: "claude {prompt}" },
   checkout: { strategy: "none" },
   playbooks: DEFAULT_PLAYBOOKS,
+  requiredApprovals: 1,
 };
 
 export const CONFIG_PATH = process.env.WORK_CONFIG ?? join(homedir(), ".config/work/config.json");
@@ -98,6 +105,12 @@ export function parseConfig(raw: Record<string, unknown>): Config {
   if (cfg.checkout.strategy === "command" && !cfg.checkout.run) throw new Error(`checkout.strategy "command" needs checkout.run`);
   if (typeof cfg.agent.command !== "string" || !cfg.agent.command.trim()) throw new Error(`agent.command must be a command line`);
   return cfg;
+}
+
+/** Approvals needed for a repo under the config's requiredApprovals. */
+export function approvalsFor(cfg: Pick<Config, "requiredApprovals">, repo: string): number {
+  const r = cfg.requiredApprovals;
+  return typeof r === "number" ? r : (r[repo] ?? r["*"] ?? 1);
 }
 
 export function loadConfig(): Config {
