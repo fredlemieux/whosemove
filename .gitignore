@@ -1,3 +1,17 @@
 node_modules
+
+# Secrets
 .env
+.env.*
 *.env
+
+# Personal configs: copy work.config.example.json to ~/.config/work/config.json instead
+config.json
+work.config.json
+*.config.local.json
+*.local.json
+!work.config.example.json
+
+# Editors
+.idea/
+.vscode/
