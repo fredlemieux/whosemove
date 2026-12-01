@@ -1,0 +1,14 @@
+{
+  "keyPattern": "^(?:[\\w-]+/)?([A-Z][A-Z0-9]+-\\d+)",
+  "staleAfterHours": 48,
+  "cacheTtlSeconds": 60,
+  "worktrees": { "adapter": "git", "repos": { "app": "~/dev/my-org/app" } },
+  "codeHost": { "adapter": "github", "query": "org:my-org" },
+  "tickets": {
+    "adapter": "jira",
+    "baseUrl": "https://my-org.atlassian.net",
+    "envFile": "~/.config/work/.env",
+    "jql": "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
+  },
+  "sessions": { "adapter": "claude-hook" }
+}

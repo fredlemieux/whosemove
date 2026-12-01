@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { type CmuxNotification, mergeSessions, waitingWorkspaces } from "../src/adapters/cmux";
+
+const NOW = Date.parse("2026-11-30T12:00:00Z");
+const HOUR = 3_600_000;
+const RECENT = 24 * HOUR;
+
+const note = (over: Partial<CmuxNotification> = {}): CmuxNotification => ({
+  workspace_id: "ws-1",
+  created_at: "2026-11-30T11:00:00Z",
+  is_read: false,
+  subtitle: "Waiting",
+  body: "Claude is waiting for your input",
+  ...over,
+});
+
+describe("waitingWorkspaces", () => {
+  describe("when the latest notification is an unread wait", () => {
+    test("counts the workspace as waiting", () => {
+      expect(waitingWorkspaces([note()], NOW, RECENT).has("ws-1")).toBe(true);
+    });
+  });
+
+  describe("when a recent wait has been marked read without a reply", () => {
+    test("still counts the workspace as waiting", () => {
+      expect(waitingWorkspaces([note({ is_read: true })], NOW, RECENT).has("ws-1")).toBe(true);
+    });
+  });
+
+  describe("when a read wait is older than the recency window", () => {
+    test("drops the workspace", () => {
+      const old = note({ is_read: true, created_at: "2026-11-20T11:00:00Z" });
+      expect(waitingWorkspaces([old], NOW, RECENT).has("ws-1")).toBe(false);
+    });
+  });
+
+  describe("when an old wait is still unread", () => {
+    test("keeps the workspace", () => {
+      const old = note({ created_at: "2026-11-20T11:00:00Z" });
+      expect(waitingWorkspaces([old], NOW, RECENT).has("ws-1")).toBe(true);
+    });
+  });
+
+  describe("when a newer non-wait notification follows a wait", () => {
+    let notes: CmuxNotification[];
+
+    beforeEach(() => {
+      notes = [
+        note({ created_at: "2026-11-30T09:00:00Z" }),
+        note({ created_at: "2026-11-30T10:00:00Z", subtitle: "Completed in .claude", body: "Done" }),
+      ];
+    });
+
+    test("uses the latest notification and drops the workspace", () => {
+      expect(waitingWorkspaces(notes, NOW, RECENT).has("ws-1")).toBe(false);
+    });
+  });
+});
+
+describe("mergeSessions", () => {
+  const cmux = [
+    { workspaceRef: "workspace:1", workspaceId: "ws-1", title: "DEV-1 tab", cwd: "/home", waiting: true, source: "cmux" as const },
+    { workspaceRef: "workspace:2", workspaceId: "ws-2", title: "Other", cwd: "/home", waiting: true, source: "cmux" as const },
+  ];
+  const hook = [{ sessionId: "s", state: "finished" as const, cwd: "/wt/DEV-1", workspaceId: "ws-1", updatedAt: "2026-11-30T11:00:00Z" }];
+
+  test("lets hook state override cmux's guess for the same workspace", () => {
+    const merged = mergeSessions(cmux, hook);
+    expect(merged.find((s) => s.workspaceId === "ws-1")?.waiting).toBe(false);
+  });
+
+  test("uses the hook's real cwd", () => {
+    expect(mergeSessions(cmux, hook).find((s) => s.workspaceId === "ws-1")?.cwd).toBe("/wt/DEV-1");
+  });
+
+  test("keeps the cmux fallback for workspaces without hook state", () => {
+    expect(mergeSessions(cmux, hook).find((s) => s.workspaceId === "ws-2")?.waiting).toBe(true);
+  });
+
+  test("labels a blocked session as needing permission", () => {
+    const blocked = [{ ...hook[0]!, state: "blocked" as const }];
+    expect(mergeSessions(cmux, blocked)[0]?.question).toBe("needs permission");
+  });
+});

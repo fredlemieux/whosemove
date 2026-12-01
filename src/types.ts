@@ -1,0 +1,115 @@
+export const SCHEMA_VERSION = 1;
+
+export type CiState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED" | null;
+export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null;
+
+export type Stage =
+  | "ready"
+  | "building"
+  | "pr-draft"
+  | "in-review"
+  | "changes-requested"
+  | "approved"
+  | "unknown";
+
+export interface Worktree {
+  repo: string; // local repo name, e.g. "data"
+  path: string;
+  branch: string;
+  lastCommitAt: number | null; // epoch ms
+}
+
+export interface PullRequest {
+  repo: string; // "owner/name"
+  number: number;
+  title: string;
+  url: string;
+  branch: string;
+  draft: boolean;
+  reviewDecision: ReviewDecision;
+  ci: CiState;
+  updatedAt: string;
+  author: string;
+  /** Latest approve/request-changes review per reviewer. */
+  reviews: { author: string; state: "APPROVED" | "CHANGES_REQUESTED" | string; submittedAt: string }[];
+  lastCommitAt: string | null;
+  /** Pending review requests (users or teams). */
+  requestedReviewers: string[];
+}
+
+export interface MyPrStatus {
+  itemKey: string;
+  pr: PullRequest;
+  status: string;
+  /** Who has to act next. */
+  waitingOn: "me" | "reviewers";
+  /** When the current wait started (ISO), for "waiting on reviewers". */
+  since: string | null;
+}
+
+export interface Ticket {
+  key: string;
+  title: string;
+  status: string;
+  statusCategory: "new" | "indeterminate" | "done" | string;
+  url: string;
+}
+
+export interface Session {
+  workspaceRef: string;
+  title: string;
+  cwd: string;
+  waiting: boolean; // asking or blocked on the user
+  workspaceId?: string;
+  /** From the session-state hook when present: what the agent is asking. */
+  question?: string;
+  /** Which adapter reported it, e.g. "hook", "cmux", "command". */
+  source: string;
+}
+
+export interface WorkItem {
+  key: string; // ticket key, or branch name for ad-hoc work
+  kind: "ticket" | "adhoc";
+  title: string;
+  ticket: Ticket | null;
+  worktrees: Worktree[];
+  prs: PullRequest[];
+  sessions: Session[];
+  stage: Stage;
+}
+
+export type NeedKind = "review" | "changes" | "ci" | "agent" | "merge" | "review-approved" | "review-blocked" | "stale";
+
+export interface Need {
+  kind: NeedKind;
+  priority: number; // lower = more urgent
+  itemKey: string;
+  summary: string;
+  detail: string;
+  /** Clickable links for renderers. Optional: absent when unknown. */
+  links: { ticket?: string; pr?: string };
+  target: { type: "workspace"; ref: string; cwd?: string } | { type: "url"; url: string } | { type: "worktree"; path: string; name: string };
+}
+
+export interface Snapshot {
+  schemaVersion: typeof SCHEMA_VERSION;
+  generatedAt: string;
+  items: WorkItem[];
+  reviewRequests: PullRequest[];
+  needs: Need[];
+  myPrs: MyPrStatus[];
+  errors: string[];
+}
+
+export interface RawInputs {
+  worktrees: Worktree[];
+  myPrs: PullRequest[];
+  reviewRequests: PullRequest[];
+  tickets: Ticket[];
+  sessions: Session[];
+  keyPattern: RegExp;
+  now: number;
+  staleAfterMs: number;
+  /** Tracker browse URL prefix; ticket keys without a fetched ticket link to `${browseUrl}/${key}`. */
+  browseUrl?: string;
+}

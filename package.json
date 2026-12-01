@@ -1,0 +1,11 @@
+{
+  "name": "whosemove",
+  "version": "0.1.0",
+  "description": "What needs you next, across PRs, tickets, worktrees and coding-agent sessions",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "work": "src/cli.ts" },
+  "engines": { "bun": ">=1.1" },
+  "scripts": { "test": "bun test", "typecheck": "tsc --noEmit" },
+  "devDependencies": { "@types/bun": "latest", "typescript": "^5.6.0" }
+}

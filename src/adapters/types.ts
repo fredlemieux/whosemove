@@ -1,0 +1,46 @@
+import type { PullRequest, Session, Ticket, Worktree } from "../types";
+
+/**
+ * Options for one port, straight from config.json. `adapter` picks the implementation;
+ * every other key is that adapter's own option. Two options work on every adapter:
+ * `envFile` (a path or list of .env files) and, where an adapter reads secrets, `env`
+ * (maps the adapter's variable names to yours).
+ */
+export type AdapterOptions = { adapter: string } & Record<string, unknown>;
+
+export interface AdapterContext {
+  now: number;
+  /** process.env merged with this adapter's envFile(s). Shell variables win. */
+  env: Record<string, string | undefined>;
+}
+
+export interface WorktreeSource {
+  collect(ctx: AdapterContext): Promise<Worktree[]>;
+}
+
+export interface CodeHost {
+  collect(ctx: AdapterContext): Promise<{ myPrs: PullRequest[]; reviewRequests: PullRequest[] }>;
+}
+
+export interface TicketSource {
+  collect(ctx: AdapterContext): Promise<Ticket[]>;
+  /** Prefix for ticket links when a key has no fetched ticket, e.g. https://acme.atlassian.net/browse */
+  browseUrl?: string;
+}
+
+export interface SessionSource {
+  collect(ctx: AdapterContext): Promise<Session[]>;
+  /** Bring an existing session to the front (`work go` on an agent item). */
+  focus?(ref: string, ctx: AdapterContext): Promise<void>;
+  /** Start a session in a worktree (`work go` on a stale item). */
+  open?(path: string, name: string, ctx: AdapterContext): Promise<void>;
+}
+
+export interface Ports {
+  worktrees: WorktreeSource;
+  codeHost: CodeHost;
+  tickets: TicketSource;
+  sessions: SessionSource;
+}
+
+export type PortName = keyof Ports;
