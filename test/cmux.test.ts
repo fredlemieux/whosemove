@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { type CmuxNotification, cleanTitle, mergeSessions, parseCreatedRef, tabTitles, waitingWorkspaces } from "../src/adapters/cmux";
+import { agentInForeground, tabTtys, type CmuxNotification, cleanTitle, mergeSessions, parseCreatedRef, tabTitles, waitingWorkspaces } from "../src/adapters/cmux";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const HOUR = 3_600_000;
@@ -135,5 +135,33 @@ describe("mergeSessions with tab titles", () => {
 
   test("falls back to the workspace title without one", () => {
     expect(mergeSessions(cmux, hook)[0]?.title).toBe("Group 3");
+  });
+});
+
+describe("agentInForeground", () => {
+  const claudeRunning = ["Ss   /usr/bin/login", "S    -/bin/zsh", "S+   /Users/me/.local/bin/claude", "S+   /usr/bin/python"].join("\n");
+  const claudeExited = ["Ss   /usr/bin/login", "S+   -/bin/zsh"].join("\n");
+
+  test("accepts a tab where the agent is in the foreground", () => {
+    expect(agentInForeground(claudeRunning, ["claude"])).toBe(true);
+  });
+
+  test("refuses a tab where the shell is back in the foreground", () => {
+    expect(agentInForeground(claudeExited, ["claude"])).toBe(false);
+  });
+
+  test("refuses an agent that is only in the background", () => {
+    expect(agentInForeground("S+   -/bin/zsh\nSN   /Users/me/.local/bin/claude", ["claude"])).toBe(false);
+  });
+
+  test("matches the process name exactly, not a substring", () => {
+    expect(agentInForeground("S+   /usr/bin/claude-wrapper", ["claude"])).toBe(false);
+  });
+});
+
+describe("tabTtys", () => {
+  test("maps each tab to its terminal", () => {
+    const tree = { windows: [{ panes: [{ surfaces: [{ ref: "surface:1", id: "SF-1", tty: "ttys001" }] }] }] };
+    expect(tabTtys(tree).get("SF-1")).toBe("ttys001");
   });
 });

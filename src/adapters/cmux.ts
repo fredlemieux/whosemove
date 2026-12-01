@@ -101,11 +101,24 @@ export function mergeSessions(cmux: Session[], hook: SessionState[], tabs: Map<s
 /**
  * `cmux` adapter. Workspaces + waiting notifications, upgraded by the Claude Code
  * session-state hook where it has run. Options: agentRecentHours (default 24),
- * claudeHook (default true).
+ * claudeHook (default true), agentProcesses (default ["claude"]: what `work serve` accepts
+ * as an agent in the foreground before typing into a tab).
  */
 export function cmuxAdapter(opts: AdapterOptions): SessionSource {
   const recentMs = (typeof opts.agentRecentHours === "number" ? opts.agentRecentHours : 24) * 3_600_000;
   const useHook = opts.claudeHook !== false;
+  const agentNames = Array.isArray(opts.agentProcesses) ? (opts.agentProcesses as string[]) : ["claude"];
+
+  /** Refuses unless an agent is in the foreground of that tab, checked right before typing. */
+  async function assertAgent(surface: string | undefined, env: Record<string, string | undefined>) {
+    if (!surface) throw new Error("only an agent's own tab can be typed into, and this session's tab isn't known");
+    const tty = tabTtys(JSON.parse(await run(["cmux", "--json", "tree", "--id-format", "both"], { env }))).get(surface);
+    if (!tty || !/^ttys?\d+$/.test(tty)) throw new Error("couldn't find that tab's terminal");
+    const ps = await run(["ps", "-t", tty, "-o", "stat=,comm="], { env }).catch(() => "");
+    if (!agentInForeground(ps, agentNames)) {
+      throw new Error(`no agent (${agentNames.join(", ")}) is running in that tab any more, so the text would go to the shell. Nothing was sent.`);
+    }
+  }
   return {
     async collect(ctx) {
       const cmux = await collectSessions(ctx.now, recentMs, ctx.env);
@@ -127,6 +140,7 @@ export function cmuxAdapter(opts: AdapterOptions): SessionSource {
       return run(["cmux", "read-screen", "--workspace", ref, ...(surface ? ["--surface", surface] : []), "--lines", String(lines)], { env: ctx.env });
     },
     async send(ref, ctx, surface, input) {
+      await assertAgent(surface, ctx.env);
       const target = ["--workspace", ref, ...(surface ? ["--surface", surface] : [])];
       if ("text" in input) await run(["cmux", "send", ...target, "--", input.text], { env: ctx.env });
       else await run(["cmux", "send-key", ...target, "--", input.key], { env: ctx.env });
@@ -145,6 +159,37 @@ export function cmuxAdapter(opts: AdapterOptions): SessionSource {
       }
     },
   };
+}
+
+/** Every tab's tty by surface id, from `cmux --json tree --id-format both`. */
+export function tabTtys(tree: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== "object") return;
+    const o = v as Record<string, unknown>;
+    if (typeof o.ref === "string" && o.ref.startsWith("surface:") && typeof o.id === "string" && typeof o.tty === "string") {
+      out.set(o.id, o.tty);
+    }
+    Object.values(o).forEach(walk);
+  };
+  walk(tree);
+  return out;
+}
+
+/**
+ * Whether an agent owns the terminal right now: one of its processes is in the foreground
+ * process group (`+` in ps STAT). When the agent has exited, the shell is in the foreground
+ * instead, and typed text would run as a command.
+ * `ps` is the output of `ps -t <tty> -o stat=,comm=`.
+ */
+export function agentInForeground(ps: string, agentNames: string[]): boolean {
+  return ps.split("\n").some((line) => {
+    const m = line.trim().match(/^(\S+)\s+(.+)$/);
+    if (!m || !m[1]!.includes("+")) return false;
+    const name = m[2]!.trim().split("/").pop()!;
+    return agentNames.includes(name);
+  });
 }
 
 /** `cmux new-workspace` prints "OK workspace:33". */

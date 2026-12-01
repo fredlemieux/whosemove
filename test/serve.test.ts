@@ -121,6 +121,25 @@ describe("work serve API", () => {
     test("refuses a session that isn't in the snapshot", async () => {
       expect((await req("POST", "/api/send", { session: "SF-OTHER", key: "enter" })).status).toBe(404);
     });
+
+    describe("to a workspace with no agent recorded by the hook", () => {
+      beforeEach(() => {
+        deps.snapshot = () => snap([session({ source: "cmux", surfaceId: undefined, workspaceRef: "workspace:9" })]);
+      });
+
+      test("refuses to type into it", async () => {
+        expect((await req("POST", "/api/send", { session: "workspace:9", text: "ls" })).status).toBe(403);
+      });
+
+      test("sends nothing", async () => {
+        await req("POST", "/api/send", { session: "workspace:9", text: "ls" });
+        expect(calls).toEqual([]);
+      });
+
+      test("refuses to read its screen", async () => {
+        expect((await req("GET", "/api/screen?session=workspace:9")).status).toBe(403);
+      });
+    });
   });
 
   describe("POST /api/focus", () => {

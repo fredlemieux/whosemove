@@ -103,7 +103,8 @@ It prints a link with a pairing token: open it once on the tablet, then **Share 
 
 - It listens on `127.0.0.1` unless you choose a host. Use a private network such as [Tailscale](https://tailscale.com) (encrypted, nothing exposed to the internet); don't bind it to a public interface.
 - Every API call needs the token (`~/.config/work/serve-token`, owner-only; delete it to issue a new one).
-- The page sends **actions, never commands**: `go` on an item, a key from a fixed list (no Cmd shortcuts), or printable text into a session that is in the current snapshot.
+- The page sends **actions, never commands**: `go` on an item, a key from a fixed list (no Cmd shortcuts), or printable text into an agent session the Claude Code hook recorded.
+- **Typing only reaches a live agent.** Right before every key or reply, `work` checks that the agent (`claude` by default; cmux option `agentProcesses`) is the foreground process in that tab. If the agent has exited, the tab is just a shell where text would run as a command, so it refuses and sends nothing.
 
 Reading and typing into terminals needs a sessions adapter that supports it (`cmux` does).
 

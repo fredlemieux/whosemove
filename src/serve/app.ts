@@ -107,6 +107,7 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
       case "GET /api/screen": {
         const s = findSession(deps.snapshot(), url.searchParams.get("session"));
         if (!s) return fail(404, "no such session");
+        if (s.source !== "hook" || !s.surfaceId) return fail(403, "only agent sessions can be read");
         const read = deps.sessions.adapter.read;
         if (!read) return fail(501, "this sessions adapter can't read sessions");
         const lines = Math.min(Math.max(Number(url.searchParams.get("lines")) || 60, 5), 300);
@@ -117,6 +118,8 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         const b = await body(req);
         const s = findSession(deps.snapshot(), b.session);
         if (!s) return fail(404, "no such session");
+        // Only agent tabs the hook recorded: a plain workspace is just a shell.
+        if (s.source !== "hook" || !s.surfaceId) return fail(403, "only agent sessions can be typed into");
         const send = deps.sessions.adapter.send;
         if (!send) return fail(501, "this sessions adapter can't type into sessions");
         if (b.key !== undefined) {
