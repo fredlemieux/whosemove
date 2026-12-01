@@ -165,4 +165,41 @@ describe("executeLaunch", () => {
       expect(existsSync(opened)).toBe(false);
     });
   });
+  describe("reporting what it did", () => {
+    let logged: string[];
+    const log = (l: string) => { logged.push(l); };
+
+    beforeEach(() => {
+      logged = [];
+    });
+
+    test("returns the ref the sessions adapter gave the new session", async () => {
+      const r = await executeLaunch(setup(pr({}), "review"), sessions, { dryRun: false, trustPr: false, ledgerPath, log });
+      expect(r.ref).toBe("workspace:77");
+    });
+
+    test("returns the directory it checked out", async () => {
+      const r = await executeLaunch(setup(pr({}), "review"), sessions, { dryRun: false, trustPr: false, ledgerPath, log });
+      expect(r.workDir).toBe(join(root, "wt/feat-plain"));
+    });
+
+    test("sends its progress to the given log", async () => {
+      await executeLaunch(setup(pr({}), "review"), sessions, { dryRun: false, trustPr: false, ledgerPath, log });
+      expect(logged[0]).toStartWith("→ ");
+    });
+
+    test("returns the prompt on a dry run", async () => {
+      const r = await executeLaunch(setup(pr({}), "review"), sessions, { dryRun: true, trustPr: false, ledgerPath, log });
+      expect(r.prompt).toContain("https://gh/acme/app/pull/7");
+    });
+  });
+
+  describe("when a session must open through the adapter but the adapter can't open one", () => {
+    test("refuses instead of running the agent in this terminal", async () => {
+      const noOpen: Wired<"sessions"> = { ...sessions, adapter: commandSessions({ adapter: "command", run: "echo []" }) };
+      await expect(
+        executeLaunch(setup(pr({}), "review"), noOpen, { dryRun: true, trustPr: false, ledgerPath, requireAdapter: true }),
+      ).rejects.toThrow("can't open sessions");
+    });
+  });
 });

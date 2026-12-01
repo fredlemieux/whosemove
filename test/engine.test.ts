@@ -23,7 +23,7 @@ const inputs = (over: Partial<RawInputs> = {}): RawInputs => ({
 describe("keyFor", () => {
   describe("when the branch starts with a ticket key", () => {
     test("returns the key as a ticket", () => {
-      expect(keyFor("NFW-707-p4-flat-controllers", PATTERN)).toEqual({ key: "NFW-707", kind: "ticket" });
+      expect(keyFor("ABC-707-p4-flat-controllers", PATTERN)).toEqual({ key: "ABC-707", kind: "ticket" });
     });
   });
 

@@ -4,6 +4,7 @@ import { cachedSnapshot, snapshot, wire } from "./collect";
 import { loadConfig } from "./config";
 import { executeLaunch } from "./launch/execute";
 import { findNeed, parseSelector, planSession } from "./launch/go";
+import { describeJump, jumpFor } from "./launch/jump";
 import { readLedger } from "./launch/ledger";
 import { renderBoard, renderNext } from "./render";
 import type { Need, Snapshot } from "./types";
@@ -15,7 +16,9 @@ const USAGE = `work - what needs you, across tickets, PRs and sessions
   work board [--refresh]          every work item by stage
   work go <n|KEY|pr:N>            jump to item n from the last \`work next\`, a ticket key, or a PR number
   work go <...> --session|-s      find or start an agent session for item n, with its playbook prompt
-       [--dry-run] [--trust-pr]   show what it would do / launch even if the PR changes Claude config
+       [--dry-run]                show what go would do, without doing it
+       [--json]                   print the result as JSON (for GUIs and scripts)
+       [--trust-pr]               launch even if the PR changes Claude config
        [--new]                    start a fresh session even if one is running for this item
   work status --json [--refresh]  the snapshot other tools read
   work update                     update this install to the latest version`;
@@ -46,18 +49,31 @@ async function update() {
   for (const c of r.commits) console.log(`  ${c}`);
 }
 
-async function goSession(need: Need, snap: Snapshot, flags: { dryRun: boolean; trustPr: boolean; forceNew: boolean }) {
+type GoFlags = { session: boolean; dryRun: boolean; trustPr: boolean; forceNew: boolean; json: boolean };
+
+/** What `work go --json` prints: the item, the action, and whether it ran. */
+type GoResult = { ok: true; dryRun: boolean; itemKey: string; need: { kind: string; detail: string; priority: number } } & Record<string, unknown>;
+
+const needSummary = (need: Need) => ({ kind: need.kind, detail: need.detail, priority: need.priority });
+
+async function goSession(need: Need, snap: Snapshot, flags: GoFlags, log: (l: string) => void): Promise<Record<string, unknown>> {
   const cfg = loadConfig();
   const sessions = wire("sessions", cfg.sessions);
   const p = await planSession({ need, snap, cfg, sessions, ledger: readLedger(), cwd: process.cwd(), forceNew: flags.forceNew });
-  if (p.action === "launch") return executeLaunch(p, sessions, flags);
-  console.log(`→ ${need.itemKey}: focusing its session (${p.why})`);
-  if (flags.dryRun) return;
+  if (p.action === "launch") return { ...(await executeLaunch(p, sessions, { ...flags, log, requireAdapter: flags.json })) };
+  log(`→ ${need.itemKey}: focusing its session (${p.why})`);
+  const focus = { action: "focus-session", ref: p.ref, ...(p.surface ? { surface: p.surface } : {}), why: p.why };
+  if (flags.dryRun) return focus;
   if (sessions.adapter.focus) await sessions.adapter.focus(p.ref, sessions.ctx, p.surface);
-  else console.log(`  (this sessions adapter can't focus sessions; ref ${p.ref})`);
+  else {
+    log(`  (this sessions adapter can't focus sessions; ref ${p.ref})`);
+    return { action: "none", reason: "this sessions adapter can't focus sessions", ref: p.ref };
+  }
+  return focus;
 }
 
-async function go(which: string | undefined, all: boolean, flags: { session: boolean; dryRun: boolean; trustPr: boolean; forceNew: boolean }) {
+async function go(which: string | undefined, all: boolean, flags: GoFlags): Promise<GoResult> {
+  const log = flags.json ? () => {} : (l: string) => console.log(l);
   if (!which) throw new Error("Which item? Use `work go <n>` (a number from `work next`), `work go <KEY>` (e.g. ABC-123) or `work go pr:<number>`.");
   const sel = parseSelector(which);
   // A position refers to the list you last saw; a key or PR is resolved against a fresh list.
@@ -71,17 +87,18 @@ async function go(which: string | undefined, all: boolean, flags: { session: boo
       : `Nothing needs you for "${which}", and it has no open PR or worktree of yours.`,
     );
   }
-  if (flags.session) return goSession(need, snap, flags);
-  const t = need.target;
+  const base = { ok: true as const, dryRun: flags.dryRun, itemKey: need.itemKey, need: needSummary(need) };
+  if (flags.session) return { ...base, ...(await goSession(need, snap, flags, log)) };
+
   const { adapter: sessions, ctx } = wire("sessions", loadConfig().sessions);
-  console.log(`→ ${need.itemKey}: ${need.detail}`);
-  if (t.type === "url") await run(openUrlCommand(t.url));
-  else if (t.type === "workspace" && t.ref && sessions.focus) await sessions.focus(t.ref, ctx, t.surface);
-  else if (t.type === "worktree" && sessions.open) await sessions.open(t.path, t.name, ctx);
-  else {
-    const dir = t.type === "worktree" ? t.path : t.cwd;
-    console.log(dir ? `  cd ${dir}` : "  (this sessions adapter can't jump to a session)");
-  }
+  const j = jumpFor(need, { focus: !!sessions.focus, open: !!sessions.open });
+  log(`→ ${need.itemKey}: ${need.detail}`);
+  if (flags.dryRun) log(describeJump(j));
+  else if (j.action === "open-url") await run(openUrlCommand(j.url));
+  else if (j.action === "focus-session") await sessions.focus!(j.ref, ctx, j.surface);
+  else if (j.action === "open-worktree") await sessions.open!(j.path, j.name, ctx);
+  else log(describeJump(j));
+  return { ...base, ...j };
 }
 
 async function main() {
@@ -110,13 +127,24 @@ async function main() {
       console.log(JSON.stringify(await snapshot(loadConfig(), refresh), null, 2));
       break;
     case "go":
-      await go(rest.find((a) => !a.startsWith("-")), all, {
-        session: rest.includes("--session") || rest.includes("-s"),
-        dryRun: rest.includes("--dry-run"),
-        trustPr: rest.includes("--trust-pr"),
-        forceNew: rest.includes("--new"),
-      });
+    {
+      const json = rest.includes("--json");
+      try {
+        const r = await go(rest.find((a) => !a.startsWith("-")), all, {
+          session: rest.includes("--session") || rest.includes("-s"),
+          dryRun: rest.includes("--dry-run"),
+          trustPr: rest.includes("--trust-pr"),
+          forceNew: rest.includes("--new"),
+          json,
+        });
+        if (json) console.log(JSON.stringify(r, null, 2));
+      } catch (e) {
+        if (!json) throw e;
+        console.log(JSON.stringify({ ok: false, error: (e as Error).message }, null, 2));
+        process.exitCode = 1;
+      }
       break;
+    }
     default:
       console.log(USAGE);
   }

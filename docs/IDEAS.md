@@ -29,7 +29,7 @@ Ideas that came up while designing whosemove and are not built yet. Each one is 
 
 ## Other views on the snapshot
 
-`work status --json` is the contract. Views read it and never write it, so the engine and the views can change separately (bump `schemaVersion` only for breaking changes).
+`work status --json` is the contract. Views read it and never write it, and act through `work go <KEY|pr:N> [-s] --json`, so the engine and the views can change separately (bump `schemaVersion` only for breaking changes).
 
 - **A Work tab in a worktree dashboard** that reads the snapshot and hides itself when whosemove is not installed.
 - **A menu bar or sidebar badge** showing the needs count, with jump-to-session.
@@ -41,6 +41,7 @@ Ideas that came up while designing whosemove and are not built yet. Each one is 
 For reference, ideas from the same discussion that are done:
 
 - Ranked `work next` queue, `work board`, `work go`, `work status --json`
+- `work go --json` and `--dry-run` for scripts and GUIs
 - Clickable ticket and PR links (OSC 8)
 - Session-state hook: working / asking / blocked / finished, with the real working directory, so sessions attach to the right item
 - Whose-move review logic: changes requested after the last commit waits on the author; already approved reviews ranked low

@@ -6,6 +6,23 @@ import { recordLaunch } from "./ledger";
 import { type Checkout, claudeConfigFiles, type Plan, render } from "./plan";
 
 type LaunchPlan = Extract<Plan, { action: "launch" }>;
+type Log = (line: string) => void;
+
+/** What a launch did, or would do with --dry-run. */
+export interface LaunchResult {
+  action: "launch-session";
+  itemKey: string;
+  kind: string;
+  /** null on a dry run with checkout.run, which only reports the directory when it runs. */
+  workDir: string | null;
+  launchDir: string;
+  prompt: string;
+  command: string;
+  /** "adapter": opened through the sessions adapter; "terminal": ran in this terminal. */
+  via: "adapter" | "terminal";
+  /** The new session's ref, when the adapter reported one. */
+  ref?: string;
+}
 
 const git = (dir: string, args: string[]) => run(["git", "-C", dir, ...args]);
 
@@ -29,20 +46,20 @@ function describe(p: LaunchPlan): string[] {
   return lines;
 }
 
-async function doCheckout(c: Checkout, p: LaunchPlan): Promise<string> {
+async function doCheckout(c: Checkout, p: LaunchPlan, log: Log): Promise<string> {
   if (c.type === "command") {
     const out = (await sh(c.line)).trim().split("\n").at(-1)?.trim() ?? "";
     if (!out || !existsSync(out)) throw new Error(`checkout.run must print an existing directory; got "${out}"`);
     return out;
   }
   if (existsSync(c.path)) {
-    console.log(`  reusing ${c.path}`);
+    log(`  reusing ${c.path}`);
     return c.path;
   }
   await git(c.repoDir, c.fetch);
   const branchExists = c.addExisting && (await git(c.repoDir, ["branch", "--list", p.vars.branch!])).trim() !== "";
   await git(c.repoDir, branchExists ? c.addExisting! : c.add);
-  console.log(`  checked out ${c.path}`);
+  log(`  checked out ${c.path}`);
   return c.path;
 }
 
@@ -61,19 +78,28 @@ export async function prConfigChanges(workDir: string): Promise<string[]> {
 export async function executeLaunch(
   p: LaunchPlan,
   sessions: Wired<"sessions">,
-  opts: { dryRun: boolean; trustPr: boolean; ledgerPath?: string },
-): Promise<void> {
-  console.log(`→ ${p.description} (${p.itemKey})`);
-  for (const l of describe(p)) console.log(l);
+  opts: { dryRun: boolean; trustPr: boolean; ledgerPath?: string; log?: Log; requireAdapter?: boolean },
+): Promise<LaunchResult> {
+  const log = opts.log ?? ((l: string) => console.log(l));
+  const via = sessions.adapter.open ? "adapter" : "terminal";
+  if (via === "terminal" && opts.requireAdapter) {
+    throw new Error("This sessions adapter can't open sessions, so the agent would run in this terminal. Configure a sessions adapter with open.");
+  }
+  const result = (workDir: string | null, r: ReturnType<typeof render>, ref?: string): LaunchResult => ({
+    action: "launch-session", itemKey: p.itemKey, kind: p.kind, workDir, launchDir: r.launchDir,
+    prompt: r.prompt, command: r.command, via, ...(ref ? { ref } : {}),
+  });
+  log(`→ ${p.description} (${p.itemKey})`);
+  for (const l of describe(p)) log(l);
   if (opts.dryRun) {
     const preview = render(p, p.workDir ?? "{worktree}");
-    console.log(`  prompt:      ${preview.prompt}`);
-    console.log(`  command:     ${preview.command}`);
-    console.log(sessions.adapter.open ? `  opens via:   sessions adapter, recorded for find-or-focus` : `  runs in:     this terminal`);
-    return;
+    log(`  prompt:      ${preview.prompt}`);
+    log(`  command:     ${preview.command}`);
+    log(via === "adapter" ? `  opens via:   sessions adapter, recorded for find-or-focus` : `  runs in:     this terminal`);
+    return result(p.workDir, preview);
   }
 
-  const workDir = p.checkout ? await doCheckout(p.checkout, p) : p.workDir!;
+  const workDir = p.checkout ? await doCheckout(p.checkout, p, log) : p.workDir!;
 
   if (p.checkConfig) {
     let changed: string[];
@@ -105,11 +131,12 @@ export async function executeLaunch(
       itemKey: p.itemKey, kind: p.kind, ref: handle?.ref, id: handle?.id,
       workDir, launchDir: r.launchDir, launchedAt: new Date().toISOString(),
     }, opts.ledgerPath);
-    console.log(`  launched ${handle?.ref ?? "session"} in ${r.launchDir}`);
-    return;
+    log(`  launched ${handle?.ref ?? "session"} in ${r.launchDir}`);
+    return result(workDir, r, handle?.ref);
   }
 
-  console.log(`  starting in ${r.launchDir}\n`);
+  log(`  starting in ${r.launchDir}\n`);
   const proc = Bun.spawn(["sh", "-c", r.command], { cwd: r.launchDir, stdio: ["inherit", "inherit", "inherit"] });
   process.exitCode = await proc.exited;
+  return result(workDir, r);
 }

@@ -54,13 +54,30 @@ work next [--all] [--refresh]   ranked list of things waiting on you (--all incl
 work board [--refresh]          every work item by stage
 work go <n|KEY|pr:N>            open an item where it lives: the PR, the agent's tab, the worktree
 work go <...> --session | -s    find or start an agent session for it, with its playbook prompt
-     --dry-run                  show where it would run and the exact prompt, change nothing
+     --dry-run                  show what go would do (with -s: where and the exact prompt), change nothing
+     --json                     print the result as JSON instead of text
      --trust-pr                 launch even though the PR changes Claude Code config
      --new                      start a fresh session even if one is already running for the item
 work status --json [--refresh]  the full snapshot, for other tools and agents
+work update                     update this install to the latest version
 ```
 
 Results are cached for `cacheTtlSeconds`; `--refresh` forces a fresh pull.
+
+### Building on it: scripts and GUIs
+
+Everything `work` shows and does is available as JSON, so a menu-bar app, an editor panel or a web page can sit on top without reimplementing anything:
+
+- **Read:** `work status --json` is the whole snapshot: `needs` (ranked, with `kind`, `detail`, `priority` and a `target`), `items`, `reviewRequests`, `myPrs`, `sessions`, and `errors` from any adapter that failed. `schemaVersion` changes when the shape does.
+- **Act:** `work go <KEY|pr:N> [-s] --json` does the action and prints what it did; add `--dry-run` to get the same answer without doing it. Address items by key or PR number, since positions can change between calls.
+
+```json
+{ "ok": true, "dryRun": false, "itemKey": "ABC-123",
+  "need": { "kind": "ci", "detail": "app #42 CI failing", "priority": 3 },
+  "action": "focus-session", "ref": "workspace:7", "why": "already launched 2026-12-01 11:40" }
+```
+
+`action` is one of `open-url`, `focus-session`, `open-worktree`, `launch-session` (with `workDir`, `launchDir`, `prompt`, `command` and the new session's `ref`), `cd`, or `none`. On failure it prints `{ "ok": false, "error": "..." }` and exits 1. With `--json`, `-s` never runs an agent in the calling process: it needs a sessions adapter that can open sessions.
 
 `<n>` is a number from the last `work next`, so it means what you saw. `<KEY>` is a ticket key (any case), resolved against a fresh list, so it can't drift when the ranking changes: the safer form for scripts and agents, e.g. `work go ABC-123 -s`. A key that needs nothing right now still reaches its PR or worktree. `pr:N` (or `#N`, if your shell doesn't treat `#` as a comment) goes to any open PR of yours or awaiting your review, including ones in "Your PRs" that are waiting on reviewers; a bare number bigger than the list is read the same way.
 
