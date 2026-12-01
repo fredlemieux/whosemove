@@ -56,6 +56,8 @@ export interface PlanInput {
   cfg: Pick<Config, "agent" | "checkout" | "playbooks" | "worktrees">;
   ledger: Launch[];
   cwd: string;
+  /** Start a fresh session even if one is already running for this item. */
+  forceNew?: boolean;
 }
 
 /** Fills {name} placeholders with plain text (for prompts). Unknown ones are left visible. */
@@ -108,17 +110,17 @@ function worktreeCheckout(pr: PullRequest, kind: NeedKind, repoDir: string, path
 }
 
 /** Decides what `work go <n> --session` does. Pure: no I/O. */
-export function plan({ need, snapshot, cfg, ledger, cwd }: PlanInput): Plan {
+export function plan({ need, snapshot, cfg, ledger, cwd, forceNew = false }: PlanInput): Plan {
   if (need.kind === "agent") {
     if (need.target.type === "workspace" && need.target.ref) return { action: "focus", ref: need.target.ref, why: "the agent is already waiting on you" };
     throw new Error("This agent's session can't be focused by the current sessions adapter.");
   }
 
-  const live = liveLaunch(ledger, snapshot.sessions, need.itemKey, need.kind);
+  const live = forceNew ? undefined : liveLaunch(ledger, snapshot.sessions, need.itemKey, need.kind);
   if (live) return { action: "focus", ref: live.session.workspaceRef || live.launch.ref || live.launch.id!, why: `already launched ${live.launch.launchedAt.slice(0, 16).replace("T", " ")}` };
 
   const item = snapshot.items.find((i) => i.key === need.itemKey);
-  const working = item?.sessions.find((s) => s.workspaceRef);
+  const working = forceNew ? undefined : item?.sessions.find((s) => s.workspaceRef);
   if (working) return { action: "focus", ref: working.workspaceRef, why: "an agent is already working in this item's worktree" };
 
   const playbook = cfg.playbooks[need.kind];

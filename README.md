@@ -56,6 +56,7 @@ work go <n>                     open item n where it lives: the PR, the agent's 
 work go <n> --session | -s      find or start an agent session for item n, with its playbook prompt
      --dry-run                  show where it would run and the exact prompt, change nothing
      --trust-pr                 launch even though the PR changes Claude Code config
+     --new                      start a fresh session even if one is already running for the item
 work status --json [--refresh]  the full snapshot, for other tools and agents
 ```
 
@@ -79,7 +80,7 @@ With no extra config it starts `claude "<prompt>"` in the repo's main checkout (
 
 - **playbooks**: a prompt per kind of need (`review`, `review-approved`, `changes`, `bot-changes`, `ci`, `stale`, `merge`), merged over the defaults; `null` turns one off. Placeholders: `{url} {repo} {number} {branch} {author} {title} {key} {worktree}`, and `{where}`, a sentence saying whether the PR's code really is at `{worktree}`. Slash commands and skills work, since a playbook is just the text you would type.
 - **agent.command**: how to start your agent. `{prompt}`, `{promptFile}` (the prompt written to a file), `{worktree}` and `{launchDir}` are filled shell-quoted. Examples: `codex {prompt}`, `aider --message {prompt}`, `claude "$(cat {promptFile})"`.
-- **agent.launchDir**: start the agent somewhere other than the code, e.g. a home directory whose config should always apply. Pair it with `--add-dir {worktree}` for Claude Code.
+- **agent.launchDir**: start the agent somewhere other than the code, e.g. a home directory whose config should always apply. For Claude Code, add the code with `--add-dir`, **after** the prompt: `"claude {prompt} --add-dir {worktree}"`. `--add-dir` takes several directories, so a prompt placed after it would be read as another directory; `work` refuses a command like that.
 - **checkout.strategy**: `none` (default; work in the repo as it is), `worktree` (a git worktree per PR: someone else's PR is fetched by `pull/<n>/head` and checked out detached; your own branch tracks origin and an existing local branch is never reset), or `command` (`checkout.run` is your own script; it prints the directory to use). `checkout.repos` maps `owner/name` to a local clone when the repo name alone doesn't match `worktrees.repos`.
 
 Where the session opens is up to the `sessions` adapter: a new cmux workspace, a tmux window via a `command` adapter's `open` template (`{command}` is the agent command), or, with no adapter that can open sessions, right here in your current terminal.

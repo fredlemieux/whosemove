@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildAdapter } from "../src/adapters/registry";
-import { approvalsFor, parseConfig } from "../src/config";
+import { approvalsFor, parseConfig, promptSwallowedBy } from "../src/config";
 
 describe("parseConfig", () => {
   describe("with an empty object", () => {
@@ -83,5 +83,43 @@ describe("approvalsFor", () => {
 
   test("falls back to the * setting", () => {
     expect(approvalsFor(parseConfig({ requiredApprovals: { "*": 3 } }), "acme/other")).toBe(3);
+  });
+});
+
+describe("promptSwallowedBy", () => {
+  describe("when {prompt} follows --add-dir's value", () => {
+    test("names --add-dir", () => {
+      expect(promptSwallowedBy("claude --add-dir {worktree} {prompt}")).toBe("--add-dir");
+    });
+  });
+
+  describe("when {prompt} comes first", () => {
+    test("finds nothing", () => {
+      expect(promptSwallowedBy("claude {prompt} --add-dir {worktree}")).toBeUndefined();
+    });
+  });
+
+  describe("when -- separates the prompt", () => {
+    test("finds nothing", () => {
+      expect(promptSwallowedBy("claude --add-dir {worktree} -- {prompt}")).toBeUndefined();
+    });
+  });
+
+  describe("when a single-value flag comes before {prompt}", () => {
+    test("finds nothing", () => {
+      expect(promptSwallowedBy("claude --model opus {prompt}")).toBeUndefined();
+    });
+  });
+
+  describe("when the variadic flag uses = for its value", () => {
+    test("finds nothing", () => {
+      expect(promptSwallowedBy("claude --add-dir={worktree} {prompt}")).toBeUndefined();
+    });
+  });
+});
+
+describe("parseConfig with a prompt-swallowing agent command", () => {
+  test("throws with the fix", () => {
+    expect(() => parseConfig({ agent: { command: "claude --add-dir {worktree} {prompt}" } })).toThrow('claude {prompt} --add-dir {worktree}');
   });
 });

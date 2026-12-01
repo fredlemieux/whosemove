@@ -66,6 +66,21 @@ export interface Config {
   updateCheck: boolean;
 }
 
+/** Flags that take several values: anything after them, up to the next flag or --, is theirs. */
+const VARIADIC_FLAGS = ["--add-dir", "--allowed-tools", "--allowedTools", "--disallowed-tools", "--disallowedTools", "--mcp-config", "--betas"];
+
+/** The variadic flag that would swallow {prompt} in an agent command, if any. */
+export function promptSwallowedBy(command: string): string | undefined {
+  const tokens = command.trim().split(/\s+/);
+  const at = tokens.findIndex((t) => t.includes("{prompt}"));
+  for (let i = at - 1; i >= 0; i--) {
+    const t = tokens[i]!;
+    if (t === "--") return undefined;
+    if (t.startsWith("-")) return VARIADIC_FLAGS.includes(t.split("=")[0]!) && !t.includes("=") ? t : undefined;
+  }
+  return undefined;
+}
+
 export const PORTS: PortName[] = ["worktrees", "codeHost", "tickets", "sessions"];
 
 const DEFAULTS: Config = {
@@ -107,6 +122,13 @@ export function parseConfig(raw: Record<string, unknown>): Config {
   }
   if (cfg.checkout.strategy === "command" && !cfg.checkout.run) throw new Error(`checkout.strategy "command" needs checkout.run`);
   if (typeof cfg.agent.command !== "string" || !cfg.agent.command.trim()) throw new Error(`agent.command must be a command line`);
+  const swallowed = promptSwallowedBy(cfg.agent.command);
+  if (swallowed) {
+    throw new Error(
+      `agent.command puts {prompt} right after ${swallowed}, which takes several values, so the prompt would be read as one of them. ` +
+        `Put {prompt} first (e.g. "claude {prompt} ${swallowed} {worktree}") or add -- before it.`,
+    );
+  }
   return cfg;
 }
 

@@ -122,7 +122,7 @@ describe("plan", () => {
       input.cfg = parseConfig({
         worktrees: { adapter: "git", repos: { app: "/src/app" } },
         checkout: { strategy: "worktree", path: "/wt/{branch}" },
-        agent: { launchDir: "~/.claude", command: "claude --add-dir {worktree} {prompt}" },
+        agent: { launchDir: "~/.claude", command: "claude {prompt} --add-dir {worktree}" },
       });
     });
 
@@ -164,6 +164,14 @@ describe("plan", () => {
       input.ledger = [launched];
       input.snapshot = { ...input.snapshot, sessions: [session()] };
       expect(plan(input)).toMatchObject({ action: "focus", ref: "workspace:5" });
+    });
+  });
+
+  describe("when a launched session is running but I ask for a new one", () => {
+    test("launches anyway", () => {
+      input.ledger = [{ itemKey: "ABC-7", kind: "review", id: "UUID-5", workDir: "/w", launchDir: "/w", launchedAt: "2026-12-01T10:00:00Z" }];
+      input.snapshot = { ...input.snapshot, sessions: [session()] };
+      expect(plan({ ...input, forceNew: true }).action).toBe("launch");
     });
   });
 

@@ -16,6 +16,7 @@ const USAGE = `work - what needs you, across tickets, PRs and sessions
   work go <n>                     jump to item n from the last \`work next\`
   work go <n> --session|-s        find or start an agent session for item n, with its playbook prompt
        [--dry-run] [--trust-pr]   show what it would do / launch even if the PR changes Claude config
+       [--new]                    start a fresh session even if one is running for this item
   work status --json [--refresh]  the snapshot other tools read
   work update                     update this install to the latest version`;
 
@@ -45,10 +46,10 @@ async function update() {
   for (const c of r.commits) console.log(`  ${c}`);
 }
 
-async function goSession(need: Need, snap: Snapshot, flags: { dryRun: boolean; trustPr: boolean }) {
+async function goSession(need: Need, snap: Snapshot, flags: { dryRun: boolean; trustPr: boolean; forceNew: boolean }) {
   const cfg = loadConfig();
   const sessions = wire("sessions", cfg.sessions);
-  const p = plan({ need, snapshot: snap, cfg, ledger: readLedger(), cwd: process.cwd() });
+  const p = plan({ need, snapshot: snap, cfg, ledger: readLedger(), cwd: process.cwd(), forceNew: flags.forceNew });
   if (p.action === "launch") return executeLaunch(p, sessions, flags);
   console.log(`→ ${need.itemKey}: focusing its session (${p.why})`);
   if (flags.dryRun) return;
@@ -56,7 +57,7 @@ async function goSession(need: Need, snap: Snapshot, flags: { dryRun: boolean; t
   else console.log(`  (this sessions adapter can't focus sessions; ref ${p.ref})`);
 }
 
-async function go(n: number, all: boolean, flags: { session: boolean; dryRun: boolean; trustPr: boolean }) {
+async function go(n: number, all: boolean, flags: { session: boolean; dryRun: boolean; trustPr: boolean; forceNew: boolean }) {
   const snap = cachedSnapshot();
   if (!snap) throw new Error("No snapshot yet. Run `work next` first.");
   const needs = all ? snap.needs : snap.needs.filter((x) => x.kind !== "stale");
@@ -105,6 +106,7 @@ async function main() {
         session: rest.includes("--session") || rest.includes("-s"),
         dryRun: rest.includes("--dry-run"),
         trustPr: rest.includes("--trust-pr"),
+        forceNew: rest.includes("--new"),
       });
       break;
     default:
