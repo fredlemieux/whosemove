@@ -3,8 +3,8 @@ import { openUrlCommand, run } from "./adapters/exec";
 import { cachedSnapshot, snapshot, wire } from "./collect";
 import { loadConfig } from "./config";
 import { executeLaunch } from "./launch/execute";
+import { findNeed, planSession } from "./launch/go";
 import { readLedger } from "./launch/ledger";
-import { plan } from "./launch/plan";
 import { renderBoard, renderNext } from "./render";
 import type { Need, Snapshot } from "./types";
 import { checkForUpdate, checkInBackground, noticeLine, readUpdateState, runUpdate, shouldCheck, writeUpdateState } from "./update";
@@ -13,8 +13,8 @@ const USAGE = `work - what needs you, across tickets, PRs and sessions
 
   work next [--all] [--refresh]   ranked list of things waiting on you
   work board [--refresh]          every work item by stage
-  work go <n>                     jump to item n from the last \`work next\`
-  work go <n> --session|-s        find or start an agent session for item n, with its playbook prompt
+  work go <n|KEY>                 jump to item n from the last \`work next\`, or to a ticket key
+  work go <n|KEY> --session|-s    find or start an agent session for item n, with its playbook prompt
        [--dry-run] [--trust-pr]   show what it would do / launch even if the PR changes Claude config
        [--new]                    start a fresh session even if one is running for this item
   work status --json [--refresh]  the snapshot other tools read
@@ -49,7 +49,7 @@ async function update() {
 async function goSession(need: Need, snap: Snapshot, flags: { dryRun: boolean; trustPr: boolean; forceNew: boolean }) {
   const cfg = loadConfig();
   const sessions = wire("sessions", cfg.sessions);
-  const p = plan({ need, snapshot: snap, cfg, ledger: readLedger(), cwd: process.cwd(), forceNew: flags.forceNew });
+  const p = await planSession({ need, snap, cfg, sessions, ledger: readLedger(), cwd: process.cwd(), forceNew: flags.forceNew });
   if (p.action === "launch") return executeLaunch(p, sessions, flags);
   console.log(`→ ${need.itemKey}: focusing its session (${p.why})`);
   if (flags.dryRun) return;
@@ -57,12 +57,13 @@ async function goSession(need: Need, snap: Snapshot, flags: { dryRun: boolean; t
   else console.log(`  (this sessions adapter can't focus sessions; ref ${p.ref})`);
 }
 
-async function go(n: number, all: boolean, flags: { session: boolean; dryRun: boolean; trustPr: boolean; forceNew: boolean }) {
-  const snap = cachedSnapshot();
+async function go(which: string | undefined, all: boolean, flags: { session: boolean; dryRun: boolean; trustPr: boolean; forceNew: boolean }) {
+  if (!which) throw new Error("Which item? Use `work go <n>` with a number from `work next`, or `work go <KEY>`, e.g. `work go ABC-123`.");
+  // A number refers to the list you last saw; a key is resolved against a fresh list.
+  const snap = /^\d+$/.test(which) ? cachedSnapshot() : await snapshot(loadConfig(), false);
   if (!snap) throw new Error("No snapshot yet. Run `work next` first.");
-  const needs = all ? snap.needs : snap.needs.filter((x) => x.kind !== "stale");
-  const need: Need | undefined = needs[n - 1];
-  if (!need) throw new Error(`No item ${n}.`);
+  const need = findNeed(snap, which, all);
+  if (!need) throw new Error(/^\d+$/.test(which) ? `No item ${which} in the last \`work next\`.` : `Nothing needs you for "${which}".`);
   if (flags.session) return goSession(need, snap, flags);
   const t = need.target;
   const { adapter: sessions, ctx } = wire("sessions", loadConfig().sessions);
@@ -102,7 +103,7 @@ async function main() {
       console.log(JSON.stringify(await snapshot(loadConfig(), refresh), null, 2));
       break;
     case "go":
-      await go(Number(rest.find((a) => /^\d+$/.test(a))), all, {
+      await go(rest.find((a) => !a.startsWith("-")), all, {
         session: rest.includes("--session") || rest.includes("-s"),
         dryRun: rest.includes("--dry-run"),
         trustPr: rest.includes("--trust-pr"),

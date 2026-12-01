@@ -52,8 +52,8 @@ Change requests from bots (e.g. CodeRabbit) block like anyone's. On your own PRs
 ```
 work next [--all] [--refresh]   ranked list of things waiting on you (--all includes stale)
 work board [--refresh]          every work item by stage
-work go <n>                     open item n where it lives: the PR, the agent's tab, the worktree
-work go <n> --session | -s      find or start an agent session for item n, with its playbook prompt
+work go <n|KEY>                 open an item where it lives: the PR, the agent's tab, the worktree
+work go <n|KEY> --session | -s  find or start an agent session for it, with its playbook prompt
      --dry-run                  show where it would run and the exact prompt, change nothing
      --trust-pr                 launch even though the PR changes Claude Code config
      --new                      start a fresh session even if one is already running for the item
@@ -61,6 +61,8 @@ work status --json [--refresh]  the full snapshot, for other tools and agents
 ```
 
 Results are cached for `cacheTtlSeconds`; `--refresh` forces a fresh pull.
+
+`<n>` is a number from the last `work next`, so it means what you saw. `<KEY>` is a ticket key (any case), resolved against a fresh list, so it can't drift when the ranking changes: the safer form for scripts and agents, e.g. `work go ABC-123 -s`.
 
 ## Handing work to an agent: `--session`
 

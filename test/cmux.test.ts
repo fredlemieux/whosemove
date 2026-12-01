@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { type CmuxNotification, mergeSessions, parseCreatedRef, waitingWorkspaces } from "../src/adapters/cmux";
+import { type CmuxNotification, cleanTitle, mergeSessions, parseCreatedRef, tabTitles, waitingWorkspaces } from "../src/adapters/cmux";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const HOUR = 3_600_000;
@@ -97,5 +97,43 @@ describe("mergeSessions with a recorded tab", () => {
   test("keeps the hook's surface id", () => {
     const hook = [{ sessionId: "s", state: "asking" as const, cwd: "/x", workspaceId: "ws-1", surfaceId: "tab-9", updatedAt: "2026-11-30T11:00:00Z" }];
     expect(mergeSessions([], hook)[0]?.surfaceId).toBe("tab-9");
+  });
+});
+
+describe("cleanTitle", () => {
+  test("drops an agent's status glyph", () => {
+    expect(cleanTitle("✳ Fix CI")).toBe("Fix CI");
+  });
+
+  test("drops a spinner glyph", () => {
+    expect(cleanTitle("◐ THE ORCHESTRATOR")).toBe("THE ORCHESTRATOR");
+  });
+
+  test("keeps a plain title", () => {
+    expect(cleanTitle("SPLIT: run tests")).toBe("SPLIT: run tests");
+  });
+
+  test("keeps a title that is only symbols", () => {
+    expect(cleanTitle("~/")).toBe("~/");
+  });
+});
+
+describe("tabTitles", () => {
+  test("maps each tab's id to its title from the tree", () => {
+    const tree = { windows: [{ workspaces: [{ panes: [{ surfaces: [{ ref: "surface:7", id: "S-7", title: "✳ Review" }] }] }] }] };
+    expect(tabTitles(tree).get("S-7")).toBe("✳ Review");
+  });
+});
+
+describe("mergeSessions with tab titles", () => {
+  const hook = [{ sessionId: "s", state: "asking" as const, cwd: "/x", workspaceId: "ws-1", surfaceId: "tab-9", updatedAt: "2026-11-30T11:00:00Z" }];
+  const cmux = [{ workspaceRef: "workspace:1", workspaceId: "ws-1", title: "Group 3", cwd: "/x", waiting: false, source: "cmux" as const }];
+
+  test("names the session after its own tab", () => {
+    expect(mergeSessions(cmux, hook, new Map([["tab-9", "✳ PR Reviews"]]))[0]?.title).toBe("PR Reviews");
+  });
+
+  test("falls back to the workspace title without one", () => {
+    expect(mergeSessions(cmux, hook)[0]?.title).toBe("Group 3");
   });
 });

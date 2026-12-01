@@ -149,6 +149,25 @@ describe("plan", () => {
     });
   });
 
+  describe("when the ticket has two worktrees and only one is on the PR's branch", () => {
+    const wt = (path: string, branch: string) => ({ repo: "app", path, branch, lastCommitAt: null });
+    const itemWith = (...worktrees: ReturnType<typeof wt>[]): WorkItem => ({ key: "ABC-7", kind: "ticket", title: "t", ticket: null, worktrees, prs: [], sessions: [], stage: "building" });
+
+    test("works in the one on the PR's branch", () => {
+      input.snapshot = { ...input.snapshot, items: [itemWith(wt("/wt/other-fix", "ABC-7-other"), wt("/wt/audit", "ABC-7-audit"))] };
+      input.cfg = parseConfig({ checkout: { strategy: "worktree" } });
+      expect(launch().workDir).toBe("/wt/audit");
+    });
+
+    describe("and none is on the PR's branch", () => {
+      test("falls back to the checkout strategy", () => {
+        input.snapshot = { ...input.snapshot, items: [itemWith(wt("/wt/other-fix", "ABC-7-other"))] };
+        input.cfg = parseConfig({ worktrees: { adapter: "git", repos: { app: "/src/app" } }, checkout: { strategy: "worktree", path: "/wt/{branch}" } });
+        expect(launch().workDir).toBe("/wt/ABC-7-audit");
+      });
+    });
+  });
+
   describe("when the item already has a local worktree", () => {
     test("works there instead of checking out again", () => {
       const item: WorkItem = { key: "ABC-7", kind: "ticket", title: "t", ticket: null, worktrees: [{ repo: "app", path: "/wt/mine", branch: "ABC-7-audit", lastCommitAt: null }], prs: [], sessions: [], stage: "building" };
@@ -253,6 +272,18 @@ describe("the {where} sentence in the default review prompt", () => {
       input.need = { ...reviewNeed, kind: "changes" };
       expect(render(launch(), "/src/app").prompt).toContain("Check that branch ABC-7-audit is checked out");
     });
+  });
+});
+
+describe("the {where} sentence when the repo isn't configured", () => {
+  test("doesn't claim the current folder is the repository", () => {
+    input.cfg = parseConfig({});
+    expect(render(launch(), "/here").prompt).not.toContain("The repository is at");
+  });
+
+  test("points a review at gh pr diff", () => {
+    input.cfg = parseConfig({});
+    expect(render(launch(), "/here").prompt).toContain("not checked out locally");
   });
 });
 

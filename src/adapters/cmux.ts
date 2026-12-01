@@ -56,24 +56,46 @@ export async function collectSessions(now: number, recentMs: number, env?: Recor
     }));
 }
 
+/** Strips the status glyph agents put in front of tab titles ("✳ Fix CI" → "Fix CI"). */
+export function cleanTitle(title: string): string {
+  return title.replace(/^[^\p{L}\p{N}]+/u, "").trim() || title.trim();
+}
+
+/** Every tab's title by surface id, from `cmux --json tree --id-format both`. */
+export function tabTitles(tree: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== "object") return;
+    const o = v as Record<string, unknown>;
+    if (typeof o.ref === "string" && o.ref.startsWith("surface:") && typeof o.id === "string" && typeof o.title === "string") {
+      out.set(o.id, o.title);
+    }
+    Object.values(o).forEach(walk);
+  };
+  walk(tree);
+  return out;
+}
+
 /**
  * Hook-recorded sessions replace cmux's guess for any workspace they cover.
  * Workspaces with no hook state (sessions started before the hook) keep the cmux fallback.
+ * A hook session is named after its own tab when known, since several can share a workspace.
  */
-export function mergeSessions(cmux: Session[], hook: SessionState[]): Session[] {
+export function mergeSessions(cmux: Session[], hook: SessionState[], tabs: Map<string, string> = new Map()): Session[] {
   const titles = new Map(cmux.map((s) => [s.workspaceId, s.title]));
   const fromHook: Session[] = hook.map((h) => ({
     workspaceRef: h.workspaceId ?? "",
     surfaceId: h.surfaceId,
     workspaceId: h.workspaceId,
-    title: (h.workspaceId && titles.get(h.workspaceId)) || h.branch || h.cwd,
+    title: cleanTitle((h.surfaceId && tabs.get(h.surfaceId)) || (h.workspaceId && titles.get(h.workspaceId)) || h.branch || h.cwd),
     cwd: h.cwd,
     waiting: h.state === "asking" || h.state === "blocked",
     question: h.question ?? (h.state === "blocked" ? "needs permission" : undefined),
     source: "hook",
   }));
   const covered = new Set(hook.map((h) => h.workspaceId).filter(Boolean));
-  return [...fromHook, ...cmux.filter((s) => !covered.has(s.workspaceId))];
+  return [...fromHook, ...cmux.filter((s) => !covered.has(s.workspaceId)).map((s) => ({ ...s, title: cleanTitle(s.title) }))];
 }
 
 /**
@@ -87,7 +109,14 @@ export function cmuxAdapter(opts: AdapterOptions): SessionSource {
   return {
     async collect(ctx) {
       const cmux = await collectSessions(ctx.now, recentMs, ctx.env);
-      return useHook ? mergeSessions(cmux, readStates()) : cmux;
+      if (!useHook) return mergeSessions(cmux, []);
+      let tabs = new Map<string, string>();
+      try {
+        tabs = tabTitles(JSON.parse(await run(["cmux", "--json", "tree", "--id-format", "both"], { env: ctx.env })));
+      } catch {
+        // titles are a nicety: fall back to workspace titles
+      }
+      return mergeSessions(cmux, readStates(), tabs);
     },
     async focus(ref, ctx, surface) {
       await run(["cmux", "select-workspace", "--workspace", ref], { env: ctx.env });

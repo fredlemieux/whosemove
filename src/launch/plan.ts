@@ -45,6 +45,8 @@ export type Plan =
       checkout: Checkout | null;
       /** Whether workDir holds the PR's code (a checkout or the item's own worktree). */
       onPrCode: boolean;
+      /** Whether workDir is a configured clone of the PR's repo. False = just where work ran. */
+      repoKnown: boolean;
       /** Check the checked-out PR for Claude config changes before starting the agent in it. */
       checkConfig: boolean;
       agentCommand: string;
@@ -129,16 +131,20 @@ export function plan({ need, snapshot, cfg, ledger, cwd, forceNew = false }: Pla
   const pr = findPr(need, snapshot);
   const vars = varsFor(need, pr);
   const others = OTHERS_KINDS.includes(need.kind);
-  const existing = item?.worktrees[0]?.path;
+  // The worktree on the PR's own branch. Another worktree of the same ticket holds different code.
+  const existing = (pr ? item?.worktrees.find((w) => w.branch === pr.branch) : item?.worktrees[0])?.path;
   const repoDir = pr ? repoDirFor(pr.repo, cfg) : undefined;
   const strategy = cfg.checkout.strategy;
 
   let workDir: string | null;
   let checkout: Checkout | null = null;
+  /** workDir is a known clone of the PR's repo (or holds its code). */
+  let repoKnown = true;
   if (existing) {
     workDir = existing;
   } else if (strategy === "none" || !pr) {
     workDir = repoDir ?? cwd;
+    repoKnown = !!repoDir;
   } else if (strategy === "worktree") {
     if (!repoDir) throw new Error(`Don't know where ${pr.repo} is cloned. Add it to worktrees.repos or checkout.repos.`);
     const wt = worktreeCheckout(pr, need.kind, repoDir, cfg.checkout.path ?? DEFAULT_WORKTREE_PATH);
@@ -167,19 +173,25 @@ export function plan({ need, snapshot, cfg, ledger, cwd, forceNew = false }: Pla
     launchDir,
     checkout,
     onPrCode: onPrCode && !!pr,
+    repoKnown,
     checkConfig: others && onPrCode && !launchDir,
     agentCommand: cfg.agent.command,
   };
 }
 
 /** An honest sentence about where the PR's code is, for the {where} placeholder. */
-export function whereSentence(p: Pick<Extract<Plan, { action: "launch" }>, "kind" | "onPrCode" | "vars">, workDir: string): string {
+export function whereSentence(p: Pick<Extract<Plan, { action: "launch" }>, "kind" | "onPrCode" | "repoKnown" | "vars">, workDir: string): string {
   const v = p.vars;
   if (!v.url) return `Work in ${workDir}.`;
   if (p.onPrCode) {
     return OTHERS_KINDS.includes(p.kind)
       ? `The PR's code is checked out at ${workDir}.`
       : `Branch ${v.branch} is checked out at ${workDir}.`;
+  }
+  if (!p.repoKnown) {
+    return OTHERS_KINDS.includes(p.kind)
+      ? `The PR is not checked out locally. Read the change with \`gh pr diff ${v.number} -R ${v.repo}\` and \`gh pr view ${v.number} -R ${v.repo}\`.`
+      : `Branch ${v.branch} of ${v.repo} is not known to be checked out anywhere here. Find or make a checkout of it before changing anything; if unsure, stop and ask me.`;
   }
   return OTHERS_KINDS.includes(p.kind)
     ? `The repository is at ${workDir}, but the PR's branch is NOT checked out there and may differ from it. ` +
