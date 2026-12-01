@@ -1,0 +1,252 @@
+// whosemove dashboard: renders `work serve` state, taps call its API.
+// All data is inserted with textContent: titles and questions come from other people's PRs and tabs.
+"use strict";
+
+const BADGE = {
+  review: "REVIEW", "review-approved": "REVIEW+", "review-blocked": "REVIEW ⏸", changes: "CHANGES",
+  "bot-changes": "BOT", ci: "CI", agent: "AGENT", merge: "MERGE", stale: "STALE", waiting: "WAITING",
+};
+
+// ── token: arrives once in the URL fragment (never sent to the server), then lives in localStorage
+const hashToken = new URLSearchParams(location.hash.slice(1)).get("token");
+if (hashToken) {
+  localStorage.setItem("work-token", hashToken);
+  history.replaceState(null, "", location.pathname);
+}
+const token = localStorage.getItem("work-token");
+
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+let state = null;
+let openSession = null; // id of the session shown in the inbox
+let screenTimer = null;
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401) showPair();
+  const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+  return data;
+}
+
+let toastTimer;
+function toast(text, bad = false) {
+  const t = $("toast");
+  t.textContent = text;
+  t.className = bad ? "toast bad" : "toast";
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), bad ? 5000 : 2200);
+}
+
+function describe(r) {
+  if (!r || !r.ok) return [r?.error ?? "Failed", true];
+  switch (r.action) {
+    case "open-url": return ["Opened on your Mac", false];
+    case "focus-session": return ["Brought the session forward on your Mac", false];
+    case "open-worktree": return ["Opened the worktree on your Mac", false];
+    case "launch-session": return [`Started an agent for ${r.itemKey}`, false];
+    case "cd": return [`Nothing to open: cd ${r.dir}`, false];
+    default: return [r.reason ?? "Done", false];
+  }
+}
+
+async function go(target, session = false) {
+  toast(session ? "Starting agent…" : "Opening…");
+  const [msg, bad] = describe(await api("/api/go", { target, session }));
+  toast(msg, bad);
+}
+
+const sessionId = (s) => s.surfaceId ?? s.workspaceRef;
+
+// ── rendering
+function counter(label, n, hot) {
+  const c = el("div", `counter${hot && n ? " hot" : ""}${n ? "" : " zero"}`);
+  c.append(el("b", null, String(n)), el("span", null, label));
+  return c;
+}
+
+function renderCounters(snap) {
+  const kinds = (ks) => snap.needs.filter((n) => ks.includes(n.kind)).length;
+  const waitingAgents = snap.sessions.filter((s) => s.waiting).length;
+  $("counters").replaceChildren(
+    counter("Agents waiting", waitingAgents, true),
+    counter("Reviews", kinds(["review", "review-blocked"])),
+    counter("CI red", kinds(["ci"])),
+    counter("Changes", kinds(["changes", "bot-changes"])),
+    counter("To merge", kinds(["merge"])),
+    counter("On reviewers", snap.myPrs.filter((p) => p.waitingOn === "reviewers").length),
+  );
+}
+
+function agentTile(s) {
+  const t = el("button", `tile${s.waiting ? " waiting" : ""}${s.source === "hook" || s.waiting ? "" : " idle"}`);
+  const top = el("div", "top");
+  top.append(el("span", "badge", s.waiting ? "WAITING" : "WORKING"), el("span", "title", s.title || s.cwd));
+  t.append(top);
+  if (s.question) t.append(el("div", "q", s.question));
+  else t.append(el("div", "sub", [s.itemKey, s.cwd.replace(/^\/Users\/[^/]+/, "~")].filter(Boolean).join(" · ")));
+  t.onclick = () => openInbox(sessionId(s));
+  return t;
+}
+
+function renderAgents(snap) {
+  const sessions = [...snap.sessions]
+    .filter((s) => s.source === "hook" || s.waiting)
+    .sort((a, b) => Number(b.waiting) - Number(a.waiting) || a.title.localeCompare(b.title));
+  $("agents").replaceChildren(...(sessions.length ? sessions.map(agentTile) : [el("div", "empty", "No agent sessions.")]));
+}
+
+function needTile(n) {
+  const canAgent = state.playbookKinds.includes(n.kind);
+  const t = el("button", `tile k-${n.kind}${canAgent ? " has-chip" : ""}`);
+  const top = el("div", "top");
+  top.append(el("span", "badge", BADGE[n.kind] ?? n.kind.toUpperCase()), el("span", "key", n.itemKey));
+  t.append(top, el("div", "sub", n.summary), el("div", "sub", n.detail));
+  const target = n.links?.pr?.match(/\/pull\/(\d+)/) ? `pr:${n.links.pr.match(/\/pull\/(\d+)/)[1]}` : n.itemKey;
+  t.onclick = () => go(target);
+  if (canAgent) {
+    const chip = el("span", "chip", "▶ Agent");
+    chip.onclick = (e) => {
+      e.stopPropagation();
+      go(target, true);
+    };
+    t.append(chip);
+  }
+  return t;
+}
+
+function renderNeeds(snap) {
+  const needs = snap.needs.filter((n) => n.kind !== "agent" && n.kind !== "stale");
+  $("needs").replaceChildren(...(needs.length ? needs.map(needTile) : [el("div", "empty", "Nothing needs you. Nice.")]));
+}
+
+function renderPrs(snap) {
+  const rows = snap.myPrs.map((p) => {
+    const t = el("button", "tile");
+    t.append(el("span", "badge", p.waitingOn === "me" ? "YOU" : "THEM"), el("span", "key", `#${p.pr.number}`), el("span", "sub", `${p.itemKey} · ${p.status}`));
+    t.onclick = () => go(`pr:${p.pr.number}`);
+    return t;
+  });
+  $("prs").replaceChildren(...(rows.length ? rows : [el("div", "empty", "No open PRs.")]));
+}
+
+function render() {
+  if (!state) return;
+  const snap = state.snapshot;
+  renderCounters(snap);
+  renderAgents(snap);
+  renderNeeds(snap);
+  renderPrs(snap);
+  $("updated").textContent = new Date(snap.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (openSession) updateInboxHeader();
+  const waiting = snap.sessions.filter((s) => s.waiting).length;
+  document.title = waiting ? `(${waiting}) whosemove` : "whosemove";
+}
+
+// ── agent inbox
+function currentSession() {
+  return state?.snapshot.sessions.find((s) => sessionId(s) === openSession);
+}
+
+function updateInboxHeader() {
+  const s = currentSession();
+  if (!s) return;
+  $("inbox-title").textContent = s.title || s.cwd;
+  $("inbox-question").textContent = s.question ?? (s.waiting ? "Waiting for you" : "Working");
+}
+
+async function refreshScreen() {
+  if (!openSession) return;
+  if (!state?.can.read) {
+    $("screen").textContent = "This sessions adapter can't read terminals.";
+    return;
+  }
+  const r = await api(`/api/screen?session=${encodeURIComponent(openSession)}&lines=80`);
+  const pre = $("screen");
+  const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+  pre.textContent = r.ok ? r.text : r.error;
+  if (atBottom) pre.scrollTop = pre.scrollHeight;
+}
+
+function openInbox(id) {
+  openSession = id;
+  updateInboxHeader();
+  $("screen").textContent = "…";
+  $("inbox").hidden = false;
+  refreshScreen().then(() => ($("screen").scrollTop = $("screen").scrollHeight));
+  clearInterval(screenTimer);
+  screenTimer = setInterval(refreshScreen, 1500);
+}
+
+function closeInbox() {
+  openSession = null;
+  clearInterval(screenTimer);
+  $("inbox").hidden = true;
+}
+
+async function send(body) {
+  const r = await api("/api/send", { session: openSession, ...body });
+  if (!r.ok) toast(r.error, true);
+  setTimeout(refreshScreen, 250);
+}
+
+$("inbox-close").onclick = closeInbox;
+$("inbox-focus").onclick = async () => {
+  const r = await api("/api/focus", { session: openSession });
+  toast(r.ok ? "Brought it forward on your Mac" : r.error, !r.ok);
+};
+document.querySelectorAll(".keys button").forEach((b) => {
+  b.onclick = () => (b.dataset.key ? send({ key: b.dataset.key }) : send({ text: b.dataset.text }));
+});
+$("reply").onsubmit = (e) => {
+  e.preventDefault();
+  const input = $("reply-text");
+  const text = input.value.replace(/[\r\n]+/g, " ").trim();
+  if (!text) return;
+  send({ text, submit: true });
+  input.value = "";
+};
+
+// ── live connection
+function showPair() {
+  $("pair").hidden = false;
+}
+
+let backoff = 500;
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
+  ws.onopen = () => {
+    backoff = 500;
+    $("dot").classList.add("on");
+  };
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "state") {
+      state = msg;
+      render();
+    }
+  };
+  ws.onclose = () => {
+    $("dot").classList.remove("on");
+    setTimeout(connect, backoff);
+    backoff = Math.min(backoff * 2, 10_000);
+  };
+}
+
+if (!token) showPair();
+else connect();
+// iPad suspends pages: reconnect promptly when it comes back.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && ((state = s), render()));
+});

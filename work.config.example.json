@@ -40,5 +40,6 @@
     "stale": "Pick up {key}: {title}. {where} Check where the branch left off and tell me what is left to do.",
     "merge": null
   },
-  "updateCheck": true
+  "updateCheck": true,
+  "serve": { "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60 }
 }

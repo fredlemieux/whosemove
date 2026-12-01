@@ -1,0 +1,150 @@
+import { timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { GoResult } from "../actions";
+import type { Wired } from "../collect";
+import type { Session, Snapshot } from "../types";
+
+/** Keys the dashboard may press in an agent's terminal. Nothing that quits apps or switches windows. */
+export const KEYS = ["enter", "escape", "up", "down", "left", "right", "tab", "shift+tab", "backspace", "ctrl+c"];
+export const MAX_TEXT = 4000;
+
+/** Files the dashboard is served from: request path → file in webDir (or assets). Nothing else is readable. */
+const STATIC: Record<string, { file: string; type: string; dir: "web" | "assets" }> = {
+  "/": { file: "index.html", type: "text/html; charset=utf-8", dir: "web" },
+  "/app.js": { file: "app.js", type: "text/javascript; charset=utf-8", dir: "web" },
+  "/style.css": { file: "style.css", type: "text/css; charset=utf-8", dir: "web" },
+  "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json", dir: "web" },
+  "/icon-256.png": { file: "icon-256.png", type: "image/png", dir: "assets" },
+  "/icon-512.png": { file: "icon-512.png", type: "image/png", dir: "assets" },
+};
+
+export interface ServeDeps {
+  token: string;
+  snapshot(): Snapshot;
+  /** Need kinds that have a playbook, so the dashboard only offers "start agent" where it works. */
+  playbookKinds: string[];
+  go(target: string, opts: { session: boolean; forceNew: boolean }): Promise<GoResult | { ok: false; error: string }>;
+  sessions: Wired<"sessions">;
+  /** Called after an action that may have changed sessions. */
+  changed(): void;
+  webDir: string;
+  assetsDir: string;
+}
+
+/** The id the dashboard uses for a session: its tab when known, else its workspace. */
+export const sessionId = (s: Pick<Session, "surfaceId" | "workspaceRef">) => s.surfaceId ?? s.workspaceRef;
+
+/** Only sessions in the current snapshot can be read, typed into or focused. */
+export function findSession(snap: Pick<Snapshot, "sessions">, id: unknown): Session | undefined {
+  return typeof id === "string" && id ? snap.sessions.find((s) => sessionId(s) === id) : undefined;
+}
+
+export function tokenOk(given: string | null | undefined, token: string): boolean {
+  if (!given) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Text typed into an agent: printable only (no escape sequences or newlines; Enter is its own key). */
+export function cleanText(text: unknown): string | undefined {
+  if (typeof text !== "string" || !text || text.length > MAX_TEXT) return undefined;
+  return /[\u0000-\u001f\u007f]/.test(text) ? undefined : text;
+}
+
+/** What the dashboard renders: the snapshot plus what this server can do. */
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions">) {
+  const a = deps.sessions.adapter;
+  return {
+    snapshot: deps.snapshot(),
+    playbookKinds: deps.playbookKinds,
+    can: { read: !!a.read, send: !!a.send, focus: !!a.focus },
+  };
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const fail = (status: number, error: string) => json({ ok: false, error }, status);
+
+async function body(req: Request): Promise<Record<string, unknown>> {
+  try {
+    const b = await req.json();
+    return b && typeof b === "object" ? (b as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+const bearer = (req: Request) => req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? null;
+
+/** HTTP routes. WebSocket upgrades are handled by the caller (they need the Bun server). */
+export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
+  const url = new URL(req.url);
+  const file = STATIC[url.pathname];
+  if (req.method === "GET" && file) {
+    const path = join(file.dir === "web" ? deps.webDir : deps.assetsDir, file.file);
+    if (!existsSync(path)) return fail(404, "not found");
+    return new Response(Bun.file(path), { headers: { "content-type": file.type, "cache-control": "no-cache" } });
+  }
+  if (!url.pathname.startsWith("/api/")) return fail(404, "not found");
+  if (!tokenOk(bearer(req), deps.token)) return fail(401, "missing or wrong token");
+
+  const route = `${req.method} ${url.pathname}`;
+  try {
+    switch (route) {
+      case "GET /api/state":
+        return json(state(deps));
+
+      case "POST /api/go": {
+        const b = await body(req);
+        if (typeof b.target !== "string" || !b.target) return fail(400, "target is required");
+        const r = await deps.go(b.target, { session: b.session === true, forceNew: b.new === true });
+        deps.changed();
+        return json(r, r.ok ? 200 : 422);
+      }
+
+      case "GET /api/screen": {
+        const s = findSession(deps.snapshot(), url.searchParams.get("session"));
+        if (!s) return fail(404, "no such session");
+        const read = deps.sessions.adapter.read;
+        if (!read) return fail(501, "this sessions adapter can't read sessions");
+        const lines = Math.min(Math.max(Number(url.searchParams.get("lines")) || 60, 5), 300);
+        return json({ ok: true, text: await read(s.workspaceRef, deps.sessions.ctx, s.surfaceId, lines) });
+      }
+
+      case "POST /api/send": {
+        const b = await body(req);
+        const s = findSession(deps.snapshot(), b.session);
+        if (!s) return fail(404, "no such session");
+        const send = deps.sessions.adapter.send;
+        if (!send) return fail(501, "this sessions adapter can't type into sessions");
+        if (b.key !== undefined) {
+          if (typeof b.key !== "string" || !KEYS.includes(b.key)) return fail(400, `key must be one of ${KEYS.join(", ")}`);
+          await send(s.workspaceRef, deps.sessions.ctx, s.surfaceId, { key: b.key });
+        } else {
+          const text = cleanText(b.text);
+          if (!text) return fail(400, `text must be 1 to ${MAX_TEXT} printable characters`);
+          await send(s.workspaceRef, deps.sessions.ctx, s.surfaceId, { text });
+          if (b.submit === true) await send(s.workspaceRef, deps.sessions.ctx, s.surfaceId, { key: "enter" });
+        }
+        deps.changed();
+        return json({ ok: true });
+      }
+
+      case "POST /api/focus": {
+        const s = findSession(deps.snapshot(), (await body(req)).session);
+        if (!s) return fail(404, "no such session");
+        const focus = deps.sessions.adapter.focus;
+        if (!focus) return fail(501, "this sessions adapter can't focus sessions");
+        await focus(s.workspaceRef, deps.sessions.ctx, s.surfaceId);
+        return json({ ok: true });
+      }
+
+      default:
+        return fail(404, "not found");
+    }
+  } catch (e) {
+    return fail(500, (e as Error).message);
+  }
+}

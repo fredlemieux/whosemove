@@ -123,6 +123,14 @@ export function cmuxAdapter(opts: AdapterOptions): SessionSource {
       // Several agents can share a workspace: bring the right tab forward too.
       if (surface) await run(["cmux", "focus-panel", "--panel", surface, "--workspace", ref], { env: ctx.env });
     },
+    async read(ref, ctx, surface, lines) {
+      return run(["cmux", "read-screen", "--workspace", ref, ...(surface ? ["--surface", surface] : []), "--lines", String(lines)], { env: ctx.env });
+    },
+    async send(ref, ctx, surface, input) {
+      const target = ["--workspace", ref, ...(surface ? ["--surface", surface] : [])];
+      if ("text" in input) await run(["cmux", "send", ...target, "--", input.text], { env: ctx.env });
+      else await run(["cmux", "send-key", ...target, "--", input.key], { env: ctx.env });
+    },
     async open(path, name, ctx, opts = {}) {
       const args = ["cmux", "new-workspace", "--cwd", path, "--name", name, "--focus", "true"];
       if (opts.description) args.push("--description", opts.description);

@@ -33,6 +33,7 @@ Ideas that came up while designing whosemove and are not built yet. Each one is 
 
 - **A Work tab in a worktree dashboard** that reads the snapshot and hides itself when whosemove is not installed.
 - **A menu bar or sidebar badge** showing the needs count, with jump-to-session.
+- **Custom buttons and pages on the `work serve` dashboard** (status commands whose output is the button's value, like an OTP or a Sentry count), and a hardware deck as a second client of the same server.
 - **A notes or wiki page writer** that renders the board into a markdown page for a knowledge base.
 - **An orchestrator agent** that reads the snapshot on request and acts on it (reply to agents, start sessions for Ready items). The snapshot stays the single source of state; the agent does not poll.
 
@@ -42,6 +43,7 @@ For reference, ideas from the same discussion that are done:
 
 - Ranked `work next` queue, `work board`, `work go`, `work status --json`
 - `work go --json` and `--dry-run` for scripts and GUIs
+- `work serve`: live tablet dashboard with an agent inbox (read the terminal, press keys, reply)
 - Clickable ticket and PR links (OSC 8)
 - Session-state hook: working / asking / blocked / finished, with the real working directory, so sessions attach to the right item
 - Whose-move review logic: changes requested after the last commit waits on the author; already approved reviews ranked low

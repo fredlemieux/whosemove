@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="whosemove">
+  <meta name="theme-color" content="#0b0f17">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-256.png">
+  <link rel="stylesheet" href="/style.css">
+  <title>whosemove</title>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/icon-256.png" alt=""><span>whosemove</span></div>
+    <div id="counters" class="counters"></div>
+    <div class="conn"><span id="dot" class="dot"></span><span id="updated"></span></div>
+  </header>
+
+  <main>
+    <section class="col agents">
+      <h2>Agents</h2>
+      <div id="agents" class="list"></div>
+    </section>
+    <section class="col needs">
+      <h2>Needs you</h2>
+      <div id="needs" class="grid"></div>
+      <h2>Your PRs</h2>
+      <div id="prs" class="list compact"></div>
+    </section>
+  </main>
+
+  <div id="inbox" class="sheet" hidden>
+    <div class="sheet-head">
+      <div>
+        <div id="inbox-title" class="sheet-title"></div>
+        <div id="inbox-question" class="sheet-sub"></div>
+      </div>
+      <div class="sheet-actions">
+        <button id="inbox-focus" class="btn">Show on Mac</button>
+        <button id="inbox-close" class="btn ghost" aria-label="Close">✕</button>
+      </div>
+    </div>
+    <pre id="screen" class="screen"></pre>
+    <div class="keys">
+      <button data-text="1">1</button><button data-text="2">2</button><button data-text="3">3</button><button data-text="4">4</button>
+      <span class="sep"></span>
+      <button data-key="up">↑</button><button data-key="down">↓</button><button data-key="tab">Tab</button><button data-key="shift+tab">⇧Tab</button>
+      <span class="sep"></span>
+      <button data-key="escape">Esc</button><button data-key="enter" class="primary">Enter</button>
+    </div>
+    <form id="reply" class="reply">
+      <input id="reply-text" type="text" placeholder="Reply to this agent (tap the mic on the keyboard to dictate)" autocomplete="off" autocapitalize="sentences">
+      <button type="submit" class="primary">Send</button>
+    </form>
+  </div>
+
+  <div id="pair" class="pair" hidden>
+    <img src="/icon-256.png" alt="">
+    <h1>Not paired</h1>
+    <p>Open the link <code>work serve</code> printed on your computer (it includes the token), then Share → Add to Home Screen.</p>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>

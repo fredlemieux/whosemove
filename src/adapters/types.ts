@@ -39,6 +39,10 @@ export interface SessionSource {
    * so `work` can find it again.
    */
   open?(path: string, name: string, ctx: AdapterContext, opts?: OpenOptions): Promise<SessionHandle | void>;
+  /** The last `lines` lines of a session's terminal, as plain text (`work serve`'s agent inbox). */
+  read?(ref: string, ctx: AdapterContext, surface: string | undefined, lines: number): Promise<string>;
+  /** Types text into a session, or presses one key (e.g. "enter", "escape"), without focusing it. */
+  send?(ref: string, ctx: AdapterContext, surface: string | undefined, input: { text: string } | { key: string }): Promise<void>;
 }
 
 export interface OpenOptions {

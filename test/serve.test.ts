@@ -1,0 +1,199 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { SessionSource } from "../src/adapters/types";
+import { collectInputs } from "../src/collect";
+import { parseConfig } from "../src/config";
+import { cleanText, handle, type ServeDeps, tokenOk } from "../src/serve/app";
+import { loadOrCreateToken, sameSnapshot } from "../src/serve/server";
+import type { Session, Snapshot } from "../src/types";
+
+const ROOT = join(import.meta.dir, "..");
+const TOKEN = "t0ken-for-tests";
+
+const session = (over: Partial<Session>): Session => ({
+  workspaceRef: "WS-1", surfaceId: "SF-1", title: "Fix CI", cwd: "/w", waiting: true, source: "hook", ...over,
+});
+
+const snap = (sessions: Session[]): Snapshot => ({
+  schemaVersion: 3, generatedAt: "2026-12-01T00:00:00Z", items: [], reviewRequests: [], needs: [], myPrs: [], sessions, errors: [],
+});
+
+let calls: unknown[][];
+let deps: ServeDeps;
+
+beforeEach(() => {
+  calls = [];
+  const adapter: SessionSource = {
+    collect: async () => [],
+    read: async (...a) => (calls.push(["read", ...a]), "screen text"),
+    send: async (...a) => void calls.push(["send", ...a]),
+    focus: async (...a) => void calls.push(["focus", ...a]),
+  };
+  deps = {
+    token: TOKEN,
+    snapshot: () => snap([session({})]),
+    playbookKinds: ["review", "ci"],
+    go: async (target, opts) => (calls.push(["go", target, opts]), { ok: true, dryRun: false, itemKey: "ABC-1", need: { kind: "ci", detail: "", priority: 1 }, action: "open-url" }),
+    sessions: { adapter, ctx: { now: 0, env: {} }, label: "sessions (fake)" },
+    changed: () => {},
+    webDir: join(ROOT, "web"),
+    assetsDir: join(ROOT, "assets"),
+  };
+});
+
+const req = (method: string, path: string, body?: unknown, token: string | null = TOKEN) =>
+  handle(new Request(`http://x${path}`, {
+    method,
+    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  }), deps);
+
+describe("work serve API", () => {
+  describe("static files", () => {
+    test("serves the dashboard page without a token", async () => {
+      expect((await req("GET", "/", undefined, null)).status).toBe(200);
+    });
+
+    test("serves nothing outside the listed files", async () => {
+      expect((await req("GET", "/../package.json", undefined, null)).status).toBe(404);
+    });
+  });
+
+  describe("without the token", () => {
+    test("refuses API calls", async () => {
+      expect((await req("GET", "/api/state", undefined, null)).status).toBe(401);
+    });
+
+    test("refuses a wrong token", async () => {
+      expect((await req("GET", "/api/state", undefined, "nope")).status).toBe(401);
+    });
+  });
+
+  describe("GET /api/state", () => {
+    test("says which need kinds can start an agent", async () => {
+      expect((await (await req("GET", "/api/state")).json()).playbookKinds).toEqual(["review", "ci"]);
+    });
+  });
+
+  describe("POST /api/go", () => {
+    test("passes the target and session flag to go", async () => {
+      await req("POST", "/api/go", { target: "pr:7", session: true });
+      expect(calls[0]).toEqual(["go", "pr:7", { session: true, forceNew: false }]);
+    });
+
+    test("needs a target", async () => {
+      expect((await req("POST", "/api/go", {})).status).toBe(400);
+    });
+  });
+
+  describe("GET /api/screen", () => {
+    test("reads the session's own tab", async () => {
+      await req("GET", "/api/screen?session=SF-1");
+      expect(calls[0]?.slice(0, 2)).toEqual(["read", "WS-1"]);
+    });
+
+    test("refuses a session that isn't in the snapshot", async () => {
+      expect((await req("GET", "/api/screen?session=SF-OTHER")).status).toBe(404);
+    });
+  });
+
+  describe("POST /api/send", () => {
+    test("presses an allowed key", async () => {
+      await req("POST", "/api/send", { session: "SF-1", key: "escape" });
+      expect(calls[0]?.at(-1)).toEqual({ key: "escape" });
+    });
+
+    test("refuses a key outside the allowlist", async () => {
+      expect((await req("POST", "/api/send", { session: "SF-1", key: "cmd+q" })).status).toBe(400);
+    });
+
+    test("presses Enter after text when asked to submit", async () => {
+      await req("POST", "/api/send", { session: "SF-1", text: "yes", submit: true });
+      expect(calls.map((c) => c.at(-1))).toEqual([{ text: "yes" }, { key: "enter" }]);
+    });
+
+    test("refuses text with control characters", async () => {
+      expect((await req("POST", "/api/send", { session: "SF-1", text: "a\u001b[2J" })).status).toBe(400);
+    });
+
+    test("refuses a session that isn't in the snapshot", async () => {
+      expect((await req("POST", "/api/send", { session: "SF-OTHER", key: "enter" })).status).toBe(404);
+    });
+  });
+
+  describe("POST /api/focus", () => {
+    test("focuses the session's tab", async () => {
+      await req("POST", "/api/focus", { session: "SF-1" });
+      expect(calls[0]).toEqual(["focus", "WS-1", { now: 0, env: {} }, "SF-1"]);
+    });
+  });
+});
+
+describe("tokenOk", () => {
+  test("accepts the exact token", () => {
+    expect(tokenOk(TOKEN, TOKEN)).toBe(true);
+  });
+
+  test("rejects a prefix of it", () => {
+    expect(tokenOk(TOKEN.slice(0, 5), TOKEN)).toBe(false);
+  });
+});
+
+describe("cleanText", () => {
+  test("keeps ordinary text", () => {
+    expect(cleanText("Yes, go ahead")).toBe("Yes, go ahead");
+  });
+
+  test("rejects a newline", () => {
+    expect(cleanText("a\nb")).toBeUndefined();
+  });
+});
+
+describe("loadOrCreateToken", () => {
+  let path: string;
+
+  beforeEach(() => {
+    path = join(mkdtempSync(join(tmpdir(), "work-token-")), "serve-token");
+  });
+
+  test("creates a file only the owner can read", () => {
+    loadOrCreateToken(path);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  test("reuses an existing token", () => {
+    writeFileSync(path, "kept\n");
+    expect(loadOrCreateToken(path)).toBe("kept");
+  });
+});
+
+describe("sameSnapshot", () => {
+  test("ignores when it was generated", () => {
+    expect(sameSnapshot(snap([]), { ...snap([]), generatedAt: "later" })).toBe(true);
+  });
+
+  test("notices a session that started waiting", () => {
+    expect(sameSnapshot(snap([session({ waiting: false })]), snap([session({ waiting: true })]))).toBe(false);
+  });
+});
+
+describe("collectInputs", () => {
+  describe("refreshing only sessions", () => {
+    test("keeps the other ports' results", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "work-inputs-"));
+      const out = join(dir, "wt.json");
+      writeFileSync(out, JSON.stringify([{ repo: "r", path: "/p", branch: "ABC-1-x" }]));
+      const cfg = parseConfig({
+        worktrees: { adapter: "command", run: `cat ${out}` },
+        codeHost: { adapter: "none" },
+        sessions: { adapter: "command", run: "echo '[]'" },
+      });
+      const first = await collectInputs(cfg);
+      writeFileSync(out, "[]");
+      const next = await collectInputs(cfg, ["sessions"], first);
+      expect(next.worktrees.map((w) => w.branch)).toEqual(["ABC-1-x"]);
+    });
+  });
+});

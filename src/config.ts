@@ -64,6 +64,16 @@ export interface Config {
   requiredApprovals: number | Record<string, number>;
   /** Check once a day, in the background, whether a newer version is available. */
   updateCheck: boolean;
+  /** `work serve`: the dashboard for a tablet or phone. */
+  serve: ServeConfig;
+}
+
+export interface ServeConfig {
+  /** Address to listen on. "tailscale" = this machine's Tailscale IPv4. Default 127.0.0.1 (this machine only). */
+  host: string;
+  port: number;
+  /** How often the slow ports (code host, tickets, worktrees) are re-collected. Sessions update live. */
+  refreshSeconds: number;
 }
 
 /** Flags that take several values: anything after them, up to the next flag or --, is theirs. */
@@ -96,6 +106,7 @@ const DEFAULTS: Config = {
   playbooks: DEFAULT_PLAYBOOKS,
   requiredApprovals: 1,
   updateCheck: true,
+  serve: { host: "127.0.0.1", port: 7777, refreshSeconds: 60 },
 };
 
 export const CONFIG_PATH = process.env.WORK_CONFIG ?? join(homedir(), ".config/work/config.json");
@@ -117,6 +128,7 @@ export function parseConfig(raw: Record<string, unknown>): Config {
   cfg.agent = { ...DEFAULTS.agent, ...(raw.agent as object | undefined) };
   cfg.checkout = { ...DEFAULTS.checkout, ...(raw.checkout as object | undefined) };
   cfg.playbooks = { ...DEFAULT_PLAYBOOKS, ...(raw.playbooks as object | undefined) };
+  cfg.serve = { ...DEFAULTS.serve, ...(raw.serve as object | undefined) };
   if (!["none", "worktree", "command"].includes(cfg.checkout.strategy)) {
     throw new Error(`checkout.strategy must be none, worktree or command (got "${cfg.checkout.strategy}")`);
   }

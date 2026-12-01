@@ -6,7 +6,7 @@ import { buildAdapter } from "./adapters/registry";
 import type { AdapterContext, AdapterOptions, PortName, Ports } from "./adapters/types";
 import { buildSnapshot } from "./engine";
 import { linkSessions, readLedger } from "./launch/ledger";
-import { SCHEMA_VERSION, type Snapshot } from "./types";
+import { type PullRequest, SCHEMA_VERSION, type Session, type Snapshot, type Ticket, type Worktree } from "./types";
 
 async function attempt<T>(label: string, errors: string[], fn: () => Promise<T>, fallback: T): Promise<T> {
   try {
@@ -38,34 +38,66 @@ function tryWire<P extends PortName>(port: P, cfg: Config, now: number, errors: 
   }
 }
 
-export async function collect(cfg: Config): Promise<Snapshot> {
-  const errors: string[] = [];
+/** Raw port results, kept separately so one port can be refreshed without the others. */
+export interface Inputs {
+  worktrees: Worktree[];
+  prs: { myPrs: PullRequest[]; reviewRequests: PullRequest[]; viewer?: string };
+  tickets: Ticket[];
+  sessions: Session[];
+  browseUrl?: string;
+  /** Collection errors by port, so a partial refresh replaces only its own. */
+  errors: Partial<Record<PortName, string[]>>;
+}
+
+const ALL_PORTS: PortName[] = ["worktrees", "codeHost", "tickets", "sessions"];
+const EMPTY: Inputs = { worktrees: [], prs: { myPrs: [], reviewRequests: [] }, tickets: [], sessions: [], errors: {} };
+
+/** Collects the given ports (all by default), keeping `prev` for the rest. */
+export async function collectInputs(cfg: Config, ports: PortName[] = ALL_PORTS, prev: Inputs = EMPTY): Promise<Inputs> {
   const now = Date.now();
-  const wt = tryWire("worktrees", cfg, now, errors);
-  const host = tryWire("codeHost", cfg, now, errors);
-  const tk = tryWire("tickets", cfg, now, errors);
-  const ss = tryWire("sessions", cfg, now, errors);
-  const noPrs: { myPrs: never[]; reviewRequests: never[]; viewer?: string } = { myPrs: [], reviewRequests: [] };
-  const [worktrees, prs, tickets, rawSessions] = await Promise.all([
-    wt ? attempt(wt.label, errors, () => wt.adapter.collect(wt.ctx), []) : [],
-    host ? attempt(host.label, errors, () => host.adapter.collect(host.ctx), noPrs) : noPrs,
-    tk ? attempt(tk.label, errors, () => tk.adapter.collect(tk.ctx), []) : [],
-    ss ? attempt(ss.label, errors, () => ss.adapter.collect(ss.ctx), []) : [],
-  ]);
-  const sessions = linkSessions(rawSessions, readLedger());
+  const next: Inputs = { ...prev, errors: { ...prev.errors } };
+  await Promise.all(ports.map(async (port) => {
+    const errors: string[] = [];
+    const w = tryWire(port, cfg, now, errors);
+    if (w) {
+      switch (port) {
+        case "worktrees": next.worktrees = await attempt(w.label, errors, () => (w as Wired<"worktrees">).adapter.collect(w.ctx), []); break;
+        case "codeHost": next.prs = await attempt(w.label, errors, () => (w as Wired<"codeHost">).adapter.collect(w.ctx), EMPTY.prs); break;
+        case "tickets": {
+          const t = w as Wired<"tickets">;
+          next.tickets = await attempt(w.label, errors, () => t.adapter.collect(t.ctx), []);
+          next.browseUrl = t.adapter.browseUrl;
+          break;
+        }
+        case "sessions": next.sessions = await attempt(w.label, errors, () => (w as Wired<"sessions">).adapter.collect(w.ctx), []); break;
+      }
+    }
+    next.errors[port] = errors;
+  }));
+  return next;
+}
+
+/** Turns raw port results into the snapshot every view reads. */
+export function assemble(cfg: Config, inputs: Inputs, now = Date.now()): Snapshot {
+  const sessions = linkSessions(inputs.sessions, readLedger());
   const { items, needs, myPrs: myPrStatuses } = buildSnapshot({
-    worktrees, myPrs: prs.myPrs, reviewRequests: prs.reviewRequests, tickets, sessions,
+    worktrees: inputs.worktrees, myPrs: inputs.prs.myPrs, reviewRequests: inputs.prs.reviewRequests, tickets: inputs.tickets, sessions,
     keyPattern: new RegExp(cfg.keyPattern),
     now,
     staleAfterMs: cfg.staleAfterHours * 3_600_000,
-    browseUrl: tk?.adapter.browseUrl,
-    viewer: prs.viewer,
+    browseUrl: inputs.browseUrl,
+    viewer: inputs.prs.viewer,
     requiredApprovals: (repo) => approvalsFor(cfg, repo),
   });
   return {
-    schemaVersion: SCHEMA_VERSION, generatedAt: new Date().toISOString(),
-    items, reviewRequests: prs.reviewRequests, needs, myPrs: myPrStatuses, sessions, errors,
+    schemaVersion: SCHEMA_VERSION, generatedAt: new Date(now).toISOString(),
+    items, reviewRequests: inputs.prs.reviewRequests, needs, myPrs: myPrStatuses, sessions,
+    errors: ALL_PORTS.flatMap((p) => inputs.errors[p] ?? []),
   };
+}
+
+export async function collect(cfg: Config): Promise<Snapshot> {
+  return assemble(cfg, await collectInputs(cfg));
 }
 
 export async function snapshot(cfg: Config, refresh: boolean): Promise<Snapshot> {

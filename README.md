@@ -59,6 +59,7 @@ work go <...> --session | -s    find or start an agent session for it, with its 
      --trust-pr                 launch even though the PR changes Claude Code config
      --new                      start a fresh session even if one is already running for the item
 work status --json [--refresh]  the full snapshot, for other tools and agents
+work serve [--host H] [--port P] live dashboard for a tablet or phone (see below)
 work update                     update this install to the latest version
 ```
 
@@ -80,6 +81,31 @@ Everything `work` shows and does is available as JSON, so a menu-bar app, an edi
 `action` is one of `open-url`, `focus-session`, `open-worktree`, `launch-session` (with `workDir`, `launchDir`, `prompt`, `command` and the new session's `ref`), `cd`, or `none`. On failure it prints `{ "ok": false, "error": "..." }` and exits 1. With `--json`, `-s` never runs an agent in the calling process: it needs a sessions adapter that can open sessions.
 
 `<n>` is a number from the last `work next`, so it means what you saw. `<KEY>` is a ticket key (any case), resolved against a fresh list, so it can't drift when the ranking changes: the safer form for scripts and agents, e.g. `work go ABC-123 -s`. A key that needs nothing right now still reaches its PR or worktree. `pr:N` (or `#N`, if your shell doesn't treat `#` as a comment) goes to any open PR of yours or awaiting your review, including ones in "Your PRs" that are waiting on reviewers; a bare number bigger than the list is read the same way.
+
+## A dashboard on your tablet: `work serve`
+
+`work serve` runs a small server that pushes the same state to a web page, live. Put it on an iPad (or any phone or tablet) next to your keyboard:
+
+- **Agents** waiting on you glow, with their question. Tap one to see its terminal, press `1` / `2` / `3`, arrows, Enter or Esc, or type (or dictate) a reply. It goes straight into that agent's tab, without touching your computer.
+- **Needs you** as big tiles. Tap one to do `work go` on your computer (open the PR, focus the tab); tap **▶ Agent** to start a session with its playbook.
+- **Counters** across the top: agents waiting, reviews, CI red, changes, to merge, PRs waiting on reviewers.
+
+Sessions update the moment the Claude Code hook records a change; PRs and tickets refresh every `serve.refreshSeconds`.
+
+```sh
+work serve                    # this machine only: http://127.0.0.1:7777
+work serve --host tailscale   # reachable from your other devices on your Tailscale network
+```
+
+It prints a link with a pairing token: open it once on the tablet, then **Share → Add to Home Screen** for a full-screen app. On macOS the link is also copied, so Universal Clipboard can paste it on an iPad.
+
+**Security.** Anyone with the token can open things on your computer and type into your agents' terminals, so:
+
+- It listens on `127.0.0.1` unless you choose a host. Use a private network such as [Tailscale](https://tailscale.com) (encrypted, nothing exposed to the internet); don't bind it to a public interface.
+- Every API call needs the token (`~/.config/work/serve-token`, owner-only; delete it to issue a new one).
+- The page sends **actions, never commands**: `go` on an item, a key from a fixed list (no Cmd shortcuts), or printable text into a session that is in the current snapshot.
+
+Reading and typing into terminals needs a sessions adapter that supports it (`cmux` does).
 
 ## Handing work to an agent: `--session`
 
@@ -242,9 +268,10 @@ The hook never blocks and prints nothing. `PostToolUse` runs for every tool so t
 | `worktrees` / `codeHost` / `tickets` / `sessions` | `git` / `github` / `none` / `none` | adapter per port |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see above |
 | `updateCheck` | `true` | daily background check for a new version |
+| `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60 }` | `work serve`; host `"tailscale"` = this machine's Tailscale address |
 | `requiredApprovals` | `1` | approvals after which a review asked of you becomes optional; a number or `{ "owner/name": 2, "*": 1 }` |
 
-Environment: `WORK_CONFIG` (config path), `WORK_CACHE` (snapshot path), `WORK_SESSIONS_DIR` (hook state), `WORK_LEDGER` (sessions `--session` launched), `WORK_PROMPTS_DIR` (prompt files), `WORK_UPDATE_STATE` (last update check), `WORK_NO_UPDATE_CHECK=1` (no update check).
+Environment: `WORK_CONFIG` (config path), `WORK_CACHE` (snapshot path), `WORK_SESSIONS_DIR` (hook state), `WORK_LEDGER` (sessions `--session` launched), `WORK_PROMPTS_DIR` (prompt files), `WORK_UPDATE_STATE` (last update check), `WORK_SERVE_TOKEN_FILE` (dashboard token), `WORK_NO_UPDATE_CHECK=1` (no update check).
 
 Platforms: macOS and Linux. Windows is not supported (commands run through `sh`).
 
