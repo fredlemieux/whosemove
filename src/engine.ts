@@ -85,6 +85,10 @@ function prNeeds(item: WorkItem, pr: PullRequest, ticket: string | undefined): N
 }
 
 function ownerOf(session: Session, items: WorkItem[]): WorkItem | undefined {
+  if (session.itemKey) {
+    const linked = items.find((i) => i.key === session.itemKey);
+    if (linked) return linked;
+  }
   let best: { item: WorkItem; len: number } | undefined;
   for (const item of items) {
     for (const wt of item.worktrees) {
@@ -129,7 +133,7 @@ export function buildSnapshot(raw: RawInputs): { items: WorkItem[]; needs: Need[
     owner?.sessions.push(s);
     if (s.waiting) {
       needs.push({
-        kind: "agent", priority: 4, itemKey: owner?.key ?? s.title,
+        kind: "agent", priority: 4, itemKey: owner?.key ?? s.itemKey ?? s.title,
         summary: owner?.title ?? s.title, detail: s.question ? `asks: ${s.question}` : "agent waiting on your input",
         links: { ticket: owner ? ticketLink(owner.key, owner.kind, owner, raw.browseUrl) : undefined },
         target: { type: "workspace", ref: s.workspaceRef, cwd: s.cwd },

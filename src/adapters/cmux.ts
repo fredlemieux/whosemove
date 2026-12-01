@@ -1,7 +1,7 @@
 import { readStates, type SessionState } from "../session-state";
 import type { Session } from "../types";
 import { run } from "./exec";
-import type { AdapterOptions, SessionSource } from "./types";
+import type { AdapterOptions, SessionHandle, SessionSource } from "./types";
 
 export interface CmuxNotification {
   workspace_id: string;
@@ -91,8 +91,23 @@ export function cmuxAdapter(opts: AdapterOptions): SessionSource {
     async focus(ref, ctx) {
       await run(["cmux", "select-workspace", "--workspace", ref], { env: ctx.env });
     },
-    async open(path, name, ctx) {
-      await run(["cmux", "new-workspace", "--cwd", path, "--name", name], { env: ctx.env });
+    async open(path, name, ctx, opts = {}) {
+      const args = ["cmux", "new-workspace", "--cwd", path, "--name", name, "--focus", "true"];
+      if (opts.description) args.push("--description", opts.description);
+      if (opts.command) args.push("--command", opts.command);
+      const ref = parseCreatedRef(await run(args, { env: ctx.env }));
+      if (!ref) return;
+      try {
+        const list = JSON.parse(await run(["cmux", "--json", "workspace", "list"], { env: ctx.env }));
+        return { ref, id: (list.workspaces ?? []).find((w: any) => w.ref === ref)?.id };
+      } catch {
+        return { ref };
+      }
     },
   };
+}
+
+/** `cmux new-workspace` prints "OK workspace:33". */
+export function parseCreatedRef(output: string): SessionHandle["ref"] {
+  return output.match(/\b(workspace:\d+)\b/)?.[1];
 }

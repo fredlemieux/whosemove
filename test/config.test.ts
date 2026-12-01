@@ -13,6 +13,38 @@ describe("parseConfig", () => {
     });
   });
 
+  describe("for session launching, with an empty object", () => {
+    test("defaults the agent to claude with the prompt", () => {
+      expect(parseConfig({}).agent.command).toBe("claude {prompt}");
+    });
+
+    test("defaults to no checkout", () => {
+      expect(parseConfig({}).checkout.strategy).toBe("none");
+    });
+
+    test("ships a review playbook", () => {
+      expect(parseConfig({}).playbooks.review).toContain("{url}");
+    });
+  });
+
+  describe("with one playbook overridden", () => {
+    test("keeps the other defaults", () => {
+      expect(parseConfig({ playbooks: { review: "/code-review {url}" } }).playbooks.changes).toContain("{url}");
+    });
+  });
+
+  describe("with an unknown checkout strategy", () => {
+    test("throws listing the valid ones", () => {
+      expect(() => parseConfig({ checkout: { strategy: "clone" } })).toThrow("none, worktree or command");
+    });
+  });
+
+  describe("with the command strategy but no run line", () => {
+    test("throws", () => {
+      expect(() => parseConfig({ checkout: { strategy: "command" } })).toThrow("checkout.run");
+    });
+  });
+
   describe("with the old repos/tracker format", () => {
     test("throws a migration hint", () => {
       expect(() => parseConfig({ repos: {}, tracker: { type: "none" } })).toThrow("old format");

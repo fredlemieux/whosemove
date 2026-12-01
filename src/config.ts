@@ -2,6 +2,47 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AdapterOptions, PortName } from "./adapters/types";
+import type { NeedKind } from "./types";
+
+export interface AgentConfig {
+  /** Shell command that starts the agent. {prompt}, {promptFile}, {worktree}, {launchDir} are filled shell-quoted. */
+  command: string;
+  /** Where the agent starts. Default: the work directory (the PR's checkout or the repo). */
+  launchDir?: string;
+}
+
+export interface CheckoutConfig {
+  /** none: use the repo as it is. worktree: a git worktree per PR. command: your own script prints the path. */
+  strategy: "none" | "worktree" | "command";
+  /** worktree: where new worktrees go. {repoName} {branch} {number} filled. Default ~/dev/worktrees/{repoName}/{branch}. */
+  path?: string;
+  /** command: shell command line; {repo} {number} {branch} {url} {kind} filled; last stdout line = path. */
+  run?: string;
+  /** "owner/name" -> local clone, when the repo name alone doesn't match worktrees.repos. */
+  repos?: Record<string, string>;
+}
+
+/**
+ * Prompt per kind of need. null = no session for that kind. Placeholders: {url} {repo} {number}
+ * {branch} {key} {title} {author} {worktree}, and {where}: a sentence saying whether the PR's code
+ * is actually checked out at {worktree} or how to read it without switching branches.
+ */
+export type Playbooks = Partial<Record<NeedKind, string | null>>;
+
+export const DEFAULT_PLAYBOOKS: Playbooks = {
+  review:
+    'Review pull request {url} ({repo} #{number} by {author}): "{title}". {where} ' +
+    "Summarise what it changes, then list concrete issues by severity with file:line references. " +
+    "Do not post comments or push anything; report back to me.",
+  "review-approved":
+    "Pull request {url} is already approved by someone else. Skim it for anything the approver may have missed and report back. Do not post comments.",
+  changes:
+    'Reviewers requested changes on my pull request {url}: "{title}". {where} ' +
+    "Read the review comments, address each one, run the tests, and summarise what you changed. Do not push until I confirm.",
+  ci:
+    "CI is failing on my pull request {url}. {where} " +
+    "Find the failing check, reproduce it locally, fix it, and summarise. Do not push until I confirm.",
+};
 
 export interface Config {
   /** Regex (string) matching a ticket key at the start of a branch name. First capture group = key. */
@@ -12,6 +53,9 @@ export interface Config {
   codeHost: AdapterOptions;
   tickets: AdapterOptions;
   sessions: AdapterOptions;
+  agent: AgentConfig;
+  checkout: CheckoutConfig;
+  playbooks: Playbooks;
 }
 
 export const PORTS: PortName[] = ["worktrees", "codeHost", "tickets", "sessions"];
@@ -24,6 +68,9 @@ const DEFAULTS: Config = {
   codeHost: { adapter: "github" },
   tickets: { adapter: "none" },
   sessions: { adapter: "none" },
+  agent: { command: "claude {prompt}" },
+  checkout: { strategy: "none" },
+  playbooks: DEFAULT_PLAYBOOKS,
 };
 
 export const CONFIG_PATH = process.env.WORK_CONFIG ?? join(homedir(), ".config/work/config.json");
@@ -42,6 +89,14 @@ export function parseConfig(raw: Record<string, unknown>): Config {
   for (const port of PORTS) {
     if (typeof cfg[port]?.adapter !== "string") throw new Error(`Config "${port}" needs an "adapter" name`);
   }
+  cfg.agent = { ...DEFAULTS.agent, ...(raw.agent as object | undefined) };
+  cfg.checkout = { ...DEFAULTS.checkout, ...(raw.checkout as object | undefined) };
+  cfg.playbooks = { ...DEFAULT_PLAYBOOKS, ...(raw.playbooks as object | undefined) };
+  if (!["none", "worktree", "command"].includes(cfg.checkout.strategy)) {
+    throw new Error(`checkout.strategy must be none, worktree or command (got "${cfg.checkout.strategy}")`);
+  }
+  if (cfg.checkout.strategy === "command" && !cfg.checkout.run) throw new Error(`checkout.strategy "command" needs checkout.run`);
+  if (typeof cfg.agent.command !== "string" || !cfg.agent.command.trim()) throw new Error(`agent.command must be a command line`);
   return cfg;
 }
 

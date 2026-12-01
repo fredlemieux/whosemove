@@ -90,7 +90,8 @@ async function runJson(line: string, ctx: AdapterContext): Promise<unknown> {
 /**
  * `command` adapters: run any program that prints JSON in the port's shape.
  * Options: run (shell command line), envFile. Sessions also take focus/open templates:
- * focus: "tmux switch-client -t {ref}", open: "tmux new-window -c {path} -n {name}".
+ * focus: "tmux switch-client -t {ref}", open: "tmux new-window -P -c {path} -n {name} {command}".
+ * Whatever `open` prints last is kept as the session's ref.
  */
 export const commandWorktrees = (o: AdapterOptions): WorktreeSource => {
   const line = runOption(o);
@@ -119,7 +120,10 @@ export const commandSessions = (o: AdapterOptions): SessionSource => {
   }
   if (typeof o.open === "string") {
     const t = o.open;
-    source.open = async (path, name, ctx) => void (await sh(fillTemplate(t, { path, name }), ctx.env));
+    source.open = async (path, name, ctx, opts = {}) => {
+      const ref = (await sh(fillTemplate(t, { path, name, command: opts.command ?? "", description: opts.description ?? "" }), ctx.env)).trim();
+      return ref ? { ref: ref.split("\n").at(-1) } : undefined;
+    };
   }
   return source;
 };

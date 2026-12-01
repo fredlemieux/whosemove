@@ -26,16 +26,55 @@ Your PRs · 3
 
 Everything is joined on the **ticket key** in the branch name (`ABC-12-paginate` → `ABC-12`), so a ticket, its worktrees, its PRs and the agent working in it become one item.
 
+## Why a plain CLI
+
+- **One tool for you and your agents.** You run `work next` in a terminal; an agent runs `work status --json` from inside its session. Tell your agent "there's a `work` command" and it can see the same queue you do.
+- **Deterministic, zero tokens.** Working out what needs you is plain API calls and git, not a model. Tokens are spent on the work, not on finding it.
+- **Opens each item where it lives.** `work go <n>` opens a PR in the browser, focuses an agent's terminal tab, or opens a stale branch's worktree.
+- **Or hands it to an agent.** `work go <n> --session` starts (or refocuses) an agent session for that item with a prompt that fits it: review this PR, address these review comments, fix this CI failure.
+
 ## Commands
 
 ```
 work next [--all] [--refresh]   ranked list of things waiting on you (--all includes stale)
 work board [--refresh]          every work item by stage
-work go <n>                     jump to item n: opens the PR, or focuses the agent's session
-work status --json [--refresh]  the full snapshot, for other tools
+work go <n>                     open item n where it lives: the PR, the agent's tab, the worktree
+work go <n> --session | -s      find or start an agent session for item n, with its playbook prompt
+     --dry-run                  show where it would run and the exact prompt, change nothing
+     --trust-pr                 launch even though the PR changes Claude Code config
+work status --json [--refresh]  the full snapshot, for other tools and agents
 ```
 
 Results are cached for `cacheTtlSeconds`; `--refresh` forces a fresh pull.
+
+## Handing work to an agent: `--session`
+
+`work go <n> --session` looks for a session already working on that item: one `work` launched earlier, or one running in the item's worktree. If there is one, it focuses it. Otherwise it starts one with the **playbook** for that kind of need.
+
+With no extra config it starts `claude "<prompt>"` in the repo's main checkout (or the current directory) and checks nothing out, so your git state is never touched. The review prompt then tells the agent to read the change with `gh pr diff` rather than trusting whatever branch you are on.
+
+```json
+"playbooks": {
+  "review":  "/code-review {url}",
+  "changes": "Address the review comments on {url}. {where}",
+  "ci":      null
+},
+"agent":    { "command": "claude {prompt}", "launchDir": "~/my-agent-home" },
+"checkout": { "strategy": "worktree", "path": "~/dev/worktrees/{repoName}/{branch}" }
+```
+
+- **playbooks**: a prompt per kind of need (`review`, `review-approved`, `changes`, `ci`, `stale`, `merge`), merged over the defaults; `null` turns one off. Placeholders: `{url} {repo} {number} {branch} {author} {title} {key} {worktree}`, and `{where}`, a sentence saying whether the PR's code really is at `{worktree}`. Slash commands and skills work, since a playbook is just the text you would type.
+- **agent.command**: how to start your agent. `{prompt}`, `{promptFile}` (the prompt written to a file), `{worktree}` and `{launchDir}` are filled shell-quoted. Examples: `codex {prompt}`, `aider --message {prompt}`, `claude "$(cat {promptFile})"`.
+- **agent.launchDir**: start the agent somewhere other than the code, e.g. a home directory whose config should always apply. Pair it with `--add-dir {worktree}` for Claude Code.
+- **checkout.strategy**: `none` (default; work in the repo as it is), `worktree` (a git worktree per PR: someone else's PR is fetched by `pull/<n>/head` and checked out detached; your own branch tracks origin and an existing local branch is never reset), or `command` (`checkout.run` is your own script; it prints the directory to use). `checkout.repos` maps `owner/name` to a local clone when the repo name alone doesn't match `worktrees.repos`.
+
+Where the session opens is up to the `sessions` adapter: a new cmux workspace, a tmux window via a `command` adapter's `open` template (`{command}` is the agent command), or, with no adapter that can open sessions, right here in your current terminal.
+
+### Which Claude config applies?
+
+Claude Code loads project config from the directory it starts in: `CLAUDE.md`, `.claude/settings.json` (including **hooks, which run shell commands without asking**) and `.mcp.json`. When the agent starts inside a checkout of someone else's PR, that is **their branch's** config. A worktree inherits trust from your main checkout, so there is no trust prompt.
+
+So when `work` is about to start an agent inside a PR checkout for a review, it first checks whether the PR changes `.claude/`, any `CLAUDE.md` or `.mcp.json`. If it does, it stops and lists the files. Read them, then re-run with `--trust-pr`, or set `agent.launchDir` so the agent starts outside the checkout: Claude Code does not load hooks or settings from `--add-dir` directories (and loads their `CLAUDE.md` only with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`).
 
 ## Install
 
@@ -155,8 +194,11 @@ The hook never blocks and prints nothing. A session counts as asking when its la
 | `staleAfterHours` | `48` | an In Progress item with no commits for this long is stale |
 | `cacheTtlSeconds` | `60` | how long a snapshot is reused |
 | `worktrees` / `codeHost` / `tickets` / `sessions` | `git` / `github` / `none` / `none` | adapter per port |
+| `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see above |
 
-Environment: `WORK_CONFIG` (config path), `WORK_CACHE` (snapshot path), `WORK_SESSIONS_DIR` (hook state).
+Environment: `WORK_CONFIG` (config path), `WORK_CACHE` (snapshot path), `WORK_SESSIONS_DIR` (hook state), `WORK_LEDGER` (sessions `--session` launched), `WORK_PROMPTS_DIR` (prompt files).
+
+Platforms: macOS and Linux. Windows is not supported (commands run through `sh`).
 
 ## Development
 

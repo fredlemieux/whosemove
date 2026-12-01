@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export type CiState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED" | null;
 export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null;
@@ -63,6 +63,8 @@ export interface Session {
   workspaceId?: string;
   /** From the session-state hook when present: what the agent is asking. */
   question?: string;
+  /** Set when `work go --session` launched it: the item it belongs to. */
+  itemKey?: string;
   /** Which adapter reported it, e.g. "hook", "cmux", "command". */
   source: string;
 }
@@ -98,6 +100,8 @@ export interface Snapshot {
   reviewRequests: PullRequest[];
   needs: Need[];
   myPrs: MyPrStatus[];
+  /** Every session seen, owned or not. */
+  sessions: Session[];
   errors: string[];
 }
 

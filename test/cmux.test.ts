@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { type CmuxNotification, mergeSessions, waitingWorkspaces } from "../src/adapters/cmux";
+import { type CmuxNotification, mergeSessions, parseCreatedRef, waitingWorkspaces } from "../src/adapters/cmux";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const HOUR = 3_600_000;
@@ -80,5 +80,15 @@ describe("mergeSessions", () => {
   test("labels a blocked session as needing permission", () => {
     const blocked = [{ ...hook[0]!, state: "blocked" as const }];
     expect(mergeSessions(cmux, blocked)[0]?.question).toBe("needs permission");
+  });
+});
+
+describe("parseCreatedRef", () => {
+  test("reads the ref from cmux's OK line", () => {
+    expect(parseCreatedRef("OK workspace:33\n")).toBe("workspace:33");
+  });
+
+  test("returns nothing for unexpected output", () => {
+    expect(parseCreatedRef("error")).toBeUndefined();
   });
 });

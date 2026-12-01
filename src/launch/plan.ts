@@ -1,0 +1,200 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fillTemplate } from "../adapters/exec";
+import type { Config } from "../config";
+import { expandHome } from "../paths";
+import type { Need, NeedKind, PullRequest, Snapshot } from "../types";
+import { type Launch, liveLaunch } from "./ledger";
+
+/** Needs about someone else's PR: their code, their Claude config. */
+export const OTHERS_KINDS: NeedKind[] = ["review", "review-approved", "review-blocked"];
+
+export const DEFAULT_WORKTREE_PATH = "~/dev/worktrees/{repoName}/{branch}";
+export const PROMPTS_DIR = process.env.WORK_PROMPTS_DIR ?? join(homedir(), ".cache/work/prompts");
+
+export type Vars = Record<string, string>;
+
+export type Checkout =
+  | {
+      type: "worktree";
+      repoDir: string;
+      path: string;
+      /** git args, run with `git -C repoDir`. */
+      fetch: string[];
+      /** git args for a fresh worktree. */
+      add: string[];
+      /** git args when the branch already exists locally (never reset it). */
+      addExisting?: string[];
+    }
+  | { type: "command"; line: string };
+
+export type Plan =
+  | { action: "focus"; ref: string; why: string }
+  | {
+      action: "launch";
+      itemKey: string;
+      kind: NeedKind;
+      name: string;
+      description: string;
+      playbook: string;
+      vars: Vars;
+      /** null until a checkout command reports it. */
+      workDir: string | null;
+      /** null = start in workDir. */
+      launchDir: string | null;
+      checkout: Checkout | null;
+      /** Whether workDir holds the PR's code (a checkout or the item's own worktree). */
+      onPrCode: boolean;
+      /** Check the checked-out PR for Claude config changes before starting the agent in it. */
+      checkConfig: boolean;
+      agentCommand: string;
+    };
+
+export interface PlanInput {
+  need: Need;
+  snapshot: Pick<Snapshot, "items" | "reviewRequests" | "sessions">;
+  cfg: Pick<Config, "agent" | "checkout" | "playbooks" | "worktrees">;
+  ledger: Launch[];
+  cwd: string;
+}
+
+/** Fills {name} placeholders with plain text (for prompts). Unknown ones are left visible. */
+export function fillText(template: string, vars: Vars): string {
+  return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k]! : m));
+}
+
+const safeSegment = (s: string) => s.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "");
+
+export function findPr(need: Need, snapshot: PlanInput["snapshot"]): PullRequest | undefined {
+  if (!need.links.pr) return undefined;
+  const all = [...snapshot.reviewRequests, ...snapshot.items.flatMap((i) => i.prs)];
+  return all.find((p) => p.url === need.links.pr);
+}
+
+/** The local clone for "owner/name": explicit checkout.repos first, then worktrees.repos by name. */
+export function repoDirFor(repo: string, cfg: PlanInput["cfg"]): string | undefined {
+  const explicit = cfg.checkout.repos?.[repo];
+  if (explicit) return expandHome(explicit);
+  const name = repo.split("/").at(-1)!;
+  const local = (cfg.worktrees.repos ?? {}) as Record<string, string>;
+  return local[name] ? expandHome(local[name]) : undefined;
+}
+
+function varsFor(need: Need, pr: PullRequest | undefined): Vars {
+  const v: Vars = { key: need.itemKey, title: pr?.title ?? need.summary };
+  if (pr) {
+    Object.assign(v, {
+      url: pr.url, repo: pr.repo, repoName: pr.repo.split("/").at(-1)!,
+      number: String(pr.number), branch: pr.branch, author: pr.author,
+    });
+  }
+  return v;
+}
+
+function worktreeCheckout(pr: PullRequest, kind: NeedKind, repoDir: string, pathTemplate: string): Checkout {
+  const path = expandHome(fillText(pathTemplate, {
+    repoName: safeSegment(pr.repo.split("/").at(-1)!), branch: safeSegment(pr.branch), number: String(pr.number),
+  }));
+  if (OTHERS_KINDS.includes(kind)) {
+    // Their PR head, detached: works for forks and leaves no local branch behind.
+    return { type: "worktree", repoDir, path, fetch: ["fetch", "origin", `pull/${pr.number}/head`], add: ["worktree", "add", "--detach", path, "FETCH_HEAD"] };
+  }
+  return {
+    type: "worktree", repoDir, path,
+    fetch: ["fetch", "origin", pr.branch],
+    add: ["worktree", "add", "--track", "-b", pr.branch, path, `origin/${pr.branch}`],
+    addExisting: ["worktree", "add", path, pr.branch],
+  };
+}
+
+/** Decides what `work go <n> --session` does. Pure: no I/O. */
+export function plan({ need, snapshot, cfg, ledger, cwd }: PlanInput): Plan {
+  if (need.kind === "agent") {
+    if (need.target.type === "workspace" && need.target.ref) return { action: "focus", ref: need.target.ref, why: "the agent is already waiting on you" };
+    throw new Error("This agent's session can't be focused by the current sessions adapter.");
+  }
+
+  const live = liveLaunch(ledger, snapshot.sessions, need.itemKey, need.kind);
+  if (live) return { action: "focus", ref: live.session.workspaceRef || live.launch.ref || live.launch.id!, why: `already launched ${live.launch.launchedAt.slice(0, 16).replace("T", " ")}` };
+
+  const item = snapshot.items.find((i) => i.key === need.itemKey);
+  const working = item?.sessions.find((s) => s.workspaceRef);
+  if (working) return { action: "focus", ref: working.workspaceRef, why: "an agent is already working in this item's worktree" };
+
+  const playbook = cfg.playbooks[need.kind];
+  if (!playbook) throw new Error(`No playbook for "${need.kind}". Add playbooks.${need.kind} to your config to launch a session for it.`);
+
+  const pr = findPr(need, snapshot);
+  const vars = varsFor(need, pr);
+  const others = OTHERS_KINDS.includes(need.kind);
+  const existing = item?.worktrees[0]?.path;
+  const repoDir = pr ? repoDirFor(pr.repo, cfg) : undefined;
+  const strategy = cfg.checkout.strategy;
+
+  let workDir: string | null;
+  let checkout: Checkout | null = null;
+  if (existing) {
+    workDir = existing;
+  } else if (strategy === "none" || !pr) {
+    workDir = repoDir ?? cwd;
+  } else if (strategy === "worktree") {
+    if (!repoDir) throw new Error(`Don't know where ${pr.repo} is cloned. Add it to worktrees.repos or checkout.repos.`);
+    const wt = worktreeCheckout(pr, need.kind, repoDir, cfg.checkout.path ?? DEFAULT_WORKTREE_PATH);
+    checkout = wt;
+    workDir = wt.type === "worktree" ? wt.path : null;
+  } else {
+    checkout = {
+      type: "command",
+      line: fillTemplate(cfg.checkout.run!, { repo: pr.repo, number: String(pr.number), branch: pr.branch, url: pr.url, kind: need.kind }),
+    };
+    workDir = null;
+  }
+
+  const launchDir = cfg.agent.launchDir ? expandHome(cfg.agent.launchDir) : null;
+  const onPrCode = !!existing || strategy !== "none";
+  const label = { review: "Review", "review-approved": "Re-check", "review-blocked": "Review", changes: "Fix review on", ci: "Fix CI on", merge: "Merge", stale: "Resume", agent: "" }[need.kind];
+  return {
+    action: "launch",
+    itemKey: need.itemKey,
+    kind: need.kind,
+    name: `${need.itemKey} ${need.kind}`,
+    description: pr ? `${label} ${vars.repoName} #${pr.number}` : `${label} ${need.itemKey}`,
+    playbook,
+    vars,
+    workDir,
+    launchDir,
+    checkout,
+    onPrCode: onPrCode && !!pr,
+    checkConfig: others && onPrCode && !launchDir,
+    agentCommand: cfg.agent.command,
+  };
+}
+
+/** An honest sentence about where the PR's code is, for the {where} placeholder. */
+export function whereSentence(p: Pick<Extract<Plan, { action: "launch" }>, "kind" | "onPrCode" | "vars">, workDir: string): string {
+  const v = p.vars;
+  if (!v.url) return `Work in ${workDir}.`;
+  if (p.onPrCode) {
+    return OTHERS_KINDS.includes(p.kind)
+      ? `The PR's code is checked out at ${workDir}.`
+      : `Branch ${v.branch} is checked out at ${workDir}.`;
+  }
+  return OTHERS_KINDS.includes(p.kind)
+    ? `The repository is at ${workDir}, but the PR's branch is NOT checked out there and may differ from it. ` +
+        `Read the change with \`gh pr diff ${v.number} -R ${v.repo}\` and \`gh pr view ${v.number} -R ${v.repo}\`; do not switch branches.`
+    : `The repository is at ${workDir}. Check that branch ${v.branch} is checked out before changing anything; if it is not, stop and ask me.`;
+}
+
+/** The prompt and the agent's shell command, once the work directory is known. */
+export function render(p: Extract<Plan, { action: "launch" }>, workDir: string) {
+  const prompt = fillText(p.playbook, { ...p.vars, worktree: workDir, where: whereSentence(p, workDir) });
+  const launchDir = p.launchDir ?? workDir;
+  const promptFile = join(PROMPTS_DIR, `${safeSegment(p.itemKey)}-${p.kind}.md`);
+  const command = fillTemplate(p.agentCommand, { prompt, promptFile, worktree: workDir, launchDir });
+  return { prompt, launchDir, promptFile, usesPromptFile: p.agentCommand.includes("{promptFile}"), command };
+}
+
+/** Changed paths that change how Claude Code behaves when started inside the checkout. */
+export function claudeConfigFiles(paths: string[]): string[] {
+  return paths.filter((f) => /^\.claude\//.test(f) || /(^|\/)CLAUDE(\.local)?\.md$/.test(f) || /^\.mcp\.json$/.test(f));
+}

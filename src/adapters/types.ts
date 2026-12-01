@@ -32,8 +32,23 @@ export interface SessionSource {
   collect(ctx: AdapterContext): Promise<Session[]>;
   /** Bring an existing session to the front (`work go` on an agent item). */
   focus?(ref: string, ctx: AdapterContext): Promise<void>;
-  /** Start a session in a worktree (`work go` on a stale item). */
-  open?(path: string, name: string, ctx: AdapterContext): Promise<void>;
+  /**
+   * Start a session in a directory (`work go` on a stale item, `work go --session`).
+   * `command` runs in it once it exists. Returns the new session's handle when known,
+   * so `work` can find it again.
+   */
+  open?(path: string, name: string, ctx: AdapterContext, opts?: OpenOptions): Promise<SessionHandle | void>;
+}
+
+export interface OpenOptions {
+  command?: string;
+  description?: string;
+}
+
+/** How a sessions adapter identifies a session it opened. Either may be absent. */
+export interface SessionHandle {
+  ref?: string;
+  id?: string;
 }
 
 export interface Ports {

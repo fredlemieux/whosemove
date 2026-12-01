@@ -5,6 +5,7 @@ import { adapterEnv } from "./adapters/env";
 import { buildAdapter } from "./adapters/registry";
 import type { AdapterContext, AdapterOptions, PortName, Ports } from "./adapters/types";
 import { buildSnapshot } from "./engine";
+import { linkSessions, readLedger } from "./launch/ledger";
 import { SCHEMA_VERSION, type Snapshot } from "./types";
 
 async function attempt<T>(label: string, errors: string[], fn: () => Promise<T>, fallback: T): Promise<T> {
@@ -45,12 +46,13 @@ export async function collect(cfg: Config): Promise<Snapshot> {
   const tk = tryWire("tickets", cfg, now, errors);
   const ss = tryWire("sessions", cfg, now, errors);
   const noPrs = { myPrs: [], reviewRequests: [] };
-  const [worktrees, prs, tickets, sessions] = await Promise.all([
+  const [worktrees, prs, tickets, rawSessions] = await Promise.all([
     wt ? attempt(wt.label, errors, () => wt.adapter.collect(wt.ctx), []) : [],
     host ? attempt(host.label, errors, () => host.adapter.collect(host.ctx), noPrs) : noPrs,
     tk ? attempt(tk.label, errors, () => tk.adapter.collect(tk.ctx), []) : [],
     ss ? attempt(ss.label, errors, () => ss.adapter.collect(ss.ctx), []) : [],
   ]);
+  const sessions = linkSessions(rawSessions, readLedger());
   const { items, needs, myPrs: myPrStatuses } = buildSnapshot({
     worktrees, myPrs: prs.myPrs, reviewRequests: prs.reviewRequests, tickets, sessions,
     keyPattern: new RegExp(cfg.keyPattern),
@@ -60,7 +62,7 @@ export async function collect(cfg: Config): Promise<Snapshot> {
   });
   return {
     schemaVersion: SCHEMA_VERSION, generatedAt: new Date().toISOString(),
-    items, reviewRequests: prs.reviewRequests, needs, myPrs: myPrStatuses, errors,
+    items, reviewRequests: prs.reviewRequests, needs, myPrs: myPrStatuses, sessions, errors,
   };
 }
 
