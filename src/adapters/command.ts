@@ -120,7 +120,7 @@ export const commandSessions = (o: AdapterOptions): SessionSource => {
   const source: SessionSource = { collect: async (ctx) => toSessions(await runJson(line, ctx)) };
   if (typeof o.focus === "string") {
     const t = o.focus;
-    source.focus = async (ref, ctx) => void (await sh(fillTemplate(t, { ref }), ctx.env));
+    source.focus = async (ref, ctx, surface) => void (await sh(fillTemplate(t, { ref, surface: surface ?? "" }), ctx.env));
   }
   if (typeof o.open === "string") {
     const t = o.open;

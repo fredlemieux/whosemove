@@ -458,3 +458,11 @@ describe("my PR with changes requested", () => {
     });
   });
 });
+
+describe("an agent waiting in a shared workspace", () => {
+  test("targets its own tab", () => {
+    const s = { workspaceRef: "ws-1", workspaceId: "ws-1", surfaceId: "tab-9", title: "t", cwd: "/x", waiting: true, source: "hook" };
+    const { needs } = buildSnapshot(inputs({ sessions: [s] }));
+    expect(needs[0]?.target).toMatchObject({ type: "workspace", ref: "ws-1", surface: "tab-9" });
+  });
+});

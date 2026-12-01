@@ -152,7 +152,7 @@ Adapters that read secrets take `env`, which renames the variables they look for
 
 **`jira`** (tickets): Jira Cloud REST API with an [API token](https://id.atlassian.com/manage-profile/security/api-tokens). Options: `baseUrl` (or `JIRA_BASE_URL`), `jql` (default: assigned to you, not done), `env: { baseUrl, email, token }` (defaults `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`).
 
-**`cmux`** (sessions): workspaces in [cmux](https://cmux.dev) plus its "waiting for input" notifications, upgraded by the Claude Code hook below where it has run. `work go` focuses the workspace. Options: `agentRecentHours` (default 24), `claudeHook` (default `true`).
+**`cmux`** (sessions): workspaces in [cmux](https://cmux.dev) plus its "waiting for input" notifications, upgraded by the Claude Code hook below where it has run. `work go` focuses the workspace and, when the Claude Code hook has recorded it, the agent's own tab inside it. Options: `agentRecentHours` (default 24), `claudeHook` (default `true`).
 
 **`claude-hook`** (sessions): sessions from the Claude Code hook alone, for any terminal. `work go` prints the session's directory.
 
@@ -179,7 +179,7 @@ Output shapes (**bold** = required):
 | `codeHost` | `{ myPrs: [PR], reviewRequests: [PR] }`, PR = `{ **repo** ("owner/name"), **number**, **title**, **url**, **branch**, draft, reviewDecision ("APPROVED" \| "CHANGES_REQUESTED" \| "REVIEW_REQUIRED"), ci ("SUCCESS" \| "FAILURE" \| "ERROR" \| "PENDING"), author, reviews: [{ author, state, submittedAt }], lastCommitAt (ISO), requestedReviewers: [login] }` |
 | `sessions` | `[{ **cwd**, title, waiting (bool), question, workspaceRef }]` |
 
-A `sessions` command adapter can also make `work go` jump, with `{ref}`, `{path}` and `{name}` filled in shell-quoted:
+A `sessions` command adapter can also make `work go` jump, with `{ref}` (and `{surface}`, the tab, when known), `{path}` and `{name}` filled in shell-quoted:
 
 ```json
 "sessions": {

@@ -18,7 +18,7 @@ export function deriveStage(item: Pick<WorkItem, "prs" | "worktrees">): Stage {
 
 function workspaceTarget(item: WorkItem): Need["target"] | null {
   const s = item.sessions[0];
-  return s ? { type: "workspace", ref: s.workspaceRef, cwd: s.cwd } : null;
+  return s ? { type: "workspace", ref: s.workspaceRef, cwd: s.cwd, surface: s.surfaceId } : null;
 }
 
 function ticketLink(key: string, kind: "ticket" | "adhoc", item: WorkItem | undefined, browseUrl?: string): string | undefined {
@@ -192,7 +192,7 @@ export function buildSnapshot(raw: RawInputs): { items: WorkItem[]; needs: Need[
         kind: "agent", priority: 4, itemKey: owner?.key ?? s.itemKey ?? s.title,
         summary: owner?.title ?? s.title, detail: s.question ? `asks: ${s.question}` : "agent waiting on your input",
         links: { ticket: owner ? ticketLink(owner.key, owner.kind, owner, raw.browseUrl) : undefined },
-        target: { type: "workspace", ref: s.workspaceRef, cwd: s.cwd },
+        target: { type: "workspace", ref: s.workspaceRef, cwd: s.cwd, surface: s.surfaceId },
       });
     }
   }

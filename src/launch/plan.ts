@@ -29,7 +29,7 @@ export type Checkout =
   | { type: "command"; line: string };
 
 export type Plan =
-  | { action: "focus"; ref: string; why: string }
+  | { action: "focus"; ref: string; surface?: string; why: string }
   | {
       action: "launch";
       itemKey: string;
@@ -112,16 +112,16 @@ function worktreeCheckout(pr: PullRequest, kind: NeedKind, repoDir: string, path
 /** Decides what `work go <n> --session` does. Pure: no I/O. */
 export function plan({ need, snapshot, cfg, ledger, cwd, forceNew = false }: PlanInput): Plan {
   if (need.kind === "agent") {
-    if (need.target.type === "workspace" && need.target.ref) return { action: "focus", ref: need.target.ref, why: "the agent is already waiting on you" };
+    if (need.target.type === "workspace" && need.target.ref) return { action: "focus", ref: need.target.ref, surface: need.target.surface, why: "the agent is already waiting on you" };
     throw new Error("This agent's session can't be focused by the current sessions adapter.");
   }
 
   const live = forceNew ? undefined : liveLaunch(ledger, snapshot.sessions, need.itemKey, need.kind);
-  if (live) return { action: "focus", ref: live.session.workspaceRef || live.launch.ref || live.launch.id!, why: `already launched ${live.launch.launchedAt.slice(0, 16).replace("T", " ")}` };
+  if (live) return { action: "focus", ref: live.session.workspaceRef || live.launch.ref || live.launch.id!, surface: live.session.surfaceId, why: `already launched ${live.launch.launchedAt.slice(0, 16).replace("T", " ")}` };
 
   const item = snapshot.items.find((i) => i.key === need.itemKey);
   const working = forceNew ? undefined : item?.sessions.find((s) => s.workspaceRef);
-  if (working) return { action: "focus", ref: working.workspaceRef, why: "an agent is already working in this item's worktree" };
+  if (working) return { action: "focus", ref: working.workspaceRef, surface: working.surfaceId, why: "an agent is already working in this item's worktree" };
 
   const playbook = cfg.playbooks[need.kind];
   if (!playbook) throw new Error(`No playbook for "${need.kind}". Add playbooks.${need.kind} to your config to launch a session for it.`);

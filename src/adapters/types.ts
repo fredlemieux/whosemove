@@ -32,7 +32,7 @@ export interface TicketSource {
 export interface SessionSource {
   collect(ctx: AdapterContext): Promise<Session[]>;
   /** Bring an existing session to the front (`work go` on an agent item). */
-  focus?(ref: string, ctx: AdapterContext): Promise<void>;
+  focus?(ref: string, ctx: AdapterContext, surface?: string): Promise<void>;
   /**
    * Start a session in a directory (`work go` on a stale item, `work go --session`).
    * `command` runs in it once it exists. Returns the new session's handle when known,

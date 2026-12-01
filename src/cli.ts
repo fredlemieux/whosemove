@@ -53,7 +53,7 @@ async function goSession(need: Need, snap: Snapshot, flags: { dryRun: boolean; t
   if (p.action === "launch") return executeLaunch(p, sessions, flags);
   console.log(`→ ${need.itemKey}: focusing its session (${p.why})`);
   if (flags.dryRun) return;
-  if (sessions.adapter.focus) await sessions.adapter.focus(p.ref, sessions.ctx);
+  if (sessions.adapter.focus) await sessions.adapter.focus(p.ref, sessions.ctx, p.surface);
   else console.log(`  (this sessions adapter can't focus sessions; ref ${p.ref})`);
 }
 
@@ -68,7 +68,7 @@ async function go(n: number, all: boolean, flags: { session: boolean; dryRun: bo
   const { adapter: sessions, ctx } = wire("sessions", loadConfig().sessions);
   console.log(`→ ${need.itemKey}: ${need.detail}`);
   if (t.type === "url") await run(openUrlCommand(t.url));
-  else if (t.type === "workspace" && t.ref && sessions.focus) await sessions.focus(t.ref, ctx);
+  else if (t.type === "workspace" && t.ref && sessions.focus) await sessions.focus(t.ref, ctx, t.surface);
   else if (t.type === "worktree" && sessions.open) await sessions.open(t.path, t.name, ctx);
   else {
     const dir = t.type === "worktree" ? t.path : t.cwd;

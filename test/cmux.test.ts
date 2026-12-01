@@ -92,3 +92,10 @@ describe("parseCreatedRef", () => {
     expect(parseCreatedRef("error")).toBeUndefined();
   });
 });
+
+describe("mergeSessions with a recorded tab", () => {
+  test("keeps the hook's surface id", () => {
+    const hook = [{ sessionId: "s", state: "asking" as const, cwd: "/x", workspaceId: "ws-1", surfaceId: "tab-9", updatedAt: "2026-11-30T11:00:00Z" }];
+    expect(mergeSessions([], hook)[0]?.surfaceId).toBe("tab-9");
+  });
+});

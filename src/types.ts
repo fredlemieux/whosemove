@@ -61,6 +61,8 @@ export interface Session {
   cwd: string;
   waiting: boolean; // asking or blocked on the user
   workspaceId?: string;
+  /** The tab inside the workspace, when known: several agents can share one workspace. */
+  surfaceId?: string;
   /** From the session-state hook when present: what the agent is asking. */
   question?: string;
   /** Set when `work go --session` launched it: the item it belongs to. */
@@ -90,7 +92,7 @@ export interface Need {
   detail: string;
   /** Clickable links for renderers. Optional: absent when unknown. */
   links: { ticket?: string; pr?: string };
-  target: { type: "workspace"; ref: string; cwd?: string } | { type: "url"; url: string } | { type: "worktree"; path: string; name: string };
+  target: { type: "workspace"; ref: string; cwd?: string; surface?: string } | { type: "url"; url: string } | { type: "worktree"; path: string; name: string };
 }
 
 export interface Snapshot {

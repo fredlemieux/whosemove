@@ -187,6 +187,11 @@ describe("plan", () => {
       input.need = { ...reviewNeed, kind: "agent", target: { type: "workspace", ref: "workspace:9" } };
       expect(plan(input)).toMatchObject({ action: "focus", ref: "workspace:9" });
     });
+
+    test("passes along the agent's tab", () => {
+      input.need = { ...reviewNeed, kind: "agent", target: { type: "workspace", ref: "workspace:9", surface: "tab-3" } };
+      expect(plan(input)).toMatchObject({ action: "focus", surface: "tab-3" });
+    });
   });
 
   describe("for a kind with no playbook", () => {

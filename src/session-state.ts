@@ -57,7 +57,11 @@ export function questionSummary(text: string): string | undefined {
 }
 
 /** Maps a hook event to the session's new state. null = event doesn't change state. */
-export function nextState(input: HookInput, lastMessage: string | undefined): Pick<SessionState, "state" | "question"> | null {
+export function nextState(
+  input: HookInput,
+  lastMessage: string | undefined,
+  prev?: Pick<SessionState, "state">,
+): Pick<SessionState, "state" | "question"> | null {
   switch (input.hook_event_name) {
     case "UserPromptSubmit":
       return { state: "working" };
@@ -67,6 +71,8 @@ export function nextState(input: HookInput, lastMessage: string | undefined): Pi
     case "PostToolUse":
       return input.tool_name === "AskUserQuestion" ? { state: "working" } : null;
     case "Notification":
+      // A question menu also raises a permission-style notification: it is still a question.
+      if (prev?.state === "asking") return null;
       return input.notification_type === "permission_prompt"
         ? { state: "blocked", question: input.message?.slice(0, 120) }
         : null;

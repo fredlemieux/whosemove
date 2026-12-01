@@ -64,6 +64,7 @@ export function mergeSessions(cmux: Session[], hook: SessionState[]): Session[] 
   const titles = new Map(cmux.map((s) => [s.workspaceId, s.title]));
   const fromHook: Session[] = hook.map((h) => ({
     workspaceRef: h.workspaceId ?? "",
+    surfaceId: h.surfaceId,
     workspaceId: h.workspaceId,
     title: (h.workspaceId && titles.get(h.workspaceId)) || h.branch || h.cwd,
     cwd: h.cwd,
@@ -88,8 +89,10 @@ export function cmuxAdapter(opts: AdapterOptions): SessionSource {
       const cmux = await collectSessions(ctx.now, recentMs, ctx.env);
       return useHook ? mergeSessions(cmux, readStates()) : cmux;
     },
-    async focus(ref, ctx) {
+    async focus(ref, ctx, surface) {
       await run(["cmux", "select-workspace", "--workspace", ref], { env: ctx.env });
+      // Several agents can share a workspace: bring the right tab forward too.
+      if (surface) await run(["cmux", "focus-panel", "--panel", surface, "--workspace", ref], { env: ctx.env });
     },
     async open(path, name, ctx, opts = {}) {
       const args = ["cmux", "new-workspace", "--cwd", path, "--name", name, "--focus", "true"];

@@ -24,10 +24,10 @@ try {
       const last = input.hook_event_name === "Stop"
         ? input.last_assistant_message ?? (input.transcript_path ? lastAssistantText(input.transcript_path) : undefined)
         : undefined;
-      const next = nextState(input, last);
+      const prev = readStates().find((s) => s.sessionId === input.session_id);
+      const next = nextState(input, last, prev);
       if (next) {
         const cwd = input.cwd ?? process.cwd();
-        const prev = readStates().find((s) => s.sessionId === input.session_id);
         writeState({
           sessionId: input.session_id,
           ...next,

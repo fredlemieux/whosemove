@@ -145,3 +145,19 @@ describe("state files", () => {
     expect(readStates(dir, NOW)).toHaveLength(0);
   });
 });
+
+describe("nextState for a permission notification", () => {
+  const notification = { hook_event_name: "Notification", session_id: "s", notification_type: "permission_prompt", message: "Claude needs your permission" };
+
+  describe("while the agent is asking a question", () => {
+    test("keeps it asking", () => {
+      expect(nextState(notification, undefined, { state: "asking" })).toBeNull();
+    });
+  });
+
+  describe("while the agent is working", () => {
+    test("marks it blocked", () => {
+      expect(nextState(notification, undefined, { state: "working" })?.state).toBe("blocked");
+    });
+  });
+});
