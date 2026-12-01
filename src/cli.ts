@@ -3,7 +3,7 @@ import { openUrlCommand, run } from "./adapters/exec";
 import { cachedSnapshot, snapshot, wire } from "./collect";
 import { loadConfig } from "./config";
 import { executeLaunch } from "./launch/execute";
-import { findNeed, planSession } from "./launch/go";
+import { findNeed, parseSelector, planSession } from "./launch/go";
 import { readLedger } from "./launch/ledger";
 import { renderBoard, renderNext } from "./render";
 import type { Need, Snapshot } from "./types";
@@ -13,8 +13,8 @@ const USAGE = `work - what needs you, across tickets, PRs and sessions
 
   work next [--all] [--refresh]   ranked list of things waiting on you
   work board [--refresh]          every work item by stage
-  work go <n|KEY>                 jump to item n from the last \`work next\`, or to a ticket key
-  work go <n|KEY> --session|-s    find or start an agent session for item n, with its playbook prompt
+  work go <n|KEY|pr:N>            jump to item n from the last \`work next\`, a ticket key, or a PR number
+  work go <...> --session|-s      find or start an agent session for item n, with its playbook prompt
        [--dry-run] [--trust-pr]   show what it would do / launch even if the PR changes Claude config
        [--new]                    start a fresh session even if one is running for this item
   work status --json [--refresh]  the snapshot other tools read
@@ -58,12 +58,19 @@ async function goSession(need: Need, snap: Snapshot, flags: { dryRun: boolean; t
 }
 
 async function go(which: string | undefined, all: boolean, flags: { session: boolean; dryRun: boolean; trustPr: boolean; forceNew: boolean }) {
-  if (!which) throw new Error("Which item? Use `work go <n>` with a number from `work next`, or `work go <KEY>`, e.g. `work go ABC-123`.");
-  // A number refers to the list you last saw; a key is resolved against a fresh list.
-  const snap = /^\d+$/.test(which) ? cachedSnapshot() : await snapshot(loadConfig(), false);
+  if (!which) throw new Error("Which item? Use `work go <n>` (a number from `work next`), `work go <KEY>` (e.g. ABC-123) or `work go pr:<number>`.");
+  const sel = parseSelector(which);
+  // A position refers to the list you last saw; a key or PR is resolved against a fresh list.
+  const snap = sel.by === "position" ? cachedSnapshot() : await snapshot(loadConfig(), false);
   if (!snap) throw new Error("No snapshot yet. Run `work next` first.");
   const need = findNeed(snap, which, all);
-  if (!need) throw new Error(/^\d+$/.test(which) ? `No item ${which} in the last \`work next\`.` : `Nothing needs you for "${which}".`);
+  if (!need) {
+    throw new Error(
+      sel.by === "position" ? `No item ${which} in the last \`work next\`, and no open PR #${which} of yours or for your review.`
+      : sel.by === "pr" ? `PR #${sel.number} isn't one of your open PRs or review requests.`
+      : `Nothing needs you for "${which}", and it has no open PR or worktree of yours.`,
+    );
+  }
   if (flags.session) return goSession(need, snap, flags);
   const t = need.target;
   const { adapter: sessions, ctx } = wire("sessions", loadConfig().sessions);

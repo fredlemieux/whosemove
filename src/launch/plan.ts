@@ -160,7 +160,7 @@ export function plan({ need, snapshot, cfg, ledger, cwd, forceNew = false }: Pla
 
   const launchDir = cfg.agent.launchDir ? expandHome(cfg.agent.launchDir) : null;
   const onPrCode = !!existing || strategy !== "none";
-  const label = { review: "Review", "review-approved": "Re-check", "review-blocked": "Review", changes: "Fix review on", "bot-changes": "Fix bot review on", ci: "Fix CI on", merge: "Merge", stale: "Resume", agent: "" }[need.kind];
+  const label = { review: "Review", "review-approved": "Re-check", "review-blocked": "Review", changes: "Fix review on", "bot-changes": "Fix bot review on", ci: "Fix CI on", merge: "Merge", stale: "Resume", agent: "", waiting: "Follow up on" }[need.kind];
   return {
     action: "launch",
     itemKey: need.itemKey,

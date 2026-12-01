@@ -82,7 +82,8 @@ export interface WorkItem {
   stage: Stage;
 }
 
-export type NeedKind = "review" | "changes" | "bot-changes" | "ci" | "agent" | "merge" | "review-approved" | "review-blocked" | "stale";
+/** "waiting" never appears in the list: it is a PR of mine reached directly, waiting on others. */
+export type NeedKind = "review" | "changes" | "bot-changes" | "ci" | "agent" | "merge" | "review-approved" | "review-blocked" | "stale" | "waiting";
 
 export interface Need {
   kind: NeedKind;
