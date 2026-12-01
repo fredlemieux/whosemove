@@ -7,6 +7,7 @@ import { readLedger } from "./launch/ledger";
 import { plan } from "./launch/plan";
 import { renderBoard, renderNext } from "./render";
 import type { Need, Snapshot } from "./types";
+import { checkForUpdate, checkInBackground, noticeLine, readUpdateState, runUpdate, shouldCheck, writeUpdateState } from "./update";
 
 const USAGE = `work - what needs you, across tickets, PRs and sessions
 
@@ -15,7 +16,34 @@ const USAGE = `work - what needs you, across tickets, PRs and sessions
   work go <n>                     jump to item n from the last \`work next\`
   work go <n> --session|-s        find or start an agent session for item n, with its playbook prompt
        [--dry-run] [--trust-pr]   show what it would do / launch even if the PR changes Claude config
-  work status --json [--refresh]  the snapshot other tools read`;
+  work status --json [--refresh]  the snapshot other tools read
+  work update                     update this install to the latest version`;
+
+const updateCheckOff = (cfg: { updateCheck: boolean }) => !cfg.updateCheck || !!process.env.WORK_NO_UPDATE_CHECK;
+
+/** A dim "update available" line, and a background check at most once a day. Never blocks. */
+function updateNotice(cfg: { updateCheck: boolean }): string {
+  const off = updateCheckOff(cfg);
+  const state = readUpdateState();
+  if (shouldCheck(state, Date.now(), off)) {
+    try {
+      // Claim today's check first, so back-to-back runs don't each start a fetch.
+      writeUpdateState({ behind: state?.behind ?? 0, checkedAt: new Date().toISOString() });
+      checkInBackground(import.meta.path);
+    } catch {
+      // a failed background check must never break the command
+    }
+  }
+  const line = noticeLine(state, off);
+  return line ? `\n${process.stdout.isTTY ? `\x1b[2m  ${line}\x1b[0m` : `  ${line}`}` : "";
+}
+
+async function update() {
+  const r = await runUpdate();
+  if (!r.updated) return console.log("work is up to date.");
+  console.log(`Updated work (${r.commits.length} new commit${r.commits.length === 1 ? "" : "s"}${r.installedDeps ? ", dependencies reinstalled" : ""}):`);
+  for (const c of r.commits) console.log(`  ${c}`);
+}
 
 async function goSession(need: Need, snap: Snapshot, flags: { dryRun: boolean; trustPr: boolean }) {
   const cfg = loadConfig();
@@ -53,11 +81,21 @@ async function main() {
   const all = rest.includes("--all");
   switch (cmd) {
     case "next":
-    case undefined:
-      console.log(renderNext(await snapshot(loadConfig(), refresh), all));
+    case undefined: {
+      const cfg = loadConfig();
+      console.log(renderNext(await snapshot(cfg, refresh), all) + updateNotice(cfg));
       break;
-    case "board":
-      console.log(renderBoard(await snapshot(loadConfig(), refresh)));
+    }
+    case "board": {
+      const cfg = loadConfig();
+      console.log(renderBoard(await snapshot(cfg, refresh)) + updateNotice(cfg));
+      break;
+    }
+    case "update":
+      await update();
+      break;
+    case "__update-check":
+      await checkForUpdate();
       break;
     case "status":
       console.log(JSON.stringify(await snapshot(loadConfig(), refresh), null, 2));

@@ -62,6 +62,8 @@ export interface Config {
   playbooks: Playbooks;
   /** Approvals after which my review is optional: a number, or { "owner/name": n, "*": default }. */
   requiredApprovals: number | Record<string, number>;
+  /** Check once a day, in the background, whether a newer version is available. */
+  updateCheck: boolean;
 }
 
 export const PORTS: PortName[] = ["worktrees", "codeHost", "tickets", "sessions"];
@@ -78,6 +80,7 @@ const DEFAULTS: Config = {
   checkout: { strategy: "none" },
   playbooks: DEFAULT_PLAYBOOKS,
   requiredApprovals: 1,
+  updateCheck: true,
 };
 
 export const CONFIG_PATH = process.env.WORK_CONFIG ?? join(homedir(), ".config/work/config.json");

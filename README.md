@@ -103,6 +103,18 @@ mkdir -p ~/.config/work && cp work.config.example.json ~/.config/work/config.jso
 
 Edit `~/.config/work/config.json` (or point `WORK_CONFIG` at another file).
 
+### Updating
+
+```sh
+work update
+```
+
+Pulls the latest version into your clone (fast-forward only) and reinstalls dependencies if they changed. It refuses, and changes nothing, if the clone is on another branch, has uncommitted edits or has local commits that aren't on GitHub.
+
+Once a day `work next` checks for a new version in the background and shows a dim `⬆ update available` line when there is one. It never waits on the network. Turn it off with `"updateCheck": false` or `WORK_NO_UPDATE_CHECK=1`.
+
+Your config, secrets and caches live outside the clone (`~/.config/work`, your `.env` files, `~/.cache/work`), so updating never touches them.
+
 ## Adapters
 
 `work` reads from four **ports**. Each port names an **adapter** in config; everything else in that block is the adapter's options.
@@ -209,9 +221,10 @@ The hook never blocks and prints nothing. A session counts as asking when its la
 | `cacheTtlSeconds` | `60` | how long a snapshot is reused |
 | `worktrees` / `codeHost` / `tickets` / `sessions` | `git` / `github` / `none` / `none` | adapter per port |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see above |
+| `updateCheck` | `true` | daily background check for a new version |
 | `requiredApprovals` | `1` | approvals after which a review asked of you becomes optional; a number or `{ "owner/name": 2, "*": 1 }` |
 
-Environment: `WORK_CONFIG` (config path), `WORK_CACHE` (snapshot path), `WORK_SESSIONS_DIR` (hook state), `WORK_LEDGER` (sessions `--session` launched), `WORK_PROMPTS_DIR` (prompt files).
+Environment: `WORK_CONFIG` (config path), `WORK_CACHE` (snapshot path), `WORK_SESSIONS_DIR` (hook state), `WORK_LEDGER` (sessions `--session` launched), `WORK_PROMPTS_DIR` (prompt files), `WORK_UPDATE_STATE` (last update check), `WORK_NO_UPDATE_CHECK=1` (no update check).
 
 Platforms: macOS and Linux. Windows is not supported (commands run through `sh`).
 

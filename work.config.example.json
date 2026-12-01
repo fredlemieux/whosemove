@@ -2,13 +2,43 @@
   "keyPattern": "^(?:[\\w-]+/)?([A-Z][A-Z0-9]+-\\d+)",
   "staleAfterHours": 48,
   "cacheTtlSeconds": 60,
-  "worktrees": { "adapter": "git", "repos": { "app": "~/dev/my-org/app" } },
-  "codeHost": { "adapter": "github", "query": "org:my-org" },
+  "worktrees": {
+    "adapter": "git",
+    "repos": {
+      "app": "~/dev/my-org/app"
+    }
+  },
+  "codeHost": {
+    "adapter": "github",
+    "query": "org:my-org"
+  },
   "tickets": {
     "adapter": "jira",
     "baseUrl": "https://my-org.atlassian.net",
     "envFile": "~/.config/work/.env",
     "jql": "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
   },
-  "sessions": { "adapter": "claude-hook" }
+  "sessions": {
+    "adapter": "claude-hook"
+  },
+  "requiredApprovals": {
+    "*": 1,
+    "my-org/critical-service": 2
+  },
+  "agent": {
+    "command": "claude {prompt}"
+  },
+  "checkout": {
+    "strategy": "none"
+  },
+  "playbooks": {
+    "review": "Review pull request {url} ({repo} #{number} by {author}): \"{title}\". {where} Summarise what it changes, then list concrete issues by severity with file:line references. Do not post comments or push anything; report back to me.",
+    "review-approved": "Pull request {url} is already approved by someone else. Skim it for anything the approver may have missed and report back. Do not post comments.",
+    "bot-changes": "A code-review bot requested changes on my pull request {url}: \"{title}\". {where} Work through each of its unresolved comments: fix the ones that are right, and reply briefly to the ones that are not, saying why. Run the tests and summarise what you changed and what you pushed back on. Do not push until I confirm.",
+    "changes": "Reviewers requested changes on my pull request {url}: \"{title}\". {where} Read the review comments, address each one, run the tests, and summarise what you changed. Do not push until I confirm.",
+    "ci": "CI is failing on my pull request {url}. {where} Find the failing check, reproduce it locally, fix it, and summarise. Do not push until I confirm.",
+    "stale": "Pick up {key}: {title}. {where} Check where the branch left off and tell me what is left to do.",
+    "merge": null
+  },
+  "updateCheck": true
 }
