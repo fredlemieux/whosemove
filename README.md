@@ -205,7 +205,7 @@ An adapter is a factory that takes its options and returns an object with `colle
   "hooks": {
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts" }] }],
     "PreToolUse":  [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts" }] }],
-    "PostToolUse": [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts" }] }],
+    "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts", "async": true }] }],
     "Notification": [{ "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts" }] }],
     "Stop":        [{ "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts" }] }],
     "SessionEnd":  [{ "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts" }] }]
@@ -213,7 +213,7 @@ An adapter is a factory that takes its options and returns an object with `colle
 }
 ```
 
-The hook never blocks and prints nothing. A session counts as asking when its last message ends in a question or a numbered list of options. State files live in `~/.cache/work/sessions` (`WORK_SESSIONS_DIR` to move them).
+The hook never blocks and prints nothing. `PostToolUse` runs for every tool so that approving a permission prompt clears "needs permission" as soon as the next tool finishes; `async` keeps it off the agent's critical path, and it writes nothing unless the state changes. A session counts as asking when its last message ends in a question or a numbered list of options. State files live in `~/.cache/work/sessions` (`WORK_SESSIONS_DIR` to move them).
 
 ## Configuration reference
 

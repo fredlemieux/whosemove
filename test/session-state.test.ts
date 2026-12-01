@@ -161,3 +161,25 @@ describe("nextState for a permission notification", () => {
     });
   });
 });
+
+describe("nextState after a tool finishes", () => {
+  const finished = (tool: string) => ({ hook_event_name: "PostToolUse", session_id: "s", tool_name: tool });
+
+  describe("when the agent was blocked on permission", () => {
+    test("marks it working again", () => {
+      expect(nextState(finished("Bash"), undefined, { state: "blocked" })?.state).toBe("working");
+    });
+  });
+
+  describe("when the agent was already working", () => {
+    test("writes nothing", () => {
+      expect(nextState(finished("Bash"), undefined, { state: "working" })).toBeNull();
+    });
+  });
+
+  describe("when the question menu closes", () => {
+    test("marks it working", () => {
+      expect(nextState(finished("AskUserQuestion"), undefined, { state: "asking" })?.state).toBe("working");
+    });
+  });
+});

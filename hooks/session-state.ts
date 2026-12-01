@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Claude Code hook: records each session's state for `work next`.
- * Register for UserPromptSubmit, PreToolUse/PostToolUse (AskUserQuestion),
- * Notification, Stop and SessionEnd. Never blocks: always exits 0, prints nothing.
+ * Register for UserPromptSubmit, PreToolUse (AskUserQuestion), PostToolUse (all tools,
+ * async), Notification, Stop and SessionEnd. Never blocks: always exits 0, prints nothing.
  */
 import { spawnSync } from "node:child_process";
 import {

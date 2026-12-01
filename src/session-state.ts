@@ -69,7 +69,10 @@ export function nextState(
       if (input.tool_name !== "AskUserQuestion") return null;
       return { state: "asking", question: input.tool_input?.questions?.[0]?.question?.slice(0, 120) };
     case "PostToolUse":
-      return input.tool_name === "AskUserQuestion" ? { state: "working" } : null;
+      // A finished tool means the agent is moving again: the question was answered,
+      // or the permission it was blocked on was granted.
+      if (input.tool_name === "AskUserQuestion") return { state: "working" };
+      return prev?.state === "blocked" ? { state: "working" } : null;
     case "Notification":
       // A question menu also raises a permission-style notification: it is still a question.
       if (prev?.state === "asking") return null;
