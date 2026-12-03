@@ -93,11 +93,14 @@ Everything `work` shows and does is available as JSON, so a menu-bar app, an edi
 Sessions update the moment the Claude Code hook records a change; PRs and tickets refresh every `serve.refreshSeconds`.
 
 ```sh
-work serve                    # this machine only: http://127.0.0.1:7777
-work serve --host tailscale   # reachable from your other devices on your Tailscale network
+work serve                         # this machine only: http://127.0.0.1:7777
+work serve --host tailscale-https  # https://<machine>.<tailnet>.ts.net, for your devices on Tailscale
+work serve --host tailscale        # the same over plain http on the Tailscale IP
 ```
 
 It prints a QR code and a link, both carrying a pairing token: scan it with the tablet's camera (or open the link) once, then **Share → Add to Home Screen** for a full-screen app. On macOS the link is also copied, so Universal Clipboard can paste it on an iPad.
+
+Prefer `tailscale-https`: browsers only let a page keep the screen on over HTTPS, so with it the tablet stays awake while the dashboard is open (a ☀ shows in the corner). It runs `tailscale serve` for as long as `work serve` runs (tailnet only, not Funnel). Turn on HTTPS certificates for your tailnet once, in the Tailscale admin console under DNS. The certificate makes the machine's `ts.net` name public in certificate transparency logs.
 
 **Security.** Anyone with the token can open things on your computer and type into your agents' terminals, so:
 
@@ -271,7 +274,7 @@ The hook never blocks and prints nothing. `PostToolUse` runs for every tool so t
 | `worktrees` / `codeHost` / `tickets` / `sessions` | `git` / `github` / `none` / `none` | adapter per port |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see above |
 | `updateCheck` | `true` | daily background check for a new version |
-| `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60 }` | `work serve`; host `"tailscale"` = this machine's Tailscale address |
+| `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60 }` | `work serve`; host `"tailscale-https"` = your tailnet over HTTPS via `tailscale serve`, `"tailscale"` = plain http on this machine's Tailscale address |
 | `requiredApprovals` | `1` | approvals after which a review asked of you becomes optional; a number or `{ "owner/name": 2, "*": 1 }` |
 
 Environment: `WORK_CONFIG` (config path), `WORK_CACHE` (snapshot path), `WORK_SESSIONS_DIR` (hook state), `WORK_LEDGER` (sessions `--session` launched), `WORK_PROMPTS_DIR` (prompt files), `WORK_UPDATE_STATE` (last update check), `WORK_SERVE_TOKEN_FILE` (dashboard token), `WORK_NO_UPDATE_CHECK=1` (no update check).

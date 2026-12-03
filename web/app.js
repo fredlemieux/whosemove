@@ -278,3 +278,27 @@ else connect();
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && ((state = s), render()));
 });
+
+// ── keep the screen on while the dashboard is open (needs HTTPS: work serve --host tailscale-https).
+// iOS releases the lock whenever the app goes to the background, so take it again on return or on a tap.
+let wakeLock = null;
+async function keepAwake() {
+  const awake = $("awake");
+  if (!("wakeLock" in navigator)) {
+    awake.textContent = "";
+    awake.title = "Can't keep the screen on over plain http: use work serve --host tailscale-https";
+    return;
+  }
+  if (document.hidden || (wakeLock && !wakeLock.released)) return;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    awake.textContent = "☀";
+    awake.title = "Keeping the screen on";
+    wakeLock.addEventListener("release", () => (awake.textContent = ""));
+  } catch {
+    awake.textContent = ""; // e.g. Low Power Mode: the iPad says no
+  }
+}
+keepAwake();
+document.addEventListener("visibilitychange", keepAwake);
+document.addEventListener("pointerdown", keepAwake);

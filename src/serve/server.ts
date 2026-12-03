@@ -40,7 +40,7 @@ export function pairingLines(host: string, url: string, qrImage?: string): strin
   if (LOOPBACK.has(host)) {
     return [
       `  No QR code: this only listens on ${host}, so a tablet can't reach it.`,
-      `  For a tablet: work serve --host tailscale (or "serve": { "host": "tailscale" } in your config).`,
+      `  For a tablet: work serve --host tailscale-https (or "serve": { "host": "tailscale-https" } in your config).`,
       `  ${url}`,
     ];
   }
@@ -78,12 +78,59 @@ export async function resolveHost(host: string): Promise<string> {
   throw new Error(`Couldn't get this machine's Tailscale address. Is Tailscale up? (tailscale up)`);
 }
 
+/** This machine's Tailscale name (MagicDNS) from `tailscale status --json`, without the trailing dot. */
+export function tailscaleName(statusJson: string): string | undefined {
+  try {
+    const name = (JSON.parse(statusJson) as { Self?: { DNSName?: string } }).Self?.DNSName;
+    return name ? name.replace(/\.$/, "") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const HTTPS_HELP =
+  "Turn on HTTPS certificates for your tailnet once: https://login.tailscale.com/admin/dns (HTTPS Certificates → Enable).";
+
+/**
+ * Puts Tailscale's HTTPS (a real certificate for <machine>.<tailnet>.ts.net) in front of the local server.
+ * `tailscale serve` runs in the foreground as our child, so it stops when we do and leaves no config behind.
+ * Returns the https origin.
+ */
+async function startTailscaleHttps(port: number): Promise<string> {
+  const name = tailscaleName(await run(["tailscale", "status", "--json"]).catch(() => ""));
+  if (!name) throw new Error(`Couldn't get this machine's Tailscale name. Is Tailscale up, with MagicDNS on? (tailscale up)`);
+  const child = Bun.spawn(["tailscale", "serve", "--https=443", `http://127.0.0.1:${port}`], { stdout: "pipe", stderr: "pipe" });
+  // `tailscale` can be a wrapper script around the app's binary: stop its children too, or they outlive us.
+  const stop = () => {
+    Bun.spawnSync(["pkill", "-P", String(child.pid)]);
+    child.kill();
+  };
+  process.on("exit", stop);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => process.exit(0));
+  // Pass on what Tailscale says: when HTTPS isn't enabled it prints a link to enable it, then waits and starts by itself.
+  let said = "";
+  for (const stream of [child.stdout, child.stderr]) {
+    void (async () => {
+      for await (const chunk of stream.pipeThrough(new TextDecoderStream())) {
+        said += chunk;
+        for (const line of chunk.split("\n")) if (line.trim()) console.log(`  tailscale: ${line.trim()}`);
+      }
+    })();
+  }
+  const early = await Promise.race([child.exited, new Promise((r) => setTimeout(() => r("running"), 2_500))]);
+  if (early !== "running") throw new Error(`tailscale serve stopped (exit ${early}). ${said.trim()}\n${HTTPS_HELP}`);
+  return `https://${name}`;
+}
+
 /** Same content, ignoring when it was generated. */
 export const sameSnapshot = (a: Snapshot, b: Snapshot) =>
   JSON.stringify({ ...a, generatedAt: "" }) === JSON.stringify({ ...b, generatedAt: "" });
 
 export async function serve(cfg: Config, opts: { host?: string; port?: number }): Promise<void> {
-  const host = await resolveHost(opts.host ?? cfg.serve.host);
+  const mode = opts.host ?? cfg.serve.host;
+  // "tailscale-https": listen on this machine only; tailscale serve brings the tablet in over HTTPS.
+  const viaHttps = mode === "tailscale-https";
+  const host = viaHttps ? "127.0.0.1" : await resolveHost(mode);
   const port = opts.port ?? cfg.serve.port;
   const token = loadOrCreateToken();
   const sessions = wire("sessions", cfg.sessions);
@@ -149,14 +196,17 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     pending = setTimeout(() => refresh(["sessions"]), 300);
   });
 
-  const url = `http://${host}:${server.port}/#token=${token}`;
-  console.log(`work serve: listening on http://${host}:${server.port}`);
+  const local = `http://${host}:${server.port}`;
+  const origin = viaHttps ? await startTailscaleHttps(server.port ?? port) : local;
+  const url = `${origin}/#token=${token}`;
+  console.log(`work serve: listening on ${local}${viaHttps ? `, on your tailnet at ${origin}` : ""}`);
+  const shownHost = new URL(origin).hostname;
   let qrImage: string | undefined;
-  if (!LOOPBACK.has(host)) {
+  if (!LOOPBACK.has(shownHost)) {
     qrImage = join(dirname(TOKEN_PATH), "pair-qr.svg");
     writeFileSync(qrImage, svgQr(url), { mode: 0o600 }); // it carries the token
   }
-  for (const line of pairingLines(host, url, qrImage)) console.log(line);
+  for (const line of pairingLines(shownHost, url, qrImage)) console.log(line);
   if (process.platform === "darwin") {
     try {
       const p = Bun.spawn(["pbcopy"], { stdin: new TextEncoder().encode(url) });

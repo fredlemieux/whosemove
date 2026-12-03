@@ -50,6 +50,7 @@ header {
 .conn { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; min-width: 90px; justify-content: flex-end; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); }
 .dot.on { background: var(--green); }
+.awake { color: #f5c451; font-size: 14px; }
 
 main { flex: 1; display: grid; grid-template-columns: minmax(300px, 38%) 1fr; min-height: 0; }
 @media (max-width: 820px) { main { grid-template-columns: 1fr; overflow-y: auto; } .col { overflow: visible !important; } }

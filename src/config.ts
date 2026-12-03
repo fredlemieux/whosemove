@@ -69,7 +69,11 @@ export interface Config {
 }
 
 export interface ServeConfig {
-  /** Address to listen on. "tailscale" = this machine's Tailscale IPv4. Default 127.0.0.1 (this machine only). */
+  /**
+   * Address to listen on. Default 127.0.0.1 (this machine only).
+   * "tailscale-https" = this machine only, plus https://<machine>.<tailnet>.ts.net via `tailscale serve`
+   * (HTTPS lets the page keep the tablet's screen awake). "tailscale" = plain http on the Tailscale IPv4.
+   */
   host: string;
   port: number;
   /** How often the slow ports (code host, tickets, worktrees) are re-collected. Sessions update live. */

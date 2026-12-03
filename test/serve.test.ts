@@ -6,7 +6,7 @@ import type { SessionSource } from "../src/adapters/types";
 import { collectInputs } from "../src/collect";
 import { parseConfig } from "../src/config";
 import { cleanText, handle, isShellShortcut, type ServeDeps, tokenOk } from "../src/serve/app";
-import { loadOrCreateToken, pairingLines, sameSnapshot, svgQr, terminalQr } from "../src/serve/server";
+import { loadOrCreateToken, pairingLines, sameSnapshot, svgQr, tailscaleName, terminalQr } from "../src/serve/server";
 import type { Session, Snapshot } from "../src/types";
 
 const ROOT = join(import.meta.dir, "..");
@@ -307,5 +307,19 @@ describe("terminalQr", () => {
 describe("svgQr", () => {
   test("is an SVG image", () => {
     expect(svgQr("hello")).toStartWith("<svg");
+  });
+});
+
+describe("tailscaleName", () => {
+  test("reads the MagicDNS name without the trailing dot", () => {
+    expect(tailscaleName(JSON.stringify({ Self: { DNSName: "laptop.tail1234.ts.net." } }))).toBe("laptop.tail1234.ts.net");
+  });
+
+  test("is undefined when MagicDNS is off", () => {
+    expect(tailscaleName(JSON.stringify({ Self: { DNSName: "" } }))).toBeUndefined();
+  });
+
+  test("is undefined for output that isn't JSON", () => {
+    expect(tailscaleName("Tailscale is stopped.")).toBeUndefined();
   });
 });

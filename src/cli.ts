@@ -18,7 +18,7 @@ const USAGE = `work - what needs you, across tickets, PRs and sessions
        [--new]                    start a fresh session even if one is running for this item
   work status --json [--refresh]  the snapshot other tools read
   work serve [--host H] [--port P] live dashboard for a tablet: tap to go, answer waiting agents
-                                  (--host tailscale = this machine's Tailscale address)
+                                  (--host tailscale-https = your tailnet over HTTPS)
   work update                     update this install to the latest version`;
 
 const updateCheckOff = (cfg: { updateCheck: boolean }) => !cfg.updateCheck || !!process.env.WORK_NO_UPDATE_CHECK;
