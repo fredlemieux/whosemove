@@ -56,8 +56,9 @@ export function prUrl(snap: Snapshot, number: unknown): string | undefined {
   return prs.find((p) => p.number === number)?.url;
 }
 
-/** The id the dashboard uses for a session: its tab when known, else its workspace. */
-export const sessionId = (s: Pick<Session, "surfaceId" | "workspaceRef">) => s.surfaceId ?? s.workspaceRef;
+/** The id the dashboard uses for a session: its tab when known, else its workspace, else (outside cmux) the agent's own id. */
+export const sessionId = (s: Pick<Session, "surfaceId" | "workspaceRef" | "hookSessionId">) =>
+  s.surfaceId ?? (s.workspaceRef || s.hookSessionId || "");
 
 /** Only sessions in the current snapshot can be read, typed into or focused. */
 export function findSession(snap: Pick<Snapshot, "sessions">, id: unknown): Session | undefined {
@@ -82,11 +83,41 @@ export function isShellShortcut(text: string): boolean {
   return text.trimStart().startsWith("!");
 }
 
+/** After this long without a state change, a non-waiting agent folds into "quiet". */
+export const QUIET_AFTER_MS = 60 * 60_000;
+
+export interface AgentGroups {
+  /** Waiting on you, longest wait first: a queue, so a fresh question can't bump an old one. */
+  waiting: string[];
+  /** Working or just finished a turn, most recent first: what you were just doing is on top. */
+  active: string[];
+  /** No activity for a while, most recent first. */
+  quiet: string[];
+}
+
+/** The dashboard's agent list, as session ids. Only agents the hook knows, plus any cmux says are waiting. */
+export function groupAgents(sessions: Session[], now = Date.now()): AgentGroups {
+  const at = (s: Session) => (s.updatedAt ? Date.parse(s.updatedAt) : Number.NaN);
+  const oldestFirst = (a: Session, b: Session) => (at(a) || Infinity) - (at(b) || Infinity);
+  const newestFirst = (a: Session, b: Session) => (at(b) || 0) - (at(a) || 0);
+  const agents = sessions.filter((s) => s.source === "hook" || s.waiting);
+  const waiting = agents.filter((s) => s.waiting).sort(oldestFirst);
+  const rest = agents.filter((s) => !s.waiting);
+  const isQuiet = (s: Session) => !(now - at(s) < QUIET_AFTER_MS);
+  return {
+    waiting: waiting.map(sessionId),
+    active: rest.filter((s) => !isQuiet(s)).sort(newestFirst).map(sessionId),
+    quiet: rest.filter(isQuiet).sort(newestFirst).map(sessionId),
+  };
+}
+
 /** What the dashboard renders: the snapshot plus what this server can do. */
 export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions">) {
   const a = deps.sessions.adapter;
+  const snapshot = deps.snapshot();
   return {
-    snapshot: deps.snapshot(),
+    snapshot,
+    agents: groupAgents(snapshot.sessions),
     playbookKinds: deps.playbookKinds,
     can: { read: !!a.read, send: !!a.send, focus: !!a.focus },
   };

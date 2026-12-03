@@ -67,7 +67,7 @@ async function go(target, session = false) {
   toast(msg, bad);
 }
 
-const sessionId = (s) => s.surfaceId ?? s.workspaceRef;
+const sessionId = (s) => s.surfaceId ?? (s.workspaceRef || s.hookSessionId || "");
 
 async function openPr(number) {
   toast("Opening…");
@@ -117,7 +117,10 @@ function renderCounters(snap) {
   const waiting = snap.sessions.filter((s) => s.waiting);
   const needs = (label, ks) => counter(label, kinds(ks), false, () => toggleFilter({ label, kinds: ks }, "needs-h"));
   $("counters").replaceChildren(
-    counter("Agents waiting", waiting.length, true, () => waiting[0] && openInbox(sessionId(waiting[0]))),
+    counter("Agents waiting", waiting.length, true, () => {
+      const first = state.agents?.waiting[0] ?? (waiting[0] && sessionId(waiting[0]));
+      if (first) openInbox(first);
+    }),
     needs("Reviews", ["review", "review-blocked"]),
     needs("CI red", ["ci"]),
     needs("Changes", ["changes", "bot-changes"]),
@@ -138,22 +141,49 @@ function heading(id, base, active) {
   h.append(" · ", clear);
 }
 
-function agentTile(s) {
-  const t = el("button", `tile${s.waiting ? " waiting" : ""}${s.source === "hook" || s.waiting ? "" : " idle"}`);
+// "12m", "3h", "2d": how long ago an ISO time was.
+function since(iso) {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  return m < 1 ? "now" : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
+}
+
+function agentTile(s, quiet = false) {
+  const badge = s.waiting ? "WAITING" : s.state === "finished" ? "DONE" : quiet ? "QUIET" : "WORKING";
+  const t = el("button", `tile${s.waiting ? " waiting" : ""}${quiet ? " idle" : ""}`);
   const top = el("div", "top");
-  top.append(el("span", "badge", s.waiting ? "WAITING" : "WORKING"), el("span", "title", s.title || s.cwd));
+  top.append(el("span", "badge", badge), el("span", "title", s.title || s.cwd));
+  if (s.updatedAt) {
+    const ago = since(s.updatedAt);
+    top.append(el("span", "when", s.waiting ? `waiting ${ago}` : ago === "now" ? "just now" : `${ago} ago`));
+  }
   t.append(top);
   if (s.question) t.append(el("div", "q", s.question));
   else t.append(el("div", "sub", [s.itemKey, s.cwd.replace(/^\/Users\/[^/]+/, "~")].filter(Boolean).join(" · ")));
-  t.onclick = () => openInbox(sessionId(s));
+  // An agent outside cmux (another app) has no tab here to read or type into.
+  t.onclick = () => (s.source === "hook" && !s.surfaceId && !s.workspaceRef
+    ? toast(`Running outside cmux, in ${s.cwd.replace(/^\/Users\/[^/]+/, "~")}: open it there`)
+    : openInbox(sessionId(s)));
   return t;
 }
 
+let showQuiet = false;
+
+// Waiting (longest first), then active (most recent first); quiet ones fold into one row. The server groups them.
 function renderAgents(snap) {
-  const sessions = [...snap.sessions]
-    .filter((s) => s.source === "hook" || s.waiting)
-    .sort((a, b) => Number(b.waiting) - Number(a.waiting) || a.title.localeCompare(b.title));
-  $("agents").replaceChildren(...(sessions.length ? sessions.map(agentTile) : [el("div", "empty", "No agent sessions.")]));
+  const byId = new Map(snap.sessions.map((s) => [sessionId(s), s]));
+  const pick = (ids) => (ids ?? []).map((id) => byId.get(id)).filter(Boolean);
+  const g = state.agents ?? { waiting: [], active: [], quiet: [] };
+  const tiles = [...pick(g.waiting).map((s) => agentTile(s)), ...pick(g.active).map((s) => agentTile(s))];
+  const quiet = pick(g.quiet);
+  if (quiet.length) {
+    const fold = el("button", "fold", `${showQuiet ? "▾" : "▸"} Quiet (${quiet.length}): no activity for an hour`);
+    fold.onclick = () => {
+      showQuiet = !showQuiet;
+      render();
+    };
+    tiles.push(fold, ...(showQuiet ? quiet.map((s) => agentTile(s, true)) : []));
+  }
+  $("agents").replaceChildren(...(tiles.length ? tiles : [el("div", "empty", "No agent sessions.")]));
 }
 
 function needTile(n) {
@@ -338,3 +368,6 @@ async function keepAwake() {
 keepAwake();
 document.addEventListener("visibilitychange", keepAwake);
 document.addEventListener("pointerdown", keepAwake);
+
+// Keep "waiting 12m" and "3m ago" current between updates.
+setInterval(() => state && !document.hidden && render(), 30_000);

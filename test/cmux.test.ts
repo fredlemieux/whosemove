@@ -69,6 +69,18 @@ describe("mergeSessions", () => {
     expect(merged.find((s) => s.workspaceId === "ws-1")?.waiting).toBe(false);
   });
 
+  test("passes on the hook's state", () => {
+    expect(mergeSessions(cmux, hook).find((s) => s.workspaceId === "ws-1")?.state).toBe("finished");
+  });
+
+  test("passes on the agent's own session id", () => {
+    expect(mergeSessions(cmux, hook).find((s) => s.workspaceId === "ws-1")?.hookSessionId).toBe("s");
+  });
+
+  test("passes on when that state began", () => {
+    expect(mergeSessions(cmux, hook).find((s) => s.workspaceId === "ws-1")?.updatedAt).toBe("2026-11-30T11:00:00Z");
+  });
+
   test("uses the hook's real cwd", () => {
     expect(mergeSessions(cmux, hook).find((s) => s.workspaceId === "ws-1")?.cwd).toBe("/wt/DEV-1");
   });

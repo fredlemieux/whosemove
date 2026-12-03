@@ -69,6 +69,12 @@ export interface Session {
   itemKey?: string;
   /** Which adapter reported it, e.g. "hook", "cmux", "command". */
   source: string;
+  /** From the session-state hook: what the agent is doing ("finished" = ended its turn, your prompt is next). */
+  state?: "working" | "asking" | "blocked" | "finished";
+  /** From the session-state hook: when that state began (ISO). */
+  updatedAt?: string;
+  /** From the session-state hook: the agent's own session id, which tells apart agents outside cmux (no tab, no workspace). */
+  hookSessionId?: string;
 }
 
 export interface WorkItem {

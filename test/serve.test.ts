@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { SessionSource } from "../src/adapters/types";
 import { collectInputs } from "../src/collect";
 import { parseConfig } from "../src/config";
-import { cleanText, handle, isShellShortcut, loadStatic, type ServeDeps, tokenOk } from "../src/serve/app";
+import { cleanText, groupAgents, handle, isShellShortcut, loadStatic, type ServeDeps, tokenOk } from "../src/serve/app";
 import { certNote, loadOrCreateToken, pairingLines, sameSnapshot, svgQr, tailscaleName, terminalQr } from "../src/serve/server";
 import type { Session, Snapshot } from "../src/types";
 
@@ -394,5 +394,57 @@ describe("certNote", () => {
     test("says how to fix it", () => {
       expect(certNote({ error: "x" }, now)).toContain("disconnect it for a minute");
     });
+  });
+});
+
+describe("groupAgents", () => {
+  const now = Date.parse("2026-12-03T12:00:00Z");
+  const minsAgo = (m: number) => new Date(now - m * 60_000).toISOString();
+  const agent = (id: string, o: Partial<Session>): Session =>
+    ({ workspaceRef: `workspace:${id}`, surfaceId: id, title: id, cwd: "/w", waiting: false, source: "hook", ...o }) as Session;
+
+  describe("agents waiting on you", () => {
+    test("come longest wait first", () => {
+      const g = groupAgents([agent("new", { waiting: true, updatedAt: minsAgo(1) }), agent("old", { waiting: true, updatedAt: minsAgo(30) })], now);
+      expect(g.waiting).toEqual(["old", "new"]);
+    });
+
+    test("stay waiting however long ago they asked", () => {
+      expect(groupAgents([agent("a", { waiting: true, updatedAt: minsAgo(600) })], now).waiting).toEqual(["a"]);
+    });
+
+    test("include a cmux workspace that says it's waiting", () => {
+      const s = agent("w", { waiting: true, source: "cmux", surfaceId: undefined, workspaceRef: "workspace:9" });
+      expect(groupAgents([s], now).waiting).toEqual(["workspace:9"]);
+    });
+  });
+
+  describe("agents not waiting", () => {
+    test("come most recently active first", () => {
+      const g = groupAgents([agent("earlier", { state: "working", updatedAt: minsAgo(20) }), agent("just-now", { state: "working", updatedAt: minsAgo(1) })], now);
+      expect(g.active).toEqual(["just-now", "earlier"]);
+    });
+
+    test("stay active just after finishing a turn", () => {
+      expect(groupAgents([agent("a", { state: "finished", updatedAt: minsAgo(5) })], now).active).toEqual(["a"]);
+    });
+
+    test("go quiet after an hour without activity", () => {
+      expect(groupAgents([agent("a", { state: "working", updatedAt: minsAgo(61) })], now).quiet).toEqual(["a"]);
+    });
+
+    test("go quiet when it's not known when they were last active", () => {
+      expect(groupAgents([agent("a", {})], now).quiet).toEqual(["a"]);
+    });
+  });
+
+  test("tells apart agents outside cmux, which have no tab or workspace", () => {
+    const outside = (id: string) => agent(id, { surfaceId: undefined, workspaceRef: "", hookSessionId: id, state: "working", updatedAt: minsAgo(1) });
+    expect(new Set(groupAgents([outside("one"), outside("two")], now).active)).toEqual(new Set(["one", "two"]));
+  });
+
+  test("leaves out cmux workspaces with no agent and nothing waiting", () => {
+    const g = groupAgents([agent("x", { source: "cmux" })], now);
+    expect([...g.waiting, ...g.active, ...g.quiet]).toEqual([]);
   });
 });
