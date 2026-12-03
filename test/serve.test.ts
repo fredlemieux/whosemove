@@ -6,7 +6,7 @@ import type { SessionSource } from "../src/adapters/types";
 import { collectInputs } from "../src/collect";
 import { parseConfig } from "../src/config";
 import { cleanText, handle, isShellShortcut, type ServeDeps, tokenOk } from "../src/serve/app";
-import { loadOrCreateToken, sameSnapshot } from "../src/serve/server";
+import { loadOrCreateToken, pairingLines, sameSnapshot } from "../src/serve/server";
 import type { Session, Snapshot } from "../src/types";
 
 const ROOT = join(import.meta.dir, "..");
@@ -238,6 +238,41 @@ describe("collectInputs", () => {
       writeFileSync(out, "[]");
       const next = await collectInputs(cfg, ["sessions"], first);
       expect(next.worktrees.map((w) => w.branch)).toEqual(["ABC-1-x"]);
+    });
+  });
+});
+
+describe("pairingLines", () => {
+  const url = "http://100.64.0.1:7777/#token=abc";
+  const hasQr = (lines: string[]) => lines.some((l) => l.includes("\u2588"));
+
+  describe("on a host only this machine can reach", () => {
+    let lines: string[];
+    beforeEach(() => {
+      lines = pairingLines("127.0.0.1", url);
+    });
+
+    test("draws no QR code", () => {
+      expect(hasQr(lines)).toBe(false);
+    });
+
+    test("says how to reach it from a tablet", () => {
+      expect(lines.join("\n")).toContain("--host tailscale");
+    });
+  });
+
+  describe("on a host a tablet can reach", () => {
+    let lines: string[];
+    beforeEach(() => {
+      lines = pairingLines("100.64.0.1", url);
+    });
+
+    test("draws a QR code", () => {
+      expect(hasQr(lines)).toBe(true);
+    });
+
+    test("prints the link as well", () => {
+      expect(lines.join("\n")).toContain(url);
     });
   });
 });

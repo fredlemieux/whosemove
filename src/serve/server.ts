@@ -9,12 +9,32 @@ import type { Config } from "../config";
 import type { PortName } from "../adapters/types";
 import { SESSIONS_DIR } from "../session-state";
 import type { Snapshot } from "../types";
+import { renderUnicodeCompact } from "../vendor/uqr.mjs";
 import { handle, state, tokenOk } from "./app";
 
 export const TOKEN_PATH = process.env.WORK_SERVE_TOKEN_FILE ?? join(homedir(), ".config/work/serve-token");
 const ROOT = join(import.meta.dir, "../..");
 /** Sessions also change without the hook (cmux notifications), so poll them gently too. */
 const SESSIONS_POLL_MS = 5_000;
+
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
+
+/** What to print for pairing a tablet: a QR code to scan when one can reach us, the link either way. */
+export function pairingLines(host: string, url: string): string[] {
+  if (LOOPBACK.has(host)) {
+    return [
+      `  Only this machine can connect. For a tablet: work serve --host tailscale (or "serve": { "host": "tailscale" }).`,
+      `  ${url}`,
+    ];
+  }
+  return [
+    `  Scan this with the tablet's camera, then Share → Add to Home Screen:`,
+    "",
+    ...renderUnicodeCompact(url, { border: 2 }).split("\n").map((row) => `  ${row}`),
+    "",
+    `  Or open: ${url}`,
+  ];
+}
 
 /** The pairing token, created on first use (owner-only file). */
 export function loadOrCreateToken(path = TOKEN_PATH): string {
@@ -113,10 +133,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
 
   const url = `http://${host}:${server.port}/#token=${token}`;
   console.log(`work serve: listening on http://${host}:${server.port}`);
-  if (host === "127.0.0.1" || host === "localhost") {
-    console.log(`  Only this machine can connect. For a tablet: work serve --host tailscale (or "serve": { "host": "tailscale" }).`);
-  }
-  console.log(`  Open this once on the tablet, then Share → Add to Home Screen:\n  ${url}`);
+  for (const line of pairingLines(host, url)) console.log(line);
   if (process.platform === "darwin") {
     try {
       const p = Bun.spawn(["pbcopy"], { stdin: new TextEncoder().encode(url) });

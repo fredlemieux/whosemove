@@ -97,7 +97,7 @@ work serve                    # this machine only: http://127.0.0.1:7777
 work serve --host tailscale   # reachable from your other devices on your Tailscale network
 ```
 
-It prints a link with a pairing token: open it once on the tablet, then **Share → Add to Home Screen** for a full-screen app. On macOS the link is also copied, so Universal Clipboard can paste it on an iPad.
+It prints a QR code and a link, both carrying a pairing token: scan it with the tablet's camera (or open the link) once, then **Share → Add to Home Screen** for a full-screen app. On macOS the link is also copied, so Universal Clipboard can paste it on an iPad.
 
 **Security.** Anyone with the token can open things on your computer and type into your agents' terminals, so:
 
