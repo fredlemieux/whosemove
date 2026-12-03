@@ -36,7 +36,7 @@ export function svgQr(text: string): string {
 }
 
 /** What to print for pairing a tablet: a QR code to scan when one can reach us, the link either way. */
-export function pairingLines(host: string, url: string, qrImage?: string): string[] {
+export function pairingLines(host: string, url: string, qrImage?: string, localUrl?: string): string[] {
   if (LOOPBACK.has(host)) {
     return [
       `  No QR code: this only listens on ${host}, so a tablet can't reach it.`,
@@ -51,6 +51,7 @@ export function pairingLines(host: string, url: string, qrImage?: string): strin
     "",
     `  Or open: ${url}`,
     ...(qrImage ? [`  Won't scan? The QR code as an image: open ${qrImage}`] : []),
+    ...(localUrl ? [`  On this computer: ${localUrl}`] : []),
   ];
 }
 
@@ -231,7 +232,9 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     qrImage = join(dirname(TOKEN_PATH), "pair-qr.svg");
     writeFileSync(qrImage, svgQr(url), { mode: 0o600 }); // it carries the token
   }
-  for (const line of pairingLines(shownHost, url, qrImage)) console.log(line);
+  // Behind tailscale serve we also listen locally, and this computer may not resolve its own ts.net name.
+  const localUrl = viaHttps ? `${local}/#token=${token}` : undefined;
+  for (const line of pairingLines(shownHost, url, qrImage, localUrl)) console.log(line);
   // Can take ~30 s when Tailscale can't reach Let's Encrypt, so it reports when ready instead of holding up the start.
   if (viaHttps) void readCert(shownHost).then((c) => console.log(certNote(c)));
   if (process.platform === "darwin") {

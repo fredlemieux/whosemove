@@ -124,13 +124,13 @@ work serve --host tailscale        # plain http on the Tailscale IP: works, but 
 work serve --host 127.0.0.1        # this computer only (the default with no config)
 ```
 
-With `tailscale-https`, `work serve` listens on `127.0.0.1` and runs `tailscale serve` (never Funnel) for as long as it runs; Ctrl-C stops both.
+With `tailscale-https`, `work serve` listens on `127.0.0.1` and runs `tailscale serve` (never Funnel) for as long as it runs; Ctrl-C stops both. To open the dashboard on the computer itself, use the **On this computer** link it prints (`http://127.0.0.1:7777/…`).
 
 ### If something's wrong
 
 - **No QR code**: it's listening on `127.0.0.1`, which a tablet can't reach. Set `serve.host` as above.
 - **`tailscale: Serve is not enabled on your tailnet`**: open the link it prints, or do step 1. It starts by itself once enabled.
-- **The page won't load on the computer itself**: normal. Tailscale serves HTTPS to your other devices, and the computer may not resolve or reach its own `ts.net` name. Test from the tablet.
+- **The `ts.net` page won't load on the computer itself**: normal. Tailscale serves HTTPS to your other devices, and the computer may not resolve or reach its own `ts.net` name. Use the **On this computer** link instead.
 - **Safari says the connection isn't verified**, or `work serve` warns about the HTTPS certificate: Tailscale couldn't get the certificate from Let's Encrypt. A VPN that handles your DNS (often a work VPN) can stop Tailscale's lookups. Disconnect it for a minute and restart `work serve`; once issued, the certificate works with the VPN back on. It lasts 90 days and Tailscale renews it in the last month, so `work serve` warns when it's under 30 days.
 - **No ☀ (the screen sleeps)**: the page is on plain `http`, or the tablet is in Low Power Mode.
 - **Changed the host or machine name**: the address changed, so scan the new QR code and add it to the Home Screen again (delete the old icon).

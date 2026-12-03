@@ -313,6 +313,10 @@ describe("pairingLines", () => {
       expect(lines.join("\n")).toContain(url);
     });
 
+    test("gives a link for this computer when there is one", () => {
+      expect(pairingLines("100.64.0.1", url, undefined, "http://127.0.0.1:7777/#token=abc").join("\n")).toContain("On this computer: http://127.0.0.1:7777/#token=abc");
+    });
+
     test("points to the QR code image", () => {
       expect(lines.join("\n")).toContain("open /tmp/pair-qr.svg");
     });
