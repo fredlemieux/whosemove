@@ -6,7 +6,7 @@ import type { SessionSource } from "../src/adapters/types";
 import { collectInputs } from "../src/collect";
 import { parseConfig } from "../src/config";
 import { cleanText, handle, isShellShortcut, type ServeDeps, tokenOk } from "../src/serve/app";
-import { loadOrCreateToken, pairingLines, sameSnapshot, svgQr, tailscaleName, terminalQr } from "../src/serve/server";
+import { certNote, loadOrCreateToken, pairingLines, sameSnapshot, svgQr, tailscaleName, terminalQr } from "../src/serve/server";
 import type { Session, Snapshot } from "../src/types";
 
 const ROOT = join(import.meta.dir, "..");
@@ -321,5 +321,44 @@ describe("tailscaleName", () => {
 
   test("is undefined for output that isn't JSON", () => {
     expect(tailscaleName("Tailscale is stopped.")).toBeUndefined();
+  });
+});
+
+describe("certNote", () => {
+  const now = new Date("2026-12-03T12:00:00Z");
+  const inDays = (d: number) => new Date(now.getTime() + d * 86_400_000);
+
+  describe("with plenty of time left", () => {
+    test("says when it expires", () => {
+      expect(certNote({ validTo: inDays(90) }, now)).toContain("valid until 3 Mar 2027");
+    });
+
+    test("doesn't warn", () => {
+      expect(certNote({ validTo: inDays(90) }, now)).not.toContain("⚠");
+    });
+  });
+
+  describe("with under 30 days left", () => {
+    test("warns with the days left", () => {
+      expect(certNote({ validTo: inDays(12) }, now)).toContain("expires in 12 days");
+    });
+
+    test("says how to let Tailscale renew it", () => {
+      expect(certNote({ validTo: inDays(12) }, now)).toContain("disconnect it for a minute");
+    });
+  });
+
+  test("warns when it has expired", () => {
+    expect(certNote({ validTo: inDays(-1) }, now)).toContain("expired on");
+  });
+
+  describe("when Tailscale couldn't get one", () => {
+    test("passes on Tailscale's reason", () => {
+      expect(certNote({ error: "lookup acme-v02.api.letsencrypt.org: i/o timeout" }, now)).toContain("i/o timeout");
+    });
+
+    test("says how to fix it", () => {
+      expect(certNote({ error: "x" }, now)).toContain("disconnect it for a minute");
+    });
   });
 });

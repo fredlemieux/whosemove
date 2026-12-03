@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, X509Certificate } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -122,6 +122,29 @@ async function startTailscaleHttps(port: number): Promise<string> {
   return `https://${name}`;
 }
 
+const RENEW_HELP =
+  "A VPN that handles your DNS can stop Tailscale reaching Let's Encrypt: disconnect it for a minute, then restart work serve.";
+
+/** One line about the HTTPS certificate: when it expires, or why Tailscale couldn't get it. */
+export function certNote(cert: { validTo?: Date; error?: string }, now = new Date()): string {
+  if (!cert.validTo) return `  ⚠ Tailscale couldn't get the HTTPS certificate${cert.error ? ` (${cert.error})` : ""}. ${RENEW_HELP}`;
+  const days = Math.floor((cert.validTo.getTime() - now.getTime()) / 86_400_000);
+  const until = cert.validTo.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  if (days < 0) return `  ⚠ The HTTPS certificate expired on ${until}. ${RENEW_HELP}`;
+  if (days < 30) return `  ⚠ The HTTPS certificate expires in ${days} days (${until}) and Tailscale hasn't renewed it. ${RENEW_HELP}`;
+  return `  HTTPS certificate valid until ${until}.`;
+}
+
+/** Asks Tailscale for the certificate (fetching or renewing it if needed). The private key is discarded. */
+export async function readCert(name: string): Promise<{ validTo?: Date; error?: string }> {
+  const p = Bun.spawn(["tailscale", "cert", "--cert-file", "-", "--key-file", "/dev/null", name], { stdout: "pipe", stderr: "pipe" });
+  const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+  await p.exited;
+  const pem = out.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/)?.[0];
+  if (!pem) return { error: err.trim().split("\n").at(-1)?.slice(0, 200) };
+  return { validTo: new Date(new X509Certificate(pem).validTo) };
+}
+
 /** Same content, ignoring when it was generated. */
 export const sameSnapshot = (a: Snapshot, b: Snapshot) =>
   JSON.stringify({ ...a, generatedAt: "" }) === JSON.stringify({ ...b, generatedAt: "" });
@@ -207,6 +230,8 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     writeFileSync(qrImage, svgQr(url), { mode: 0o600 }); // it carries the token
   }
   for (const line of pairingLines(shownHost, url, qrImage)) console.log(line);
+  // Can take ~30 s when Tailscale can't reach Let's Encrypt, so it reports when ready instead of holding up the start.
+  if (viaHttps) void readCert(shownHost).then((c) => console.log(certNote(c)));
   if (process.platform === "darwin") {
     try {
       const p = Bun.spawn(["pbcopy"], { stdin: new TextEncoder().encode(url) });
