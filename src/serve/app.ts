@@ -53,6 +53,11 @@ export function cleanText(text: unknown): string | undefined {
   return /[\u0000-\u001f\u007f]/.test(text) ? undefined : text;
 }
 
+/** Claude Code runs a prompt starting with "!" as a shell command, unreviewed. */
+export function isShellShortcut(text: string): boolean {
+  return text.trimStart().startsWith("!");
+}
+
 /** What the dashboard renders: the snapshot plus what this server can do. */
 export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions">) {
   const a = deps.sessions.adapter;
@@ -128,6 +133,7 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         } else {
           const text = cleanText(b.text);
           if (!text) return fail(400, `text must be 1 to ${MAX_TEXT} printable characters`);
+          if (isShellShortcut(text)) return fail(400, 'replies can\'t start with "!": Claude Code would run it as a shell command');
           await send(s.workspaceRef, deps.sessions.ctx, s.surfaceId, { text });
           if (b.submit === true) await send(s.workspaceRef, deps.sessions.ctx, s.surfaceId, { key: "enter" });
         }

@@ -105,6 +105,8 @@ It prints a link with a pairing token: open it once on the tablet, then **Share 
 - Every API call needs the token (`~/.config/work/serve-token`, owner-only; delete it to issue a new one).
 - The page sends **actions, never commands**: `go` on an item, a key from a fixed list (no Cmd shortcuts), or printable text into an agent session the Claude Code hook recorded.
 - **Typing only reaches a live agent.** Right before every key or reply, `work` checks that the agent (`claude` by default; cmux option `agentProcesses`) is the foreground process in that tab. If the agent has exited, the tab is just a shell where text would run as a command, so it refuses and sends nothing.
+- **No shell shortcut.** A reply starting with `!` is refused, because Claude Code runs it as a shell command without review.
+- **The token is as powerful as your terminal.** Even with those checks, whoever holds it can ask your agents to do anything they're allowed to do. Keep it on Tailscale, and delete `~/.config/work/serve-token` if it ever leaks.
 
 Reading and typing into terminals needs a sessions adapter that supports it (`cmux` does).
 

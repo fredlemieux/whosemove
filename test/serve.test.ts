@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { SessionSource } from "../src/adapters/types";
 import { collectInputs } from "../src/collect";
 import { parseConfig } from "../src/config";
-import { cleanText, handle, type ServeDeps, tokenOk } from "../src/serve/app";
+import { cleanText, handle, isShellShortcut, type ServeDeps, tokenOk } from "../src/serve/app";
 import { loadOrCreateToken, sameSnapshot } from "../src/serve/server";
 import type { Session, Snapshot } from "../src/types";
 
@@ -122,6 +122,17 @@ describe("work serve API", () => {
       expect((await req("POST", "/api/send", { session: "SF-OTHER", key: "enter" })).status).toBe(404);
     });
 
+    describe("with a reply that starts with the shell shortcut", () => {
+      test("refuses it", async () => {
+        expect((await req("POST", "/api/send", { session: "SF-1", text: "!ls" })).status).toBe(400);
+      });
+
+      test("sends nothing", async () => {
+        await req("POST", "/api/send", { session: "SF-1", text: "  !ls", submit: true });
+        expect(calls).toEqual([]);
+      });
+    });
+
     describe("to a workspace with no agent recorded by the hook", () => {
       beforeEach(() => {
         deps.snapshot = () => snap([session({ source: "cmux", surfaceId: undefined, workspaceRef: "workspace:9" })]);
@@ -157,6 +168,20 @@ describe("tokenOk", () => {
 
   test("rejects a prefix of it", () => {
     expect(tokenOk(TOKEN.slice(0, 5), TOKEN)).toBe(false);
+  });
+});
+
+describe("isShellShortcut", () => {
+  test("spots a reply starting with !", () => {
+    expect(isShellShortcut("!rm -rf x")).toBe(true);
+  });
+
+  test("spots it after leading spaces", () => {
+    expect(isShellShortcut("   !ls")).toBe(true);
+  });
+
+  test("allows ! later in the text", () => {
+    expect(isShellShortcut("Yes, do it!")).toBe(false);
   });
 });
 
