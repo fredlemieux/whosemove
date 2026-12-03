@@ -37,6 +37,7 @@ beforeEach(() => {
     playbookKinds: ["review", "ci"],
     go: async (target, opts) => (calls.push(["go", target, opts]), { ok: true, dryRun: false, itemKey: "ABC-1", need: { kind: "ci", detail: "", priority: 1 }, action: "open-url" }),
     sessions: { adapter, ctx: { now: 0, env: {} }, label: "sessions (fake)" },
+    openUrl: async (url) => void calls.push(["open", url]),
     changed: () => {},
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),
@@ -150,6 +151,30 @@ describe("work serve API", () => {
       test("refuses to read its screen", async () => {
         expect((await req("GET", "/api/screen?session=workspace:9")).status).toBe(403);
       });
+    });
+  });
+
+  describe("POST /api/open", () => {
+    beforeEach(() => {
+      const base = snap([session({})]);
+      deps.snapshot = () => ({
+        ...base,
+        myPrs: [{ itemKey: "ABC-1", pr: { number: 8649, title: "t", url: "https://github.com/acme/app/pull/8649", repo: "acme/app", author: "me" } as never, status: "CI failing", waitingOn: "me", since: null }],
+      });
+    });
+
+    test("opens a PR from the snapshot", async () => {
+      await req("POST", "/api/open", { pr: 8649 });
+      expect(calls).toEqual([["open", "https://github.com/acme/app/pull/8649"]]);
+    });
+
+    test("refuses a PR that isn't in the snapshot", async () => {
+      expect((await req("POST", "/api/open", { pr: 1 })).status).toBe(404);
+    });
+
+    test("never opens a URL it's given", async () => {
+      await req("POST", "/api/open", { pr: "https://evil.example" });
+      expect(calls).toEqual([]);
     });
   });
 

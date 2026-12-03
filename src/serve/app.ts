@@ -26,10 +26,19 @@ export interface ServeDeps {
   playbookKinds: string[];
   go(target: string, opts: { session: boolean; forceNew: boolean }): Promise<GoResult | { ok: false; error: string }>;
   sessions: Wired<"sessions">;
+  /** Opens a URL on this computer (only ever one taken from the snapshot). */
+  openUrl(url: string): Promise<void>;
   /** Called after an action that may have changed sessions. */
   changed(): void;
   webDir: string;
   assetsDir: string;
+}
+
+/** A PR in the snapshot by number: yours, one in your items, or one waiting for your review. */
+export function prUrl(snap: Snapshot, number: unknown): string | undefined {
+  if (typeof number !== "number" || !Number.isInteger(number)) return undefined;
+  const prs = [...snap.myPrs.map((m) => m.pr), ...snap.items.flatMap((i) => i.prs), ...snap.reviewRequests];
+  return prs.find((p) => p.number === number)?.url;
 }
 
 /** The id the dashboard uses for a session: its tab when known, else its workspace. */
@@ -139,6 +148,14 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         }
         deps.changed();
         return json({ ok: true });
+      }
+
+      // Open a PR itself, whatever its item's next move is. Only PRs in the snapshot: never an arbitrary URL.
+      case "POST /api/open": {
+        const url = prUrl(deps.snapshot(), (await body(req)).pr);
+        if (!url) return fail(404, "no such PR");
+        await deps.openUrl(url);
+        return json({ ok: true, url });
       }
 
       case "POST /api/focus": {

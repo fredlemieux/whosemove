@@ -92,6 +92,13 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 }
 .chip:active { background: var(--blue); color: #001428; }
 .tile.has-chip { padding-bottom: 44px; }
+.dest { font-size: 12px; color: var(--dim); margin-top: 2px; }
+.row-chip {
+  flex: none; padding: 5px 10px; border-radius: 10px; font-size: 12px; font-weight: 600;
+  background: #24324c; border: 1px solid #34466a;
+}
+.row-chip.waiting { border-color: var(--glow); box-shadow: 0 0 12px -2px var(--glow); background: #16304f; }
+.row-chip:active { background: var(--blue); color: #001428; }
 
 .compact .tile { min-height: 0; padding: 10px 14px; flex-direction: row; align-items: center; gap: 10px; }
 .compact .tile .sub { -webkit-line-clamp: 1; flex: 1; }

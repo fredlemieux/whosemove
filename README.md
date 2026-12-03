@@ -91,7 +91,8 @@ Everything `work` shows and does is available as JSON, so a menu-bar app, an edi
 `work serve` runs a small server that pushes the same state to a web page, live. Put it on an iPad (or any phone or tablet) next to your keyboard:
 
 - **Agents** waiting on you glow, with their question. Tap one to see its terminal, press `1` / `2` / `3`, arrows, Enter or Esc, or type (or dictate) a reply. It goes straight into that agent's tab, without touching your computer.
-- **Needs you** as big tiles. Tap one to do `work go` on your computer (open the PR, focus the tab); tap **▶ Agent** to start a session with its playbook.
+- **Needs you** as big tiles. Tap one to do `work go` on your computer; each tile says where that goes (**→ PR**, **→ agent**). Tap **▶ Agent** to start a session with its playbook.
+- **Your PRs**: tap a row to open the PR. If an agent is on it, the **Agent** chip (glowing when it's waiting) opens that agent's inbox.
 - **Counters** across the top: agents waiting, reviews, CI red, changes, to merge, PRs waiting on reviewers.
 
 <p align="center"><img src="assets/dashboard-inbox.png" width="800" alt="The agent inbox: the agent's terminal, quick keys 1 to 4, arrows, Tab, Esc and Enter, and a reply box"></p>

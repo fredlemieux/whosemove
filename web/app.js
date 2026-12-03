@@ -69,6 +69,32 @@ async function go(target, session = false) {
 
 const sessionId = (s) => s.surfaceId ?? s.workspaceRef;
 
+async function openPr(number) {
+  toast("Opening…");
+  const r = await api("/api/open", { pr: number });
+  toast(r.ok ? `Opened #${number}` : r.error ?? "Couldn't open it", !r.ok);
+}
+
+const prNumber = (url) => Number(url?.match(/\/pull\/(\d+)/)?.[1]) || undefined;
+
+// What a tap on a need does, by the server's rule: `work go` acts on the first need for that PR (or ticket).
+function destination(n) {
+  const first = state.snapshot.needs.find((x) => (n.links?.pr ? x.links?.pr === n.links.pr : x.itemKey === n.itemKey)) ?? n;
+  const t = first.target.type;
+  return t === "url" ? (first.links?.pr ? "→ PR" : "→ link") : t === "workspace" ? "→ agent" : "→ worktree";
+}
+
+// The agent to offer for an item: one waiting on you first, then one the hook knows (its inbox works).
+function agentFor(itemKey) {
+  const ss = state.snapshot.items.find((i) => i.key === itemKey)?.sessions ?? [];
+  return ss.find((s) => s.waiting) ?? ss.find((s) => s.source === "hook" && s.surfaceId) ?? ss[0];
+}
+
+function openAgent(s) {
+  if (s.source === "hook" && s.surfaceId && state.can.read) openInbox(sessionId(s));
+  else api("/api/focus", { session: sessionId(s) }).then((r) => toast(r.ok ? "Shown on your Mac" : r.error, !r.ok));
+}
+
 // ── rendering
 function counter(label, n, hot, onTap) {
   const active = filter?.label === label;
@@ -135,8 +161,8 @@ function needTile(n) {
   const t = el("button", `tile k-${n.kind}${canAgent ? " has-chip" : ""}`);
   const top = el("div", "top");
   top.append(el("span", "badge", BADGE[n.kind] ?? n.kind.toUpperCase()), el("span", "key", n.itemKey));
-  t.append(top, el("div", "sub", n.summary), el("div", "sub", n.detail));
-  const target = n.links?.pr?.match(/\/pull\/(\d+)/) ? `pr:${n.links.pr.match(/\/pull\/(\d+)/)[1]}` : n.itemKey;
+  t.append(top, el("div", "sub", n.summary), el("div", "sub", n.detail), el("div", "dest", destination(n)));
+  const target = prNumber(n.links?.pr) ? `pr:${prNumber(n.links.pr)}` : n.itemKey;
   t.onclick = () => go(target);
   if (canAgent) {
     const chip = el("span", "chip", "▶ Agent");
@@ -162,7 +188,17 @@ function renderPrs(snap) {
   const rows = snap.myPrs.filter((p) => !filter?.prs || p.waitingOn === filter.prs).map((p) => {
     const t = el("button", "tile");
     t.append(el("span", "badge", p.waitingOn === "me" ? "YOU" : "THEM"), el("span", "key", `#${p.pr.number}`), el("span", "sub", `${p.itemKey} · ${p.status}`));
-    t.onclick = () => go(`pr:${p.pr.number}`);
+    // The row is a PR, so a tap opens the PR. Its agent, if any, has its own button.
+    t.onclick = () => openPr(p.pr.number);
+    const agent = agentFor(p.itemKey);
+    if (agent) {
+      const chip = el("span", `row-chip${agent.waiting ? " waiting" : ""}`, agent.waiting ? "Agent waiting" : "Agent");
+      chip.onclick = (e) => {
+        e.stopPropagation();
+        openAgent(agent);
+      };
+      t.append(chip);
+    }
     return t;
   });
   $("prs").replaceChildren(...(rows.length ? rows : [el("div", "empty", "No open PRs.")]));
