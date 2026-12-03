@@ -9,7 +9,7 @@ import type { Config } from "../config";
 import type { PortName } from "../adapters/types";
 import { SESSIONS_DIR } from "../session-state";
 import type { Snapshot } from "../types";
-import { renderUnicodeCompact } from "../vendor/uqr.mjs";
+import { encode, renderSVG } from "../vendor/uqr.mjs";
 import { handle, state, tokenOk } from "./app";
 
 export const TOKEN_PATH = process.env.WORK_SERVE_TOKEN_FILE ?? join(homedir(), ".config/work/serve-token");
@@ -18,21 +18,39 @@ const ROOT = join(import.meta.dir, "../..");
 const SESSIONS_POLL_MS = 5_000;
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
+const WHITE = "\x1b[47m  \x1b[0m";
+const BLACK = "\x1b[40m  \x1b[0m";
+
+/**
+ * A QR code drawn with background colours, two spaces per module. Unlike block
+ * characters (█▀▄) it doesn't depend on the font or line spacing, which can leave
+ * gaps between rows that stop a camera reading it.
+ */
+export function terminalQr(text: string): string[] {
+  return encode(text, { border: 3 }).data.map((row) => row.map((dark) => (dark ? BLACK : WHITE)).join(""));
+}
+
+/** The same QR code as an image, for when a terminal won't show it well. */
+export function svgQr(text: string): string {
+  return renderSVG(text, { border: 3, pixelSize: 12 });
+}
 
 /** What to print for pairing a tablet: a QR code to scan when one can reach us, the link either way. */
-export function pairingLines(host: string, url: string): string[] {
+export function pairingLines(host: string, url: string, qrImage?: string): string[] {
   if (LOOPBACK.has(host)) {
     return [
-      `  Only this machine can connect. For a tablet: work serve --host tailscale (or "serve": { "host": "tailscale" }).`,
+      `  No QR code: this only listens on ${host}, so a tablet can't reach it.`,
+      `  For a tablet: work serve --host tailscale (or "serve": { "host": "tailscale" } in your config).`,
       `  ${url}`,
     ];
   }
   return [
     `  Scan this with the tablet's camera, then Share → Add to Home Screen:`,
     "",
-    ...renderUnicodeCompact(url, { border: 2 }).split("\n").map((row) => `  ${row}`),
+    ...terminalQr(url).map((row) => `  ${row}`),
     "",
     `  Or open: ${url}`,
+    ...(qrImage ? [`  Won't scan? The QR code as an image: open ${qrImage}`] : []),
   ];
 }
 
@@ -133,7 +151,12 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
 
   const url = `http://${host}:${server.port}/#token=${token}`;
   console.log(`work serve: listening on http://${host}:${server.port}`);
-  for (const line of pairingLines(host, url)) console.log(line);
+  let qrImage: string | undefined;
+  if (!LOOPBACK.has(host)) {
+    qrImage = join(dirname(TOKEN_PATH), "pair-qr.svg");
+    writeFileSync(qrImage, svgQr(url), { mode: 0o600 }); // it carries the token
+  }
+  for (const line of pairingLines(host, url, qrImage)) console.log(line);
   if (process.platform === "darwin") {
     try {
       const p = Bun.spawn(["pbcopy"], { stdin: new TextEncoder().encode(url) });

@@ -6,7 +6,7 @@ import type { SessionSource } from "../src/adapters/types";
 import { collectInputs } from "../src/collect";
 import { parseConfig } from "../src/config";
 import { cleanText, handle, isShellShortcut, type ServeDeps, tokenOk } from "../src/serve/app";
-import { loadOrCreateToken, pairingLines, sameSnapshot } from "../src/serve/server";
+import { loadOrCreateToken, pairingLines, sameSnapshot, svgQr, terminalQr } from "../src/serve/server";
 import type { Session, Snapshot } from "../src/types";
 
 const ROOT = join(import.meta.dir, "..");
@@ -244,7 +244,7 @@ describe("collectInputs", () => {
 
 describe("pairingLines", () => {
   const url = "http://100.64.0.1:7777/#token=abc";
-  const hasQr = (lines: string[]) => lines.some((l) => l.includes("\u2588"));
+  const hasQr = (lines: string[]) => lines.some((l) => l.includes("\x1b[40m"));
 
   describe("on a host only this machine can reach", () => {
     let lines: string[];
@@ -256,6 +256,10 @@ describe("pairingLines", () => {
       expect(hasQr(lines)).toBe(false);
     });
 
+    test("says why there's no QR code", () => {
+      expect(lines.join("\n")).toContain("No QR code");
+    });
+
     test("says how to reach it from a tablet", () => {
       expect(lines.join("\n")).toContain("--host tailscale");
     });
@@ -264,7 +268,7 @@ describe("pairingLines", () => {
   describe("on a host a tablet can reach", () => {
     let lines: string[];
     beforeEach(() => {
-      lines = pairingLines("100.64.0.1", url);
+      lines = pairingLines("100.64.0.1", url, "/tmp/pair-qr.svg");
     });
 
     test("draws a QR code", () => {
@@ -274,5 +278,34 @@ describe("pairingLines", () => {
     test("prints the link as well", () => {
       expect(lines.join("\n")).toContain(url);
     });
+
+    test("points to the QR code image", () => {
+      expect(lines.join("\n")).toContain("open /tmp/pair-qr.svg");
+    });
+  });
+});
+
+describe("terminalQr", () => {
+  let rows: string[];
+  beforeEach(() => {
+    rows = terminalQr("http://100.64.0.1:7777/#token=abc");
+  });
+
+  test("draws with background colours, not block characters", () => {
+    expect(rows.join("").match(/[\u2580-\u259f]/)).toBeNull();
+  });
+
+  test("is square", () => {
+    expect(rows.every((r) => r.split("\x1b[0m").length - 1 === rows.length)).toBe(true);
+  });
+
+  test("starts with a light quiet zone", () => {
+    expect(rows[0]).not.toContain("\x1b[40m");
+  });
+});
+
+describe("svgQr", () => {
+  test("is an SVG image", () => {
+    expect(svgQr("hello")).toStartWith("<svg");
   });
 });
