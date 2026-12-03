@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GoResult } from "../actions";
 import type { Wired } from "../collect";
@@ -32,6 +32,21 @@ export interface ServeDeps {
   changed(): void;
   webDir: string;
   assetsDir: string;
+  /** The page's files as read when the server started (see loadStatic), so page and API are always the same version. */
+  files?: Map<string, Uint8Array<ArrayBuffer>>;
+}
+
+/**
+ * Reads the dashboard's files once. Serving these rather than the files on disk means that after an update
+ * the tablet keeps the page that matches this running server, until it is restarted.
+ */
+export function loadStatic(webDir: string, assetsDir: string): Map<string, Uint8Array<ArrayBuffer>> {
+  const files = new Map<string, Uint8Array<ArrayBuffer>>();
+  for (const [route, f] of Object.entries(STATIC)) {
+    const path = join(f.dir === "web" ? webDir : assetsDir, f.file);
+    if (existsSync(path)) files.set(route, new Uint8Array(readFileSync(path)));
+  }
+  return files;
 }
 
 /** A PR in the snapshot by number: yours, one in your items, or one waiting for your review. */
@@ -97,9 +112,12 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
   const url = new URL(req.url);
   const file = STATIC[url.pathname];
   if (req.method === "GET" && file) {
+    const headers = { "content-type": file.type, "cache-control": "no-cache" };
+    const loaded = deps.files?.get(url.pathname);
+    if (loaded) return new Response(loaded, { headers });
     const path = join(file.dir === "web" ? deps.webDir : deps.assetsDir, file.file);
     if (!existsSync(path)) return fail(404, "not found");
-    return new Response(Bun.file(path), { headers: { "content-type": file.type, "cache-control": "no-cache" } });
+    return new Response(Bun.file(path), { headers });
   }
   if (!url.pathname.startsWith("/api/")) return fail(404, "not found");
   if (!tokenOk(bearer(req), deps.token)) return fail(401, "missing or wrong token");

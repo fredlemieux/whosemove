@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { SessionSource } from "../src/adapters/types";
 import { collectInputs } from "../src/collect";
 import { parseConfig } from "../src/config";
-import { cleanText, handle, isShellShortcut, type ServeDeps, tokenOk } from "../src/serve/app";
+import { cleanText, handle, isShellShortcut, loadStatic, type ServeDeps, tokenOk } from "../src/serve/app";
 import { certNote, loadOrCreateToken, pairingLines, sameSnapshot, svgQr, tailscaleName, terminalQr } from "../src/serve/server";
 import type { Session, Snapshot } from "../src/types";
 
@@ -55,6 +55,15 @@ describe("work serve API", () => {
   describe("static files", () => {
     test("serves the dashboard page without a token", async () => {
       expect((await req("GET", "/", undefined, null)).status).toBe(200);
+    });
+
+    test("serves the page as it was when the server started", async () => {
+      deps.files = new Map([["/app.js", new TextEncoder().encode("// loaded at start")]]);
+      expect(await (await req("GET", "/app.js", undefined, null)).text()).toBe("// loaded at start");
+    });
+
+    test("loads every listed file at start", () => {
+      expect([...loadStatic(join(ROOT, "web"), join(ROOT, "assets")).keys()]).toContain("/app.js");
     });
 
     test("serves nothing outside the listed files", async () => {

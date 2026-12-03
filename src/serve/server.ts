@@ -10,7 +10,7 @@ import type { PortName } from "../adapters/types";
 import { SESSIONS_DIR } from "../session-state";
 import type { Snapshot } from "../types";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
-import { handle, state, tokenOk } from "./app";
+import { handle, loadStatic, state, tokenOk } from "./app";
 
 export const TOKEN_PATH = process.env.WORK_SERVE_TOKEN_FILE ?? join(homedir(), ".config/work/serve-token");
 const ROOT = join(import.meta.dir, "../..");
@@ -166,6 +166,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     snapshot: () => snap,
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),
+    files: loadStatic(join(ROOT, "web"), join(ROOT, "assets")),
     go: async (target: string, o: { session: boolean; forceNew: boolean }) => {
       try {
         return await runGo(target, false, { session: o.session, dryRun: false, trustPr: false, forceNew: o.forceNew, json: true }, snap);
