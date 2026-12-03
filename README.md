@@ -24,6 +24,10 @@ Your PRs · 3
   work go <n> to jump
 ```
 
+And the same on a tablet next to your keyboard, live, with [`work serve`](#a-dashboard-on-your-tablet-work-serve):
+
+<p align="center"><img src="assets/dashboard.png" width="800" alt="The whosemove dashboard on a tablet: agents waiting on you glow with their question, needs as tiles, your PRs below, counters across the top"></p>
+
 Everything is joined on the **ticket key** in the branch name (`ABC-12-paginate` → `ABC-12`), so a ticket, its worktrees, its PRs and the agent working in it become one item.
 
 ## Why a plain CLI
@@ -89,6 +93,8 @@ Everything `work` shows and does is available as JSON, so a menu-bar app, an edi
 - **Agents** waiting on you glow, with their question. Tap one to see its terminal, press `1` / `2` / `3`, arrows, Enter or Esc, or type (or dictate) a reply. It goes straight into that agent's tab, without touching your computer.
 - **Needs you** as big tiles. Tap one to do `work go` on your computer (open the PR, focus the tab); tap **▶ Agent** to start a session with its playbook.
 - **Counters** across the top: agents waiting, reviews, CI red, changes, to merge, PRs waiting on reviewers.
+
+<p align="center"><img src="assets/dashboard-inbox.png" width="800" alt="The agent inbox: the agent's terminal, quick keys 1 to 4, arrows, Tab, Esc and Enter, and a reply box"></p>
 
 Sessions update the moment the Claude Code hook records a change; PRs and tickets refresh every `serve.refreshSeconds`. Tap a counter to narrow its list (tap again for everything); tap **Agents waiting** to open the first waiting agent.
 
