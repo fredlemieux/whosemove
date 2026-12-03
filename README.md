@@ -90,17 +90,42 @@ Everything `work` shows and does is available as JSON, so a menu-bar app, an edi
 - **Needs you** as big tiles. Tap one to do `work go` on your computer (open the PR, focus the tab); tap **▶ Agent** to start a session with its playbook.
 - **Counters** across the top: agents waiting, reviews, CI red, changes, to merge, PRs waiting on reviewers.
 
-Sessions update the moment the Claude Code hook records a change; PRs and tickets refresh every `serve.refreshSeconds`.
+Sessions update the moment the Claude Code hook records a change; PRs and tickets refresh every `serve.refreshSeconds`. Tap a counter to narrow its list (tap again for everything); tap **Agents waiting** to open the first waiting agent.
+
+### What you need
+
+- The [Claude Code hook](#claude-code-hook-optional), so agents and their questions show up.
+- A sessions adapter that can read and type into terminals ([cmux](#built-in-adapters)) for the agent inbox. Without one, the dashboard still shows everything and `go` still works.
+- [Tailscale](https://tailscale.com) on the computer and the tablet, signed in to the same tailnet, with MagicDNS on (the default).
+
+### Set up a tablet (once)
+
+1. In the [Tailscale admin console](https://login.tailscale.com/admin/dns), under **DNS → HTTPS Certificates**, click **Enable**. Leave **Funnel** off: it would put the dashboard on the public internet. The certificate makes the machine's `ts.net` name public in certificate transparency logs, so rename the machine in Tailscale first if its name gives away more than you'd like.
+2. Tell `work` to serve over Tailscale HTTPS, in `~/.config/work/config.json`:
+   ```json
+   "serve": { "host": "tailscale-https" }
+   ```
+3. Run `work serve`. It prints a QR code (and the link, also copied on macOS).
+4. Scan the QR code with the tablet's camera, then **Share → Add to Home Screen** for a full-screen app.
+
+Keep `work serve` running in a terminal tab. The tablet's screen stays on while the dashboard is open (a ☀ shows in the corner).
 
 ```sh
-work serve                         # this machine only: http://127.0.0.1:7777
-work serve --host tailscale-https  # https://<machine>.<tailnet>.ts.net, for your devices on Tailscale
-work serve --host tailscale        # the same over plain http on the Tailscale IP
+work serve                         # uses serve.host from your config
+work serve --host tailscale-https  # https://<machine>.<tailnet>.ts.net, tailnet only (recommended)
+work serve --host tailscale        # plain http on the Tailscale IP: works, but the screen can sleep
+work serve --host 127.0.0.1        # this computer only (the default with no config)
 ```
 
-It prints a QR code and a link, both carrying a pairing token: scan it with the tablet's camera (or open the link) once, then **Share → Add to Home Screen** for a full-screen app. On macOS the link is also copied, so Universal Clipboard can paste it on an iPad.
+With `tailscale-https`, `work serve` listens on `127.0.0.1` and runs `tailscale serve` (never Funnel) for as long as it runs; Ctrl-C stops both.
 
-Prefer `tailscale-https`: browsers only let a page keep the screen on over HTTPS, so with it the tablet stays awake while the dashboard is open (a ☀ shows in the corner). It runs `tailscale serve` for as long as `work serve` runs (tailnet only, not Funnel). Turn on HTTPS certificates for your tailnet once, in the Tailscale admin console under DNS. The certificate makes the machine's `ts.net` name public in certificate transparency logs.
+### If something's wrong
+
+- **No QR code**: it's listening on `127.0.0.1`, which a tablet can't reach. Set `serve.host` as above.
+- **`tailscale: Serve is not enabled on your tailnet`**: open the link it prints, or do step 1. It starts by itself once enabled.
+- **The page won't load on the computer itself**: normal. Tailscale serves HTTPS to your other devices, and the computer may not resolve or reach its own `ts.net` name. Test from the tablet.
+- **No ☀ (the screen sleeps)**: the page is on plain `http`, or the tablet is in Low Power Mode.
+- **Changed the host or machine name**: the address changed, so scan the new QR code and add it to the Home Screen again (delete the old icon).
 
 **Security.** Anyone with the token can open things on your computer and type into your agents' terminals, so:
 
@@ -274,7 +299,7 @@ The hook never blocks and prints nothing. `PostToolUse` runs for every tool so t
 | `worktrees` / `codeHost` / `tickets` / `sessions` | `git` / `github` / `none` / `none` | adapter per port |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see above |
 | `updateCheck` | `true` | daily background check for a new version |
-| `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60 }` | `work serve`; host `"tailscale-https"` = your tailnet over HTTPS via `tailscale serve`, `"tailscale"` = plain http on this machine's Tailscale address |
+| `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60 }` | `work serve`; host `"tailscale-https"` (recommended) = your tailnet over HTTPS via `tailscale serve`, `"tailscale"` = plain http on the Tailscale IP, default `"127.0.0.1"` = this computer only |
 | `requiredApprovals` | `1` | approvals after which a review asked of you becomes optional; a number or `{ "owner/name": 2, "*": 1 }` |
 
 Environment: `WORK_CONFIG` (config path), `WORK_CACHE` (snapshot path), `WORK_SESSIONS_DIR` (hook state), `WORK_LEDGER` (sessions `--session` launched), `WORK_PROMPTS_DIR` (prompt files), `WORK_UPDATE_STATE` (last update check), `WORK_SERVE_TOKEN_FILE` (dashboard token), `WORK_NO_UPDATE_CHECK=1` (no update check).
