@@ -26,6 +26,7 @@ function el(tag, cls, text) {
 let state = null;
 let openSession = null; // id of the session shown in the inbox
 let screenTimer = null;
+let filter = null; // the counter tapped: { label, kinds } narrows Needs, { label, prs } narrows Your PRs
 
 async function api(path, body) {
   const res = await fetch(path, {
@@ -69,23 +70,46 @@ async function go(target, session = false) {
 const sessionId = (s) => s.surfaceId ?? s.workspaceRef;
 
 // ── rendering
-function counter(label, n, hot) {
-  const c = el("div", `counter${hot && n ? " hot" : ""}${n ? "" : " zero"}`);
+function counter(label, n, hot, onTap) {
+  const active = filter?.label === label;
+  const c = el("button", `counter${hot && n ? " hot" : ""}${n ? "" : " zero"}${active ? " active" : ""}`);
   c.append(el("b", null, String(n)), el("span", null, label));
+  c.disabled = !n && !active;
+  c.onclick = onTap;
   return c;
+}
+
+// A counter tap narrows its list; tapping it again shows everything.
+function toggleFilter(f, scrollTo) {
+  filter = filter?.label === f.label ? null : f;
+  render();
+  if (filter) $(scrollTo).scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function renderCounters(snap) {
   const kinds = (ks) => snap.needs.filter((n) => ks.includes(n.kind)).length;
-  const waitingAgents = snap.sessions.filter((s) => s.waiting).length;
+  const waiting = snap.sessions.filter((s) => s.waiting);
+  const needs = (label, ks) => counter(label, kinds(ks), false, () => toggleFilter({ label, kinds: ks }, "needs-h"));
   $("counters").replaceChildren(
-    counter("Agents waiting", waitingAgents, true),
-    counter("Reviews", kinds(["review", "review-blocked"])),
-    counter("CI red", kinds(["ci"])),
-    counter("Changes", kinds(["changes", "bot-changes"])),
-    counter("To merge", kinds(["merge"])),
-    counter("On reviewers", snap.myPrs.filter((p) => p.waitingOn === "reviewers").length),
+    counter("Agents waiting", waiting.length, true, () => waiting[0] && openInbox(sessionId(waiting[0]))),
+    needs("Reviews", ["review", "review-blocked"]),
+    needs("CI red", ["ci"]),
+    needs("Changes", ["changes", "bot-changes"]),
+    needs("To merge", ["merge"]),
+    counter("On reviewers", snap.myPrs.filter((p) => p.waitingOn === "reviewers").length, false, () =>
+      toggleFilter({ label: "On reviewers", prs: "reviewers" }, "prs-h"),
+    ),
   );
+}
+
+// "Needs you · CI red ✕": shows what the list is narrowed to, tap to clear.
+function heading(id, base, active) {
+  const h = $(id);
+  h.replaceChildren(base);
+  if (!active) return;
+  const clear = el("button", "clear-filter", `${filter.label} ✕`);
+  clear.onclick = () => toggleFilter(filter);
+  h.append(" · ", clear);
 }
 
 function agentTile(s) {
@@ -126,12 +150,16 @@ function needTile(n) {
 }
 
 function renderNeeds(snap) {
-  const needs = snap.needs.filter((n) => n.kind !== "agent" && n.kind !== "stale");
+  const needs = snap.needs
+    .filter((n) => n.kind !== "agent" && n.kind !== "stale")
+    .filter((n) => !filter?.kinds || filter.kinds.includes(n.kind));
+  heading("needs-h", "Needs you", !!filter?.kinds);
   $("needs").replaceChildren(...(needs.length ? needs.map(needTile) : [el("div", "empty", "Nothing needs you. Nice.")]));
 }
 
 function renderPrs(snap) {
-  const rows = snap.myPrs.map((p) => {
+  heading("prs-h", "Your PRs", !!filter?.prs);
+  const rows = snap.myPrs.filter((p) => !filter?.prs || p.waitingOn === filter.prs).map((p) => {
     const t = el("button", "tile");
     t.append(el("span", "badge", p.waitingOn === "me" ? "YOU" : "THEM"), el("span", "key", `#${p.pr.number}`), el("span", "sub", `${p.itemKey} · ${p.status}`));
     t.onclick = () => go(`pr:${p.pr.number}`);
