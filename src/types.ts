@@ -25,6 +25,8 @@ export interface PullRequest {
   title: string;
   url: string;
   branch: string;
+  /** The branch it merges into, when the code host says. A base that is another of your PRs' branches makes a stack. */
+  base?: string;
   draft: boolean;
   reviewDecision: ReviewDecision;
   ci: CiState;
@@ -45,6 +47,8 @@ export interface MyPrStatus {
   waitingOn: "me" | "reviewers";
   /** When the current wait started (ISO), for "waiting on reviewers". */
   since: string | null;
+  /** Set when it's part of a stack of your PRs: the PR it's stacked on (none for the bottom one), its depth, and the stack's size. */
+  stack?: { on?: number; depth: number; size: number };
 }
 
 export interface Ticket {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { blockingChanges, reviewRequestNeed, buildSnapshot, myPrStatus, deriveStage, keyFor } from "../src/engine";
-import type { PullRequest, RawInputs, Worktree } from "../src/types";
+import { blockingChanges, reviewRequestNeed, buildSnapshot, groupStacks, myPrStatus, deriveStage, keyFor } from "../src/engine";
+import type { MyPrStatus, PullRequest, RawInputs, Worktree } from "../src/types";
 
 const PATTERN = /^(?:[\w-]+\/)?([A-Z][A-Z0-9]+-\d+)/;
 const NOW = Date.parse("2026-11-30T12:00:00Z");
@@ -464,5 +464,66 @@ describe("an agent waiting in a shared workspace", () => {
     const s = { workspaceRef: "ws-1", workspaceId: "ws-1", surfaceId: "tab-9", title: "t", cwd: "/x", waiting: true, source: "hook" };
     const { needs } = buildSnapshot(inputs({ sessions: [s] }));
     expect(needs[0]?.target).toMatchObject({ type: "workspace", ref: "ws-1", surface: "tab-9" });
+  });
+});
+
+describe("groupStacks", () => {
+  const mine = (number: number, branch: string, base: string, over: Partial<MyPrStatus> = {}): MyPrStatus => ({
+    itemKey: branch, pr: pr({ number, branch, base, url: `https://gh/pr/${number}` }), status: "review pending", waitingOn: "reviewers", since: "2026-11-29T00:00:00Z", ...over,
+  });
+  const numbers = (ps: MyPrStatus[]) => ps.map((p) => p.pr.number);
+
+  describe("a stack of three and a lone PR", () => {
+    let out: MyPrStatus[];
+
+    beforeEach(() => {
+      out = groupStacks([
+        mine(3, "c", "b"),
+        mine(9, "lone", "main", { waitingOn: "me", since: null }),
+        mine(1, "a", "main"),
+        mine(2, "b", "a"),
+      ]);
+    });
+
+    test("keeps the stack together, bottom first", () => {
+      expect(numbers(out)).toEqual([9, 1, 2, 3]);
+    });
+
+    test("says which PR each is stacked on", () => {
+      expect(out.map((p) => p.stack?.on)).toEqual([undefined, undefined, 1, 2]);
+    });
+
+    test("gives each its depth in the stack", () => {
+      expect(out.map((p) => p.stack?.depth)).toEqual([undefined, 0, 1, 2]);
+    });
+
+    test("gives every member the stack's size", () => {
+      expect(out.slice(1).map((p) => p.stack?.size)).toEqual([3, 3, 3]);
+    });
+
+    test("leaves a lone PR unmarked", () => {
+      expect(out[0]!.stack).toBeUndefined();
+    });
+  });
+
+  describe("a stack whose top PR is your move", () => {
+    test("moves the whole stack ahead of PRs waiting on reviewers", () => {
+      const out = groupStacks([mine(5, "x", "main"), mine(1, "a", "main"), mine(2, "b", "a", { waitingOn: "me", since: null })]);
+      expect(numbers(out)).toEqual([1, 2, 5]);
+    });
+  });
+
+  describe("PRs in different repos with the same branch names", () => {
+    test("aren't stacked", () => {
+      const other = mine(2, "b", "a");
+      other.pr = { ...other.pr, repo: "org/other" };
+      expect(groupStacks([mine(1, "a", "main"), other]).every((p) => !p.stack)).toBe(true);
+    });
+  });
+
+  describe("bases that form a cycle", () => {
+    test("show each PR once", () => {
+      expect(numbers(groupStacks([mine(1, "a", "b"), mine(2, "b", "a")])).sort()).toEqual([1, 2]);
+    });
   });
 });

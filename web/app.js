@@ -227,13 +227,16 @@ function renderNeeds(snap) {
 function renderPrs(snap) {
   heading("prs-h", "Your PRs", !!filter?.prs);
   const rows = snap.myPrs.filter((p) => !filter?.prs || p.waitingOn === filter.prs).map((p) => {
-    const t = el("button", "tile");
+    const depth = p.stack?.depth ?? 0;
+    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}`);
+    if (depth) t.style.marginLeft = `${Math.min(depth, 4) * 28}px`;
     // The PR's own title says what it is; its status says what's next.
     const text = el("div", "pr-text");
     const status = p.pr.draft ? p.status.replace(/^draft(\s*·\s*)?/, "") : p.status; // DRAFT has its own tag
     text.append(el("span", "pr-title", p.pr.title));
     if (status) text.append(el("span", "pr-status", status));
     t.append(el("span", "badge", p.waitingOn === "me" ? "YOU" : "THEM"), el("span", "key", `#${p.pr.number}`));
+    if (p.stack) t.append(el("span", "stack", p.stack.on ? `↳ on #${p.stack.on}` : `Stack of ${p.stack.size}`));
     if (p.pr.draft) t.append(el("span", "draft", "DRAFT"));
     t.append(text);
     // The row is a PR, so a tap opens the PR. Its agent, if any, has its own button.

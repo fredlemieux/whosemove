@@ -3,7 +3,7 @@ import { run } from "./exec";
 import type { AdapterContext, AdapterOptions, CodeHost } from "./types";
 
 const QUERY = `query($q:String!){viewer{login} search(query:$q,type:ISSUE,first:100){nodes{... on PullRequest{
-  number title url isDraft headRefName updatedAt reviewDecision
+  number title url isDraft headRefName baseRefName updatedAt reviewDecision
   author{login} repository{nameWithOwner}
   commits(last:1){nodes{commit{committedDate statusCheckRollup{state}}}}
   latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}}
@@ -22,6 +22,7 @@ async function search(q: string, env?: AdapterContext["env"]): Promise<{ viewer?
       title: n.title,
       url: n.url,
       branch: n.headRefName,
+      ...(n.baseRefName ? { base: n.baseRefName } : {}),
       draft: n.isDraft,
       reviewDecision: n.reviewDecision ?? null,
       ci: n.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null,

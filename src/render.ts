@@ -39,7 +39,10 @@ function renderMyPrs(snap: Snapshot): string[] {
     const shown = trunc(p.itemKey, 22).trimEnd();
     const key = link(bold(shown), snap.needs.find((n) => n.itemKey === p.itemKey)?.links.ticket) + " ".repeat(22 - shown.length);
     const wait = p.waitingOn === "reviewers" && p.since ? ` · ${waited(p.since)}` : "";
-    lines.push(`  ${icon} ${ref}  ${key} ${trunc(p.pr.title, 44)} ${p.status}${dim(wait)}`);
+    // A stacked PR sits indented under the one it's based on.
+    const depth = p.stack?.depth ?? 0;
+    const indent = depth ? `${"  ".repeat(depth - 1)}${dim("↳ ")}` : "";
+    lines.push(`  ${indent}${icon} ${ref}  ${key} ${trunc(p.pr.title, 44 - 2 * depth)} ${p.status}${dim(wait)}`);
   }
   lines.push("", dim("  👉 your move  ⌛ waiting on reviewers"));
   return lines;

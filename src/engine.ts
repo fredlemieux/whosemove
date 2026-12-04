@@ -227,10 +227,50 @@ export function buildSnapshot(raw: RawInputs): { items: WorkItem[]; needs: Need[
   }
 
   needs.sort((a, b) => a.priority - b.priority || a.itemKey.localeCompare(b.itemKey));
-  const myPrs = all
-    .flatMap((i) => i.prs.map((pr) => myPrStatus(i.key, pr)))
-    .sort((a, b) =>
-      a.waitingOn !== b.waitingOn ? (a.waitingOn === "me" ? -1 : 1)
-      : (a.since ?? "").localeCompare(b.since ?? ""));
+  const myPrs = groupStacks(all.flatMap((i) => i.prs.map((pr) => myPrStatus(i.key, pr))));
   return { items: all, needs, myPrs };
+}
+
+/** Your move first, then the longest wait. */
+const prOrder = (a: MyPrStatus, b: MyPrStatus) =>
+  a.waitingOn !== b.waitingOn ? (a.waitingOn === "me" ? -1 : 1) : (a.since ?? "").localeCompare(b.since ?? "");
+
+/**
+ * Orders your PRs with each stack kept together: a PR whose base is another of your PRs' branches (same
+ * repo) sits right under it, bottom of the stack first. A stack takes the place of its most urgent PR.
+ */
+export function groupStacks(prs: MyPrStatus[]): MyPrStatus[] {
+  const byHead = new Map(prs.map((p) => [`${p.pr.repo}:${p.pr.branch}`, p]));
+  const parentOf = (p: MyPrStatus) => {
+    const parent = p.pr.base ? byHead.get(`${p.pr.repo}:${p.pr.base}`) : undefined;
+    return parent === p ? undefined : parent;
+  };
+  const children = new Map<MyPrStatus, MyPrStatus[]>();
+  for (const p of prs) {
+    const parent = parentOf(p);
+    if (parent) children.set(parent, [...(children.get(parent) ?? []), p]);
+  }
+  const seen = new Set<MyPrStatus>();
+  const walk = (p: MyPrStatus, depth: number, out: { p: MyPrStatus; depth: number }[]) => {
+    if (seen.has(p)) return; // a cycle of bases: show each PR once
+    seen.add(p);
+    out.push({ p, depth });
+    for (const c of (children.get(p) ?? []).sort(prOrder)) walk(c, depth + 1, out);
+  };
+  // Roots are PRs with no parent among yours; anything left over sits in a cycle and starts its own group.
+  const groups: { p: MyPrStatus; depth: number }[][] = [];
+  for (const p of [...prs.filter((p) => !parentOf(p)), ...prs]) {
+    if (seen.has(p)) continue;
+    const g: { p: MyPrStatus; depth: number }[] = [];
+    walk(p, 0, g);
+    groups.push(g);
+  }
+  const lead = (g: { p: MyPrStatus }[]) => g.map((x) => x.p).sort(prOrder)[0]!;
+  return groups
+    .sort((a, b) => prOrder(lead(a), lead(b)))
+    .flatMap((g) => g.map(({ p, depth }) => {
+      if (g.length < 2) return p;
+      const on = depth > 0 ? parentOf(p)?.pr.number : undefined;
+      return { ...p, stack: { ...(on ? { on } : {}), depth, size: g.length } };
+    }));
 }

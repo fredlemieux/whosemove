@@ -38,6 +38,7 @@ function toPrs(port: string, value: unknown): PullRequest[] {
     const p = check(port, x, i, { repo: "string", number: "number", title: "string", url: "string", branch: "string" });
     return {
       repo: p.repo, number: p.number, title: p.title, url: p.url, branch: p.branch,
+      ...(typeof p.base === "string" ? { base: p.base } : {}),
       draft: p.draft ?? false,
       reviewDecision: p.reviewDecision ?? null,
       ci: p.ci ?? null,
