@@ -78,6 +78,15 @@ export function tabTitles(tree: unknown): Map<string, string> {
 }
 
 /**
+ * Drops hook states whose cmux tab is gone: an agent whose tab was closed never says it ended, and would
+ * otherwise sit at the top of "waiting" for days. States with no tab (agents outside cmux) are kept, and
+ * so is everything when the tabs couldn't be listed (`tabs` null).
+ */
+export function liveStates(states: SessionState[], tabs: Map<string, string> | null): SessionState[] {
+  return tabs ? states.filter((s) => !s.surfaceId || tabs.has(s.surfaceId)) : states;
+}
+
+/**
  * Hook-recorded sessions replace cmux's guess for any workspace they cover.
  * Workspaces with no hook state (sessions started before the hook) keep the cmux fallback.
  * A hook session is named after its own tab when known, since several can share a workspace.
@@ -126,13 +135,13 @@ export function cmuxAdapter(opts: AdapterOptions): SessionSource {
     async collect(ctx) {
       const cmux = await collectSessions(ctx.now, recentMs, ctx.env);
       if (!useHook) return mergeSessions(cmux, []);
-      let tabs = new Map<string, string>();
+      let tabs: Map<string, string> | null = null;
       try {
         tabs = tabTitles(JSON.parse(await run(["cmux", "--json", "tree", "--id-format", "both"], { env: ctx.env })));
       } catch {
-        // titles are a nicety: fall back to workspace titles
+        // can't list tabs: keep every hook state, and fall back to workspace titles
       }
-      return mergeSessions(cmux, readStates(), tabs);
+      return mergeSessions(cmux, liveStates(readStates(), tabs), tabs ?? new Map());
     },
     async focus(ref, ctx, surface) {
       await run(["cmux", "select-workspace", "--workspace", ref], { env: ctx.env });

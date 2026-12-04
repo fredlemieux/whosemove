@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { agentInForeground, tabTtys, type CmuxNotification, cleanTitle, mergeSessions, parseCreatedRef, tabTitles, waitingWorkspaces } from "../src/adapters/cmux";
+import { agentInForeground, tabTtys, type CmuxNotification, cleanTitle, liveStates, mergeSessions, parseCreatedRef, tabTitles, waitingWorkspaces } from "../src/adapters/cmux";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const HOUR = 3_600_000;
@@ -54,6 +54,27 @@ describe("waitingWorkspaces", () => {
     test("uses the latest notification and drops the workspace", () => {
       expect(waitingWorkspaces(notes, NOW, RECENT).has("ws-1")).toBe(false);
     });
+  });
+});
+
+describe("liveStates", () => {
+  const asking = (sessionId: string, surfaceId?: string) => ({ sessionId, state: "asking" as const, cwd: "/w", updatedAt: "2026-11-30T11:00:00Z", ...(surfaceId ? { surfaceId } : {}) });
+  const tabs = new Map([["sf-open", "Fix CI"]]);
+
+  test("keeps an agent whose tab is open", () => {
+    expect(liveStates([asking("a", "sf-open")], tabs)).toHaveLength(1);
+  });
+
+  test("drops an agent whose tab was closed", () => {
+    expect(liveStates([asking("a", "sf-closed")], tabs)).toEqual([]);
+  });
+
+  test("keeps an agent outside cmux", () => {
+    expect(liveStates([asking("a")], tabs)).toHaveLength(1);
+  });
+
+  test("keeps everything when the tabs couldn't be listed", () => {
+    expect(liveStates([asking("a", "sf-closed")], null)).toHaveLength(1);
   });
 });
 
