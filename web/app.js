@@ -96,9 +96,13 @@ async function openInApp(s) {
   toast(r.ok ? `Opened in ${s.app.name} on your Mac` : r.error, !r.ok);
 }
 
+// What tapping an agent does, wherever it's tapped (its tile, the Agents waiting counter, a PR's Agent chip):
+// an app's agent opens in the app; an agent in a tab the hook knows opens its inbox here; one outside cmux
+// can only be named; anything else is brought forward on the Mac.
 function openAgent(s) {
   if (s.app) openInApp(s);
   else if (s.source === "hook" && s.surfaceId && state.can.read) openInbox(sessionId(s));
+  else if (s.source === "hook" && !s.workspaceRef) toast(`Running outside cmux, in ${s.cwd.replace(/^\/Users\/[^/]+/, "~")}: open it there`);
   else api("/api/focus", { session: sessionId(s) }).then((r) => toast(r.ok ? "Shown on your Mac" : r.error, !r.ok));
 }
 
@@ -125,8 +129,9 @@ function renderCounters(snap) {
   const needs = (label, ks) => counter(label, kinds(ks), false, () => toggleFilter({ label, kinds: ks }, "needs-h"));
   $("counters").replaceChildren(
     counter("Agents waiting", waiting.length, true, () => {
-      const first = state.agents?.waiting[0] ?? (waiting[0] && sessionId(waiting[0]));
-      if (first) openInbox(first);
+      const id = state.agents?.waiting[0];
+      const first = (id && waiting.find((s) => sessionId(s) === id)) ?? waiting[0];
+      if (first) openAgent(first);
     }),
     needs("Reviews", ["review", "review-blocked"]),
     needs("CI red", ["ci"]),
@@ -168,11 +173,7 @@ function agentTile(s, quiet = false) {
   t.append(top);
   if (s.question) t.append(el("div", "q", s.question));
   else t.append(el("div", "sub", [s.itemKey, s.cwd.replace(/^\/Users\/[^/]+/, "~")].filter(Boolean).join(" · ")));
-  // An agent outside cmux has no tab here to read or type into: open it in its app, or say where it is.
-  t.onclick = () => (s.app ? openInApp(s)
-    : s.source === "hook" && !s.surfaceId && !s.workspaceRef
-    ? toast(`Running outside cmux, in ${s.cwd.replace(/^\/Users\/[^/]+/, "~")}: open it there`)
-    : openInbox(sessionId(s)));
+  t.onclick = () => openAgent(s);
   return t;
 }
 
