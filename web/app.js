@@ -197,11 +197,19 @@ function renderAgents(snap) {
   $("agents").replaceChildren(...(tiles.length ? tiles : [el("div", "empty", "No agent sessions.")]));
 }
 
+// An item worked on in a desktop app (e.g. Conductor) goes by the app's name for it: the workspace title
+// says more than a generated branch like "user/f3lm5".
+function itemName(itemKey) {
+  const ss = state.snapshot.items.find((i) => i.key === itemKey)?.sessions ?? [];
+  const inApp = ss.find((s) => s.app && !s.app.archived) ?? ss.find((s) => s.app);
+  return inApp?.title || itemKey;
+}
+
 function needTile(n) {
   const canAgent = state.playbookKinds.includes(n.kind);
   const t = el("button", `tile k-${n.kind}${canAgent ? " has-chip" : ""}`);
   const top = el("div", "top");
-  top.append(el("span", "badge", BADGE[n.kind] ?? n.kind.toUpperCase()), el("span", "key", n.itemKey));
+  top.append(el("span", "badge", BADGE[n.kind] ?? n.kind.toUpperCase()), el("span", "key", itemName(n.itemKey)));
   t.append(top, el("div", "sub", n.summary), el("div", "sub", n.detail), el("div", "dest", destination(n)));
   const target = prNumber(n.links?.pr) ? `pr:${prNumber(n.links.pr)}` : n.itemKey;
   t.onclick = () => go(target);
