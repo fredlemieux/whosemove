@@ -76,6 +76,8 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 .tile.waiting { border-color: var(--glow); box-shadow: 0 0 22px -4px var(--glow); background: #15294a; }
 .tile.waiting .badge { background: var(--blue); color: #001428; }
 .tile.idle { opacity: .55; }
+.tile.archived { opacity: .4; filter: grayscale(1); }
+.tile .app { flex: none; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; border: 1px solid #34466a; color: var(--dim); }
 
 .k-review .badge, .k-review-approved .badge, .k-review-blocked .badge { background: #3a3157; color: #d9cbff; }
 .k-changes .badge { background: #4a3a1c; color: var(--amber); }

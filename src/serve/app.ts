@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GoResult } from "../actions";
+import { isAppUrl } from "../adapters/apps";
 import type { Wired } from "../collect";
 import type { Session, Snapshot } from "../types";
 
@@ -210,6 +211,12 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
       case "POST /api/focus": {
         const s = findSession(deps.snapshot(), (await body(req)).session);
         if (!s) return fail(404, "no such session");
+        // An agent inside a desktop app opens there, by the link collection built (never one from the request).
+        if (s.app) {
+          if (!isAppUrl(s.app.url)) return fail(400, `won't open that ${s.app.name} link`);
+          await deps.openUrl(s.app.url);
+          return json({ ok: true, app: s.app.name });
+        }
         const focus = deps.sessions.adapter.focus;
         if (!focus) return fail(501, "this sessions adapter can't focus sessions");
         await focus(s.workspaceRef, deps.sessions.ctx, s.surfaceId);

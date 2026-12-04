@@ -25,6 +25,14 @@ describe("jumpFor", () => {
     });
   });
 
+  describe("a need in a desktop app's session", () => {
+    const target: Need["target"] = { type: "workspace", ref: "", cwd: "/c/oslo", url: "conductor://workspace?id=1" };
+
+    test("opens the app's link", () => {
+      expect(jumpFor(need(target), both)).toEqual({ action: "open-url", url: "conductor://workspace?id=1" });
+    });
+  });
+
   describe("a need for a worktree", () => {
     const target: Need["target"] = { type: "worktree", path: "/wt/abc", name: "ABC-1" };
 

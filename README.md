@@ -90,7 +90,7 @@ Everything `work` shows and does is available as JSON, so a menu-bar app, an edi
 
 `work serve` runs a small server that pushes the same state to a web page, live. Put it on an iPad (or any phone or tablet) next to your keyboard:
 
-- **Agents** waiting on you glow, with their question, longest wait first. Then the ones working or just done, most recent first; agents with no activity for an hour fold into **Quiet**. Tap one to see its terminal, press `1` / `2` / `3`, arrows, Enter or Esc, or type (or dictate) a reply. It goes straight into that agent's tab, without touching your computer.
+- **Agents** waiting on you glow, with their question, longest wait first. Then the ones working or just done, most recent first; agents with no activity for an hour fold into **Quiet**. Tap one to see its terminal, press `1` / `2` / `3`, arrows, Enter or Esc, or type (or dictate) a reply. It goes straight into that agent's tab, without touching your computer. An agent running in a desktop app such as [Conductor](https://conductor.build) carries the app's name and opens in that app on your computer instead (see [Session apps](#session-apps)).
 - **Needs you** as big tiles. Tap one to do `work go` on your computer; each tile says where that goes (**→ PR**, **→ agent**). Tap **▶ Agent** to start a session with its playbook.
 - **Your PRs**: tap a row to open the PR. If an agent is on it, the **Agent** chip (glowing when it's waiting) opens that agent's inbox.
 - **Counters** across the top: agents waiting, reviews, CI red, changes, to merge, PRs waiting on reviewers.
@@ -242,6 +242,16 @@ Adapters that read secrets take `env`, which renames the variables they look for
 
 **`none`**: the port stays empty.
 
+### Session apps
+
+Some agents run inside a desktop app rather than a terminal tab. The Claude Code hook still records them, so they show up, but there is no tab to focus. A **session app** recognises its own agents by folder and gives each one a link that opens it in the app. `work go` and the dashboard then open the agent there.
+
+**`conductor`**: agents in a [Conductor](https://conductor.build) workspace open in that workspace. `work` reads Conductor's local database (read-only) for each workspace's folder, name and state, and shows the workspace's name in place of the folder. Each workspace appears once, whichever of its chats was most recent, or the one waiting on you. Archived workspaces are shown greyed out. You can't read or type into these agents from the dashboard: Conductor draws its own chat, not a terminal.
+
+Apps are on by default, and each finds nothing when it isn't installed. Choose them with `apps` in the `sessions` block, e.g. `"apps": []` to turn them off. Agents in a terminal tab are never handed to an app. The server only opens links that match an app's own pattern (for Conductor, `conductor://workspace?id=<uuid>`), built from the app's data, never from a request.
+
+To add an app, implement `SessionApp` in `src/adapters/apps.ts` (one `find(cwd)` function) and add its link pattern to `APP_URLS`.
+
 ### `command`: plug in anything
 
 Every port has a `command` adapter. It runs a shell command line and reads JSON from its stdout, so you can connect Linear, GitLab, tmux, an internal tracker or anything else in whatever language you like, without touching this repo. Missing optional fields get sensible defaults; a missing required field is reported by name.
@@ -305,6 +315,7 @@ The hook never blocks and prints nothing. `PostToolUse` runs for every tool so t
 | `staleAfterHours` | `48` | an In Progress item with no commits for this long is stale |
 | `cacheTtlSeconds` | `60` | how long a snapshot is reused |
 | `worktrees` / `codeHost` / `tickets` / `sessions` | `git` / `github` / `none` / `none` | adapter per port |
+| `sessions.apps` | every app (`["conductor"]`) | desktop apps whose agents open in the app, see [Session apps](#session-apps) |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see above |
 | `updateCheck` | `true` | daily background check for a new version |
 | `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60 }` | `work serve`; host `"tailscale-https"` (recommended) = your tailnet over HTTPS via `tailscale serve`, `"tailscale"` = plain http on the Tailscale IP, default `"127.0.0.1"` = this computer only |

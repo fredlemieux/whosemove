@@ -75,6 +75,8 @@ export interface Session {
   updatedAt?: string;
   /** From the session-state hook: the agent's own session id, which tells apart agents outside cmux (no tab, no workspace). */
   hookSessionId?: string;
+  /** Set when the agent runs inside a desktop app (see src/adapters/apps.ts): a link that opens it there. */
+  app?: { name: string; url: string; archived?: boolean };
 }
 
 export interface WorkItem {
@@ -99,7 +101,7 @@ export interface Need {
   detail: string;
   /** Clickable links for renderers. Optional: absent when unknown. */
   links: { ticket?: string; pr?: string };
-  target: { type: "workspace"; ref: string; cwd?: string; surface?: string } | { type: "url"; url: string } | { type: "worktree"; path: string; name: string };
+  target: { type: "workspace"; ref: string; cwd?: string; surface?: string; url?: string } | { type: "url"; url: string } | { type: "worktree"; path: string; name: string };
 }
 
 export interface Snapshot {

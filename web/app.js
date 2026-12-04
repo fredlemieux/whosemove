@@ -87,11 +87,18 @@ function destination(n) {
 // The agent to offer for an item: one waiting on you first, then one the hook knows (its inbox works).
 function agentFor(itemKey) {
   const ss = state.snapshot.items.find((i) => i.key === itemKey)?.sessions ?? [];
-  return ss.find((s) => s.waiting) ?? ss.find((s) => s.source === "hook" && s.surfaceId) ?? ss[0];
+  return ss.find((s) => s.waiting) ?? ss.find((s) => s.source === "hook" && s.surfaceId) ?? ss.find((s) => s.app && !s.app.archived) ?? ss[0];
+}
+
+// An agent inside a desktop app (e.g. Conductor) has no terminal here: it opens in the app on the Mac.
+async function openInApp(s) {
+  const r = await api("/api/focus", { session: sessionId(s) });
+  toast(r.ok ? `Opened in ${s.app.name} on your Mac` : r.error, !r.ok);
 }
 
 function openAgent(s) {
-  if (s.source === "hook" && s.surfaceId && state.can.read) openInbox(sessionId(s));
+  if (s.app) openInApp(s);
+  else if (s.source === "hook" && s.surfaceId && state.can.read) openInbox(sessionId(s));
   else api("/api/focus", { session: sessionId(s) }).then((r) => toast(r.ok ? "Shown on your Mac" : r.error, !r.ok));
 }
 
@@ -148,10 +155,12 @@ function since(iso) {
 }
 
 function agentTile(s, quiet = false) {
-  const badge = s.waiting ? "WAITING" : s.state === "finished" ? "DONE" : quiet ? "QUIET" : "WORKING";
-  const t = el("button", `tile${s.waiting ? " waiting" : ""}${quiet ? " idle" : ""}`);
+  const archived = !!s.app?.archived;
+  const badge = archived ? "ARCHIVED" : s.waiting ? "WAITING" : s.state === "finished" ? "DONE" : quiet ? "QUIET" : "WORKING";
+  const t = el("button", `tile${s.waiting ? " waiting" : ""}${quiet ? " idle" : ""}${archived ? " archived" : ""}`);
   const top = el("div", "top");
   top.append(el("span", "badge", badge), el("span", "title", s.title || s.cwd));
+  if (s.app) top.append(el("span", "app", s.app.name));
   if (s.updatedAt) {
     const ago = since(s.updatedAt);
     top.append(el("span", "when", s.waiting ? `waiting ${ago}` : ago === "now" ? "just now" : `${ago} ago`));
@@ -159,8 +168,9 @@ function agentTile(s, quiet = false) {
   t.append(top);
   if (s.question) t.append(el("div", "q", s.question));
   else t.append(el("div", "sub", [s.itemKey, s.cwd.replace(/^\/Users\/[^/]+/, "~")].filter(Boolean).join(" · ")));
-  // An agent outside cmux (another app) has no tab here to read or type into.
-  t.onclick = () => (s.source === "hook" && !s.surfaceId && !s.workspaceRef
+  // An agent outside cmux has no tab here to read or type into: open it in its app, or say where it is.
+  t.onclick = () => (s.app ? openInApp(s)
+    : s.source === "hook" && !s.surfaceId && !s.workspaceRef
     ? toast(`Running outside cmux, in ${s.cwd.replace(/^\/Users\/[^/]+/, "~")}: open it there`)
     : openInbox(sessionId(s)));
   return t;

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { dirname } from "node:path";
 import { approvalsFor, CACHE_PATH, type Config } from "./config";
 import { adapterEnv } from "./adapters/env";
+import { appsFor, withApps } from "./adapters/apps";
 import { buildAdapter } from "./adapters/registry";
 import type { AdapterContext, AdapterOptions, PortName, Ports } from "./adapters/types";
 import { buildSnapshot } from "./engine";
@@ -69,7 +70,11 @@ export async function collectInputs(cfg: Config, ports: PortName[] = ALL_PORTS, 
           next.browseUrl = t.adapter.browseUrl;
           break;
         }
-        case "sessions": next.sessions = await attempt(w.label, errors, () => (w as Wired<"sessions">).adapter.collect(w.ctx), []); break;
+        case "sessions": {
+          const s = w as Wired<"sessions">;
+          next.sessions = await attempt(w.label, errors, async () => withApps(await s.adapter.collect(s.ctx), appsFor(cfg.sessions)), []);
+          break;
+        }
       }
     }
     next.errors[port] = errors;

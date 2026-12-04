@@ -192,6 +192,34 @@ describe("work serve API", () => {
       await req("POST", "/api/focus", { session: "SF-1" });
       expect(calls[0]).toEqual(["focus", "WS-1", { now: 0, env: {} }, "SF-1"]);
     });
+
+    describe("an agent inside a desktop app", () => {
+      const url = "conductor://workspace?id=00000000-1111-2222-3333-444444444444";
+
+      beforeEach(() => {
+        deps.snapshot = () => snap([session({ workspaceRef: "", surfaceId: undefined, hookSessionId: "H-1", app: { name: "Conductor", url } })]);
+      });
+
+      test("opens it in the app", async () => {
+        await req("POST", "/api/focus", { session: "H-1" });
+        expect(calls).toEqual([["open", url]]);
+      });
+    });
+
+    describe("an app link that isn't one an app builds", () => {
+      beforeEach(() => {
+        deps.snapshot = () => snap([session({ workspaceRef: "", surfaceId: undefined, hookSessionId: "H-1", app: { name: "Conductor", url: "https://evil.example" } })]);
+      });
+
+      test("is refused", async () => {
+        expect((await req("POST", "/api/focus", { session: "H-1" })).status).toBe(400);
+      });
+
+      test("opens nothing", async () => {
+        await req("POST", "/api/focus", { session: "H-1" });
+        expect(calls).toEqual([]);
+      });
+    });
   });
 });
 
