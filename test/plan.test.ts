@@ -68,8 +68,13 @@ describe("plan", () => {
       input.cfg = parseConfig({ worktrees: { adapter: "git", repos: { app: "/src/app" } }, checkout: { strategy: "worktree", path: "/wt/{repoName}/{branch}" } });
     });
 
-    test("puts the worktree at the path template", () => {
-      expect(launch().workDir).toBe("/wt/app/ABC-7-audit");
+    test("puts a review at the path template, named for its PR", () => {
+      expect(launch().workDir).toBe("/wt/app/ABC-7-audit-pr42");
+    });
+
+    test("uses the path template as it is when it names the PR", () => {
+      input.cfg = parseConfig({ worktrees: { adapter: "git", repos: { app: "/src/app" } }, checkout: { strategy: "worktree", path: "/wt/{repoName}/review-{number}" } });
+      expect(launch().workDir).toBe("/wt/app/review-42");
     });
 
     test("fetches someone else's PR by its pull ref", () => {
@@ -77,7 +82,7 @@ describe("plan", () => {
     });
 
     test("checks their PR out detached", () => {
-      expect(launch().checkout).toMatchObject({ add: ["worktree", "add", "--detach", "/wt/app/ABC-7-audit", "FETCH_HEAD"] });
+      expect(launch().checkout).toMatchObject({ add: ["worktree", "add", "--detach", "/wt/app/ABC-7-audit-pr42", "FETCH_HEAD"] });
     });
 
     test("checks the PR's Claude config before starting inside it", () => {
@@ -163,7 +168,7 @@ describe("plan", () => {
       test("falls back to the checkout strategy", () => {
         input.snapshot = { ...input.snapshot, items: [itemWith(wt("/wt/other-fix", "ABC-7-other"))] };
         input.cfg = parseConfig({ worktrees: { adapter: "git", repos: { app: "/src/app" } }, checkout: { strategy: "worktree", path: "/wt/{branch}" } });
-        expect(launch().workDir).toBe("/wt/ABC-7-audit");
+        expect(launch().workDir).toBe("/wt/ABC-7-audit-pr42");
       });
     });
   });

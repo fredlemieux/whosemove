@@ -53,6 +53,7 @@ async function doCheckout(c: Checkout, p: LaunchPlan, log: Log): Promise<string>
     return out;
   }
   if (existsSync(c.path)) {
+    if (c.detached) return refreshReview(c, log);
     log(`  reusing ${c.path}`);
     return c.path;
   }
@@ -60,6 +61,22 @@ async function doCheckout(c: Checkout, p: LaunchPlan, log: Log): Promise<string>
   const branchExists = c.addExisting && (await git(c.repoDir, ["branch", "--list", p.vars.branch!])).trim() !== "";
   await git(c.repoDir, branchExists ? c.addExisting! : c.add);
   log(`  checked out ${c.path}`);
+  return c.path;
+}
+
+/**
+ * A review folder from an earlier run holds the PR as it was then: move it to the PR's latest commit, so
+ * the agent reviews what's there now. Refuses a folder that isn't a clean detached checkout, since that's
+ * someone's work, not an old review.
+ */
+async function refreshReview(c: Extract<Checkout, { type: "worktree" }>, log: Log): Promise<string> {
+  const branch = (await git(c.path, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+  if (branch !== "HEAD") throw new Error(`${c.path} already exists on branch "${branch}", so it isn't an old review checkout. Move it, or put {number} in checkout.path.`);
+  const dirty = (await git(c.path, ["status", "--porcelain", "--untracked-files=no"])).trim();
+  if (dirty) throw new Error(`${c.path} (an earlier review of this PR) has uncommitted changes. Commit, stash or discard them, then try again.`);
+  await git(c.path, c.fetch);
+  await git(c.path, ["checkout", "--quiet", "--detach", "FETCH_HEAD"]);
+  log(`  updated ${c.path} to the PR's latest commit`);
   return c.path;
 }
 

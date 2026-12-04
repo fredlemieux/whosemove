@@ -96,7 +96,7 @@ describe("executeLaunch", () => {
   describe("reviewing an ordinary PR", () => {
     test("checks out the PR's code", async () => {
       await executeLaunch(setup(pr({}), "review"), sessions, { dryRun: false, trustPr: false, ledgerPath });
-      expect(existsSync(join(root, "wt/feat-plain/src/a.ts"))).toBe(true);
+      expect(existsSync(join(root, "wt/feat-plain-pr7/src/a.ts"))).toBe(true);
     });
 
     test("opens a session running the agent with the playbook prompt", async () => {
@@ -131,6 +131,50 @@ describe("executeLaunch", () => {
       const p = setup(hooksPr(), "review", { agent: { command: "my-agent {prompt}", launchDir: root } });
       await executeLaunch(p, sessions, { dryRun: false, trustPr: false, ledgerPath });
       expect(existsSync(opened)).toBe(true);
+    });
+  });
+
+  describe("reviewing a PR again after it changed", () => {
+    const again = () => pr({ number: 20, branch: "feat/again", url: "https://gh/acme/app/pull/20", title: "Again" });
+    let author: string;
+
+    beforeEach(async () => {
+      author = mkdtempSync(join(root, "author-"));
+      await run(["git", "clone", "-q", join(root, "origin.git"), author]);
+      await git(author, "checkout", "-q", "-b", "feat/again");
+      await commit(author, "v.txt", "one", "first version");
+      await git(author, "push", "-q", "-f", "origin", "feat/again:refs/pull/20/head");
+      rmSync(join(root, "wt/feat-again-pr20"), { recursive: true, force: true });
+      await git(clone, "worktree", "prune");
+      await executeLaunch(setup(again(), "review"), sessions, { dryRun: false, trustPr: false, ledgerPath });
+      await commit(author, "v.txt", "two", "second version");
+      await git(author, "push", "-q", "-f", "origin", "feat/again:refs/pull/20/head");
+    });
+
+    test("reviews the PR's latest commit", async () => {
+      await executeLaunch(setup(again(), "review"), sessions, { dryRun: false, trustPr: false, ledgerPath });
+      expect(readFileSync(join(root, "wt/feat-again-pr20/v.txt"), "utf-8")).toBe("two");
+    });
+
+    describe("when the earlier review left uncommitted changes", () => {
+      beforeEach(() => writeFileSync(join(root, "wt/feat-again-pr20/v.txt"), "edited"));
+
+      test("refuses", async () => {
+        await expect(executeLaunch(setup(again(), "review"), sessions, { dryRun: false, trustPr: false, ledgerPath })).rejects.toThrow("uncommitted changes");
+      });
+
+      test("keeps the changes", async () => {
+        await executeLaunch(setup(again(), "review"), sessions, { dryRun: false, trustPr: false, ledgerPath }).catch(() => {});
+        expect(readFileSync(join(root, "wt/feat-again-pr20/v.txt"), "utf-8")).toBe("edited");
+      });
+    });
+
+    describe("when the folder is on a branch", () => {
+      beforeEach(() => git(join(root, "wt/feat-again-pr20"), "checkout", "-q", "-b", "my-work"));
+
+      test("refuses, since it's someone's work", async () => {
+        await expect(executeLaunch(setup(again(), "review"), sessions, { dryRun: false, trustPr: false, ledgerPath })).rejects.toThrow('on branch "my-work"');
+      });
     });
   });
 
@@ -180,7 +224,7 @@ describe("executeLaunch", () => {
 
     test("returns the directory it checked out", async () => {
       const r = await executeLaunch(setup(pr({}), "review"), sessions, { dryRun: false, trustPr: false, ledgerPath, log });
-      expect(r.workDir).toBe(join(root, "wt/feat-plain"));
+      expect(r.workDir).toBe(join(root, "wt/feat-plain-pr7"));
     });
 
     test("sends its progress to the given log", async () => {

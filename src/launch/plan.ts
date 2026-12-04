@@ -25,6 +25,8 @@ export type Checkout =
       add: string[];
       /** git args when the branch already exists locally (never reset it). */
       addExisting?: string[];
+      /** Someone else's PR, checked out detached: a folder left from an earlier review is moved to the PR's latest commit. */
+      detached?: boolean;
     }
   | { type: "command"; line: string };
 
@@ -96,13 +98,16 @@ function varsFor(need: Need, pr: PullRequest | undefined): Vars {
 }
 
 function worktreeCheckout(pr: PullRequest, kind: NeedKind, repoDir: string, pathTemplate: string): Checkout {
-  const path = expandHome(fillText(pathTemplate, {
+  const filled = expandHome(fillText(pathTemplate, {
     repoName: safeSegment(pr.repo.split("/").at(-1)!), branch: safeSegment(pr.branch), number: String(pr.number),
   }));
   if (OTHERS_KINDS.includes(kind)) {
+    // Branch names repeat across forks (two PRs from "main"): a review folder is the PR's own, by number.
+    const path = pathTemplate.includes("{number}") ? filled : `${filled}-pr${pr.number}`;
     // Their PR head, detached: works for forks and leaves no local branch behind.
-    return { type: "worktree", repoDir, path, fetch: ["fetch", "origin", `pull/${pr.number}/head`], add: ["worktree", "add", "--detach", path, "FETCH_HEAD"] };
+    return { type: "worktree", repoDir, path, detached: true, fetch: ["fetch", "origin", `pull/${pr.number}/head`], add: ["worktree", "add", "--detach", path, "FETCH_HEAD"] };
   }
+  const path = filled;
   return {
     type: "worktree", repoDir, path,
     fetch: ["fetch", "origin", pr.branch],
