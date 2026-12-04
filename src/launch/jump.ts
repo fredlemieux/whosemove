@@ -1,3 +1,4 @@
+import { isAppUrl } from "../adapters/apps";
 import type { Need } from "../types";
 
 /** What plain `work go` does for a need, decided before anything runs. */
@@ -12,8 +13,8 @@ export function jumpFor(need: Need, can: { focus: boolean; open: boolean }): Jum
   const t = need.target;
   if (t.type === "url") return { action: "open-url", url: t.url };
   if (t.type === "workspace" && t.ref && can.focus) return { action: "focus-session", ref: t.ref, ...(t.surface ? { surface: t.surface } : {}) };
-  // An agent inside a desktop app (e.g. Conductor) opens there.
-  if (t.type === "workspace" && t.url) return { action: "open-url", url: t.url };
+  // An agent inside a desktop app (e.g. Conductor) opens there, but only by a link that app builds.
+  if (t.type === "workspace" && t.url && isAppUrl(t.url)) return { action: "open-url", url: t.url };
   if (t.type === "worktree" && can.open) return { action: "open-worktree", path: t.path, name: t.name };
   const dir = t.type === "worktree" ? t.path : t.cwd;
   return dir ? { action: "cd", dir } : { action: "none", reason: "this sessions adapter can't jump to a session" };

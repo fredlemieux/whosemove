@@ -26,10 +26,17 @@ describe("jumpFor", () => {
   });
 
   describe("a need in a desktop app's session", () => {
-    const target: Need["target"] = { type: "workspace", ref: "", cwd: "/c/oslo", url: "conductor://workspace?id=1" };
+    const url = "conductor://workspace?id=00000000-1111-2222-3333-444444444444";
+    const target: Need["target"] = { type: "workspace", ref: "", cwd: "/c/oslo", url };
 
     test("opens the app's link", () => {
-      expect(jumpFor(need(target), both)).toEqual({ action: "open-url", url: "conductor://workspace?id=1" });
+      expect(jumpFor(need(target), both)).toEqual({ action: "open-url", url });
+    });
+
+    describe("with a link no app builds", () => {
+      test("doesn't open it", () => {
+        expect(jumpFor(need({ ...target, url: "https://evil.example" }), both)).toEqual({ action: "cd", dir: "/c/oslo" });
+      });
     });
   });
 

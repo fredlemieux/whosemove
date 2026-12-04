@@ -25,4 +25,8 @@ export function fillTemplate(template: string, values: Record<string, string>): 
 }
 
 /** The OS command that opens a URL in the default browser. */
-export const openUrlCommand = (url: string) => [process.platform === "darwin" ? "open" : "xdg-open", url];
+/** The command that opens a link. A link starting with "-" would be read as an option, so it's refused. */
+export function openUrlCommand(url: string): string[] {
+  if (url.startsWith("-")) throw new Error(`won't open "${url}": a link can't start with "-"`);
+  return [process.platform === "darwin" ? "open" : "xdg-open", url];
+}
