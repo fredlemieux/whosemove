@@ -34,7 +34,7 @@ Everything is joined on the **ticket key** in the branch name (`ABC-12-paginate`
 
 - **One tool for you and your agents.** You run `work next` in a terminal; an agent runs `work status --json` from inside its session. Tell your agent "there's a `work` command" and it can see the same queue you do.
 - **Deterministic, zero tokens.** Working out what needs you is plain API calls and git, not a model. Tokens are spent on the work, not on finding it.
-- **Opens each item where it lives.** `work go <n>` opens a PR in the browser, focuses an agent's terminal tab, or opens a stale branch's worktree. On macOS a PR already open in your default browser (Safari, Chrome, Brave, Edge, Vivaldi or Ardia) gets its tab focused instead of a new one; the first time, macOS asks to let work control the browser.
+- **Opens each item where it lives.** `work go <n>` opens a PR in the browser, focuses an agent's terminal tab, or opens a stale branch's worktree. On macOS a PR already open in your default browser gets its tab focused instead of a new one. This works with any browser whose AppleScript dictionary can list and switch tabs (Safari, Chrome and most Chromium browsers, Arc, Ardia); with others, such as Firefox, links open as usual. The first time, macOS asks on the Mac to let the app running work control the browser: allow it, or turn it on later in System Settings → Privacy & Security → Automation. Until then links open in a new tab and the dashboard says why.
 - **Or hands it to an agent.** `work go <n> --session` starts (or refocuses) an agent session for that item with a prompt that fits it: review this PR, address these review comments, fix this CI failure.
 
 ## Whose move is a review?

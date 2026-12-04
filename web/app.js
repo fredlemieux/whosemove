@@ -52,7 +52,7 @@ function toast(text, bad = false) {
 function describe(r) {
   if (!r || !r.ok) return [r?.error ?? "Failed", true];
   switch (r.action) {
-    case "open-url": return ["Opened on your Mac", false];
+    case "open-url": return [r.note ?? "Opened on your Mac", !!r.note];
     case "focus-session": return ["Brought the session forward on your Mac", false];
     case "open-worktree": return ["Opened the worktree on your Mac", false];
     case "launch-session": return [`Started an agent for ${r.itemKey}`, false];
@@ -72,7 +72,7 @@ const sessionId = (s) => s.surfaceId ?? (s.workspaceRef || s.hookSessionId || ""
 async function openPr(number) {
   toast("Opening…");
   const r = await api("/api/open", { pr: number });
-  toast(r.ok ? `Opened #${number}` : r.error ?? "Couldn't open it", !r.ok);
+  toast(r.ok ? r.note ?? `Opened #${number}` : r.error ?? "Couldn't open it", !r.ok || !!r.note);
 }
 
 const prNumber = (url) => Number(url?.match(/\/pull\/(\d+)/)?.[1]) || undefined;

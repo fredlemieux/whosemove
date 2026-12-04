@@ -29,7 +29,8 @@ export interface ServeDeps {
   go(target: string, opts: { session: boolean; forceNew: boolean }): Promise<GoResult | { ok: false; error: string }>;
   sessions: Wired<"sessions">;
   /** Opens a URL on this computer (only ever one taken from the snapshot). */
-  openUrl(url: string): Promise<void>;
+  /** Opens a link on the Mac; resolves to a note for the person when it couldn't do it the best way. */
+  openUrl(url: string): Promise<string | undefined | void>;
   /** Called after an action that may have changed sessions. */
   changed(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
@@ -208,8 +209,8 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
       case "POST /api/open": {
         const url = prUrl(deps.snapshot(), (await body(req)).pr);
         if (!url) return fail(404, "no such PR");
-        await deps.openUrl(url);
-        return json({ ok: true, url });
+        const note = await deps.openUrl(url);
+        return json({ ok: true, url, ...(note && { note }) });
       }
 
       case "POST /api/focus": {

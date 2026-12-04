@@ -183,7 +183,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
         return { ok: false as const, error: (e as Error).message };
       }
     },
-    openUrl: async (url: string) => void (await openLink(url)),
+    openUrl: async (url: string) => (await openLink(url)).note,
     changed: () => setTimeout(() => refresh(["sessions"]), 1_000),
     update: () => update,
   };

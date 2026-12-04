@@ -199,6 +199,17 @@ describe("work serve API", () => {
       await req("POST", "/api/open", { pr: "https://evil.example" });
       expect(calls).toEqual([]);
     });
+
+    describe("when opening couldn't reuse a tab", () => {
+      beforeEach(() => {
+        deps.openUrl = async () => "Opened a new tab: allow it in Automation";
+      });
+
+      test("passes the note on to the dashboard", async () => {
+        const r = await (await req("POST", "/api/open", { pr: 8649 })).json();
+        expect(r.note).toBe("Opened a new tab: allow it in Automation");
+      });
+    });
   });
 
   describe("POST /api/focus", () => {

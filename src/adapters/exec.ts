@@ -1,14 +1,17 @@
 export async function run(
   cmd: string[],
-  opts: { cwd?: string; env?: Record<string, string | undefined> } = {},
+  opts: { cwd?: string; env?: Record<string, string | undefined>; timeoutMs?: number } = {},
 ): Promise<string> {
   const env = { ...(opts.env ?? process.env), CMUX_QUIET: "1" };
   const proc = Bun.spawn(cmd, { cwd: opts.cwd, stdout: "pipe", stderr: "pipe", env });
+  let timedOut = false;
+  const timer = opts.timeoutMs ? setTimeout(() => ((timedOut = true), proc.kill()), opts.timeoutMs) : undefined;
   const [out, err, code] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
     proc.exited,
-  ]);
+  ]).finally(() => clearTimeout(timer));
+  if (timedOut) throw new Error(`${cmd.slice(0, 3).join(" ")} timed out after ${opts.timeoutMs}ms`);
   if (code !== 0) throw new Error(`${cmd.slice(0, 3).join(" ")} failed (${code}): ${err.trim().slice(0, 200)}`);
   return out;
 }
