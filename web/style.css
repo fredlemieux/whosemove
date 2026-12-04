@@ -104,6 +104,10 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 
 .compact .tile { min-height: 0; padding: 10px 14px; flex-direction: row; align-items: center; gap: 10px; }
 .compact .tile .sub { -webkit-line-clamp: 1; flex: 1; }
+.pr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pr-title { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-status { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draft { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .5px; padding: 2px 6px; border-radius: 6px; border: 1px dashed var(--dim); color: var(--dim); }
 .empty { color: var(--dim); font-size: 14px; padding: 6px 2px; }
 
 .sheet {

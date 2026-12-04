@@ -92,7 +92,7 @@ Everything `work` shows and does is available as JSON, so a menu-bar app, an edi
 
 - **Agents** waiting on you glow, with their question, longest wait first. Then the ones working or just done, most recent first; agents with no activity for an hour fold into **Quiet**. Tap one to see its terminal, press `1` / `2` / `3`, arrows, Enter or Esc, or type (or dictate) a reply. It goes straight into that agent's tab, without touching your computer. An agent running in a desktop app such as [Conductor](https://conductor.build) carries the app's name and opens in that app on your computer instead (see [Session apps](#session-apps)).
 - **Needs you** as big tiles. Tap one to do `work go` on your computer; each tile says where that goes (**→ PR**, **→ agent**). Tap **▶ Agent** to start a session with its playbook.
-- **Your PRs**: tap a row to open the PR. If an agent is on it, the **Agent** chip (glowing when it's waiting) opens that agent's inbox.
+- **Your PRs**: each row shows the PR's title, with **DRAFT** on drafts. Tap a row to open the PR. If an agent is on it, the **Agent** chip (glowing when it's waiting) opens that agent's inbox.
 - **Counters** across the top: agents waiting, reviews, CI red, changes, to merge, PRs waiting on reviewers.
 
 <p align="center"><img src="assets/dashboard-inbox.png" width="800" alt="The agent inbox: the agent's terminal, quick keys 1 to 4, arrows, Tab, Esc and Enter, and a reply box"></p>
