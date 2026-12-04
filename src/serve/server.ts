@@ -10,12 +10,15 @@ import type { PortName } from "../adapters/types";
 import { SESSIONS_DIR } from "../session-state";
 import type { Snapshot } from "../types";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
+import { checkForUpdate, headCommit, readUpdateState, type ServeUpdate, serveUpdate, serveUpdateLine, shouldCheck } from "../update";
 import { handle, loadStatic, state, tokenOk } from "./app";
 
 export const TOKEN_PATH = process.env.WORK_SERVE_TOKEN_FILE ?? join(homedir(), ".config/work/serve-token");
 const ROOT = join(import.meta.dir, "../..");
 /** Sessions also change without the hook (cmux notifications), so poll them gently too. */
 const SESSIONS_POLL_MS = 5_000;
+/** How often to look for a new version (a network fetch only once a day). */
+const VERSION_POLL_MS = 5 * 60_000;
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
 const WHITE = "\x1b[47m  \x1b[0m";
@@ -160,6 +163,10 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const sessions = wire("sessions", cfg.sessions);
   const playbookKinds = Object.entries(cfg.playbooks).filter(([, v]) => typeof v === "string" && v).map(([k]) => k);
 
+  const updateChecksOff = !cfg.updateCheck || !!process.env.WORK_NO_UPDATE_CHECK;
+  const startedHead = await headCommit();
+  let update: ServeUpdate | null = null;
+
   let inputs: Inputs = await collectInputs(cfg);
   let snap = assemble(cfg, inputs);
   const deps = {
@@ -177,6 +184,21 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     },
     openUrl: async (url: string) => void (await run(openUrlCommand(url))),
     changed: () => setTimeout(() => refresh(["sessions"]), 1_000),
+    update: () => update,
+  };
+
+  // Fetches at most once a day (always at start); notices a local update (work update, git pull) within minutes.
+  const checkVersion = async (fetch: boolean) => {
+    try {
+      if (!updateChecksOff && (fetch || shouldCheck(readUpdateState(), Date.now(), false))) await checkForUpdate();
+      const next = serveUpdate(readUpdateState(), startedHead, await headCommit(), updateChecksOff);
+      if (JSON.stringify(next) === JSON.stringify(update)) return;
+      update = next;
+      if (next) console.log(`  ${serveUpdateLine(next)}`);
+      server.publish("state", JSON.stringify({ type: "state", ...state(deps) }));
+    } catch {
+      // a failed version check must never break the server
+    }
   };
 
   // One refresh at a time; each publishes only when something changed.
@@ -214,6 +236,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
 
   setInterval(() => refresh(), cfg.serve.refreshSeconds * 1_000);
   setInterval(() => refresh(["sessions"]), SESSIONS_POLL_MS);
+  setInterval(() => checkVersion(false), VERSION_POLL_MS);
   // The Claude Code hook writes here on every state change: push it to the dashboard at once.
   mkdirSync(SESSIONS_DIR, { recursive: true });
   let pending: ReturnType<typeof setTimeout> | undefined;
@@ -237,6 +260,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   for (const line of pairingLines(shownHost, url, qrImage, localUrl)) console.log(line);
   // Can take ~30 s when Tailscale can't reach Let's Encrypt, so it reports when ready instead of holding up the start.
   if (viaHttps) void readCert(shownHost).then((c) => console.log(certNote(c)));
+  void checkVersion(true);
   if (process.platform === "darwin") {
     try {
       const p = Bun.spawn(["pbcopy"], { stdin: new TextEncoder().encode(url) });

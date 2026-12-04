@@ -85,6 +85,20 @@ describe("work serve API", () => {
     test("says which need kinds can start an agent", async () => {
       expect((await (await req("GET", "/api/state")).json()).playbookKinds).toEqual(["review", "ci"]);
     });
+
+    test("says when there is no update", async () => {
+      expect((await (await req("GET", "/api/state")).json()).update).toBeNull();
+    });
+
+    describe("with a new version installed", () => {
+      beforeEach(() => {
+        deps.update = () => ({ kind: "restart" });
+      });
+
+      test("asks for a restart", async () => {
+        expect((await (await req("GET", "/api/state")).json()).update).toEqual({ kind: "restart" });
+      });
+    });
   });
 
   describe("POST /api/go", () => {

@@ -258,10 +258,23 @@ function render() {
   renderAgents(snap);
   renderNeeds(snap);
   renderPrs(snap);
+  renderUpdate(state.update);
   $("updated").textContent = new Date(snap.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   if (openSession) updateInboxHeader();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
   document.title = waiting ? `(${waiting}) whosemove` : "whosemove";
+}
+
+// A newer version: install it, or (already installed) restart the server, which serves the version it started with.
+function renderUpdate(u) {
+  const b = $("update");
+  b.hidden = !u;
+  if (!u) return;
+  const n = u.behind === 1 ? "1 new commit" : `${u.behind} new commits`;
+  b.textContent = u.kind === "restart" ? "⬆ Restart work serve" : "⬆ Update";
+  b.onclick = () => toast(u.kind === "restart"
+    ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
+    : `${n}: on your Mac, run work update, then restart work serve`);
 }
 
 // ── agent inbox

@@ -157,3 +157,4 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
   font: inherit; font-size: 13px; color: var(--dim); text-align: left; background: none; cursor: pointer;
   border: 1px dashed var(--line); border-radius: 12px; padding: 10px 14px;
 }
+.update { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #16304f; border: 1px solid var(--glow); color: var(--text); margin-right: 8px; }

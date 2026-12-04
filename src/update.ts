@@ -30,6 +30,27 @@ export function noticeLine(state: UpdateState | null, disabled: boolean): string
   return `⬆ update available (${state.behind} new commit${state.behind === 1 ? "" : "s"}): work update`;
 }
 
+/** What `work serve` tells you about versions. */
+export type ServeUpdate = { kind: "restart" } | { kind: "update"; behind: number };
+
+/**
+ * A restart once the install has changed under the running server (it still serves the version it
+ * started with), else an update when the remote is ahead. The restart is local, so it shows even with
+ * update checks off.
+ */
+export function serveUpdate(state: UpdateState | null, startedHead: string, headNow: string, disabled: boolean): ServeUpdate | null {
+  if (startedHead && headNow && startedHead !== headNow) return { kind: "restart" };
+  if (disabled || !state || state.error || state.behind <= 0) return null;
+  return { kind: "update", behind: state.behind };
+}
+
+/** One line for the terminal running `work serve`. */
+export function serveUpdateLine(u: ServeUpdate): string {
+  return u.kind === "restart"
+    ? "⬆ work was updated: restart work serve to use the new version"
+    : `⬆ update available (${u.behind} new commit${u.behind === 1 ? "" : "s"}): work update, then restart work serve`;
+}
+
 export interface CloneFacts {
   isRepo: boolean;
   branch: string;
@@ -66,6 +87,15 @@ export async function cloneFacts(dir: string): Promise<CloneFacts> {
   const dirty = (await git(dir, ["status", "--porcelain", "--untracked-files=no"])).split("\n").filter(Boolean).map((l) => l.slice(3));
   const ahead = Number((await git(dir, ["rev-list", "--count", `origin/${def}..HEAD`])).trim());
   return { isRepo: true, branch, defaultBranch: def, dirty, ahead };
+}
+
+/** The install's current commit, or "" when it can't be read. */
+export async function headCommit(dir = INSTALL_DIR): Promise<string> {
+  try {
+    return (await git(dir, ["rev-parse", "HEAD"])).trim();
+  } catch {
+    return "";
+  }
 }
 
 export async function behindCount(dir: string): Promise<number> {

@@ -196,7 +196,7 @@ work update
 
 Pulls the latest version into your clone (fast-forward only) and reinstalls dependencies if they changed. It refuses, and changes nothing, if the clone is on another branch, has uncommitted edits or has local commits that aren't on GitHub.
 
-Once a day `work next` checks for a new version in the background and shows a dim `⬆ update available` line when there is one. It never waits on the network. Turn it off with `"updateCheck": false` or `WORK_NO_UPDATE_CHECK=1`.
+Once a day `work next` and `work board` check for a new version in the background and show a dim `⬆ update available` line when there is one. They never wait on the network. `work serve` checks when it starts and then once a day: it prints the same line, and the dashboard shows **⬆ Update** in its header. A running server keeps serving the version it started with, so once you've updated, the header says **⬆ Restart work serve** (within five minutes) until you restart it. Turn the checks off with `"updateCheck": false` or `WORK_NO_UPDATE_CHECK=1`; the restart reminder stays, since it needs no network.
 
 Your config, secrets and caches live outside the clone (`~/.config/work`, your `.env` files, `~/.cache/work`), so updating never touches them.
 

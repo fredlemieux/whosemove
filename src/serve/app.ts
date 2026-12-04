@@ -5,6 +5,7 @@ import type { GoResult } from "../actions";
 import { isAppUrl } from "../adapters/apps";
 import type { Wired } from "../collect";
 import type { Session, Snapshot } from "../types";
+import type { ServeUpdate } from "../update";
 
 /** Keys the dashboard may press in an agent's terminal. Nothing that quits apps or switches windows. */
 export const KEYS = ["enter", "escape", "up", "down", "left", "right", "tab", "shift+tab", "backspace", "ctrl+c"];
@@ -31,6 +32,8 @@ export interface ServeDeps {
   openUrl(url: string): Promise<void>;
   /** Called after an action that may have changed sessions. */
   changed(): void;
+  /** A newer version to install, or a restart to pick up one already installed. */
+  update?(): ServeUpdate | null;
   webDir: string;
   assetsDir: string;
   /** The page's files as read when the server started (see loadStatic), so page and API are always the same version. */
@@ -113,7 +116,7 @@ export function groupAgents(sessions: Session[], now = Date.now()): AgentGroups 
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   return {
@@ -121,6 +124,7 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
     agents: groupAgents(snapshot.sessions),
     playbookKinds: deps.playbookKinds,
     can: { read: !!a.read, send: !!a.send, focus: !!a.focus },
+    update: deps.update?.() ?? null,
   };
 }
 

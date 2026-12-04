@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../src/adapters/exec";
 import {
-  CHECK_EVERY_MS, type CloneFacts, checkForUpdate, noticeLine, readUpdateState, runUpdate, shouldCheck, updateBlocker,
+  CHECK_EVERY_MS, type CloneFacts, checkForUpdate, noticeLine, readUpdateState, runUpdate, serveUpdate, serveUpdateLine, shouldCheck, updateBlocker,
 } from "../src/update";
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
@@ -25,6 +25,56 @@ describe("shouldCheck", () => {
 
   test("never checks when disabled", () => {
     expect(shouldCheck(null, NOW, true)).toBe(false);
+  });
+});
+
+describe("serveUpdate", () => {
+  describe("when the install changed after the server started", () => {
+    test("asks for a restart", () => {
+      expect(serveUpdate(state(1, 0), "aaa", "bbb", false)).toEqual({ kind: "restart" });
+    });
+
+    test("asks for a restart even with update checks off", () => {
+      expect(serveUpdate(null, "aaa", "bbb", true)).toEqual({ kind: "restart" });
+    });
+
+    test("asks for a restart rather than an update when both apply", () => {
+      expect(serveUpdate(state(1, 3), "aaa", "bbb", false)).toEqual({ kind: "restart" });
+    });
+  });
+
+  describe("when the server runs the installed version", () => {
+    test("offers an update when the remote is ahead", () => {
+      expect(serveUpdate(state(1, 3), "aaa", "aaa", false)).toEqual({ kind: "update", behind: 3 });
+    });
+
+    test("is silent when up to date", () => {
+      expect(serveUpdate(state(1, 0), "aaa", "aaa", false)).toBeNull();
+    });
+
+    test("is silent when the last check failed", () => {
+      expect(serveUpdate({ ...state(1, 3), error: "offline" }, "aaa", "aaa", false)).toBeNull();
+    });
+
+    test("is silent with update checks off", () => {
+      expect(serveUpdate(state(1, 3), "aaa", "aaa", true)).toBeNull();
+    });
+  });
+
+  describe("when the commit can't be read", () => {
+    test("doesn't ask for a restart", () => {
+      expect(serveUpdate(state(1, 0), "aaa", "", false)).toBeNull();
+    });
+  });
+});
+
+describe("serveUpdateLine", () => {
+  test("tells you to update, then restart", () => {
+    expect(serveUpdateLine({ kind: "update", behind: 2 })).toBe("⬆ update available (2 new commits): work update, then restart work serve");
+  });
+
+  test("tells you to restart once updated", () => {
+    expect(serveUpdateLine({ kind: "restart" })).toBe("⬆ work was updated: restart work serve to use the new version");
   });
 });
 
