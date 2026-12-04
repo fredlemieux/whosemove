@@ -88,8 +88,10 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 .k-ci { border-color: #5a2a30; }
 .k-changes { border-color: #5a4622; }
 
+.chips { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
+.chip.new.armed { background: var(--blue); color: #001428; }
 .chip {
-  position: absolute; right: 10px; bottom: 10px; padding: 6px 10px; border-radius: 10px;
+  padding: 6px 10px; border-radius: 10px;
   background: #24324c; border: 1px solid #34466a; font-size: 12px; font-weight: 600;
 }
 .chip:active { background: var(--blue); color: #001428; }

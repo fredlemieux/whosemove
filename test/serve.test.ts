@@ -107,6 +107,11 @@ describe("work serve API", () => {
       expect(calls[0]).toEqual(["go", "pr:7", { session: true, forceNew: false }]);
     });
 
+    test("asks for a new session when told to", async () => {
+      await req("POST", "/api/go", { target: "pr:7", session: true, new: true });
+      expect(calls[0]).toEqual(["go", "pr:7", { session: true, forceNew: true }]);
+    });
+
     test("needs a target", async () => {
       expect((await req("POST", "/api/go", {})).status).toBe(400);
     });

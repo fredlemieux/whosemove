@@ -62,9 +62,9 @@ function describe(r) {
   }
 }
 
-async function go(target, session = false) {
-  toast(session ? "Starting agent…" : "Opening…");
-  const [msg, bad] = describe(await api("/api/go", { target, session }));
+async function go(target, session = false, fresh = false) {
+  toast(fresh ? "Starting a new agent…" : session ? "Finding its agent…" : "Opening…");
+  const [msg, bad] = describe(await api("/api/go", { target, session, ...(fresh && { new: true }) }));
   toast(msg, bad);
 }
 
@@ -215,14 +215,49 @@ function needTile(n) {
   const target = prNumber(n.links?.pr) ? `pr:${prNumber(n.links.pr)}` : n.itemKey;
   t.onclick = () => go(target);
   if (canAgent) {
-    const chip = el("span", "chip", "▶ Agent");
-    chip.onclick = (e) => {
+    // With an agent already on the item, "Agent" goes to it (the server picks the most active) and "+ New" starts
+    // another with the playbook's instructions. Without one, "▶ Agent" starts one.
+    const existing = hasAgent(n.itemKey);
+    const chips = el("div", "chips");
+    const agent = el("span", "chip", existing ? "Agent" : "▶ Agent");
+    agent.onclick = (e) => {
       e.stopPropagation();
       go(target, true);
     };
-    t.append(chip);
+    if (existing) chips.append(newAgentChip(target));
+    chips.append(agent);
+    t.append(chips);
   }
   return t;
+}
+
+// Whether the item already has an agent the server would go to: one in a cmux workspace, or in an app's live workspace.
+function hasAgent(itemKey) {
+  const ss = state.snapshot.items.find((i) => i.key === itemKey)?.sessions ?? [];
+  return ss.some((s) => s.workspaceRef || (s.app && !s.app.archived));
+}
+
+// Starting an agent can check out a worktree, so it takes a second tap to confirm.
+function newAgentChip(target) {
+  const chip = el("span", "chip new", "+ New");
+  let armed;
+  chip.onclick = (e) => {
+    e.stopPropagation();
+    if (!armed) {
+      chip.textContent = "Tap again to start";
+      chip.classList.add("armed");
+      armed = setTimeout(() => {
+        armed = undefined;
+        chip.textContent = "+ New";
+        chip.classList.remove("armed");
+      }, 3000);
+      return;
+    }
+    clearTimeout(armed);
+    armed = undefined;
+    go(target, true, true);
+  };
+  return chip;
 }
 
 function renderNeeds(snap) {
