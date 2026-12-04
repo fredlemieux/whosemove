@@ -200,7 +200,7 @@ describe("plan", () => {
   });
 
   describe("when an agent is already working on the item in a desktop app", () => {
-    const inApp = session({ workspaceRef: "", source: "hook", app: { name: "Conductor", url: "conductor://workspace?id=00000000-1111-2222-3333-444444444444" } });
+    const inApp = session({ workspaceRef: "", workspaceId: undefined, source: "hook", app: { name: "Conductor", url: "conductor://workspace?id=00000000-1111-2222-3333-444444444444" } });
     const withSessions = (sessions: Session[]) => {
       const item: WorkItem = { key: "ABC-7", kind: "ticket", title: "t", ticket: null, worktrees: [], prs: [], sessions, stage: "building" };
       input.snapshot = { ...input.snapshot, items: [item], sessions };
@@ -211,10 +211,30 @@ describe("plan", () => {
       expect(plan(input)).toMatchObject({ action: "open-app", url: "conductor://workspace?id=00000000-1111-2222-3333-444444444444" });
     });
 
-    test("prefers it over a session work launched", () => {
-      withSessions([inApp, session()]);
-      input.ledger = [{ itemKey: "ABC-7", kind: "review", id: "UUID-5", workDir: "/w", launchDir: "/w", launchedAt: "2026-12-01T10:00:00Z" }];
-      expect(plan(input).action).toBe("open-app");
+    describe("and work launched a session for it too", () => {
+      beforeEach(() => {
+        input.ledger = [{ itemKey: "ABC-7", kind: "review", id: "UUID-5", workDir: "/w", launchDir: "/w", launchedAt: "2026-12-01T10:00:00Z" }];
+      });
+
+      test("opens the app's agent when it's waiting on me", () => {
+        withSessions([{ ...inApp, waiting: true, updatedAt: "2026-12-01T09:00:00Z" }, session({ updatedAt: "2026-12-01T11:00:00Z" })]);
+        expect(plan(input).action).toBe("open-app");
+      });
+
+      test("opens the app's agent when it was active more recently", () => {
+        withSessions([{ ...inApp, updatedAt: "2026-12-01T12:00:00Z" }, session({ updatedAt: "2026-12-01T11:00:00Z" })]);
+        expect(plan(input).action).toBe("open-app");
+      });
+
+      test("focuses the launched session when it was active more recently", () => {
+        withSessions([{ ...inApp, updatedAt: "2026-12-01T10:00:00Z" }, session({ updatedAt: "2026-12-01T11:00:00Z" })]);
+        expect(plan(input)).toMatchObject({ action: "focus", ref: "workspace:5" });
+      });
+
+      test("focuses the launched session when neither says when it was active", () => {
+        withSessions([inApp, session()]);
+        expect(plan(input)).toMatchObject({ action: "focus", ref: "workspace:5" });
+      });
     });
 
     test("launches a new one when I ask for it", () => {

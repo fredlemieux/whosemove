@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fillTemplate } from "../adapters/exec";
 import type { Config } from "../config";
 import { expandHome } from "../paths";
-import type { Need, NeedKind, PullRequest, Snapshot } from "../types";
+import type { Need, NeedKind, PullRequest, Session, Snapshot } from "../types";
 import { type Launch, liveLaunch } from "./ledger";
 
 /** Needs about someone else's PR: their code, their Claude config. */
@@ -118,6 +118,29 @@ function worktreeCheckout(pr: PullRequest, kind: NeedKind, repoDir: string, path
   };
 }
 
+type Existing = { session: Session; plan: Plan };
+
+/**
+ * The agents already on an item, wherever they run: one work launched for this kind of need, one in the item's
+ * worktree, or one inside a desktop app (e.g. Conductor) whose workspace isn't archived.
+ */
+function existingAgents(need: Need, itemSessions: Session[], sessions: Session[], ledger: Launch[]): Existing[] {
+  const out: Existing[] = [];
+  const live = liveLaunch(ledger, sessions, need.itemKey, need.kind);
+  if (live) out.push({ session: live.session, plan: { action: "focus", ref: live.session.workspaceRef || live.launch.ref || live.launch.id!, surface: live.session.surfaceId, why: `already launched ${live.launch.launchedAt.slice(0, 16).replace("T", " ")}` } });
+  for (const s of itemSessions) {
+    if (s.workspaceRef) out.push({ session: s, plan: { action: "focus", ref: s.workspaceRef, surface: s.surfaceId, why: "an agent is already working in this item's worktree" } });
+    else if (s.app && !s.app.archived) out.push({ session: s, plan: { action: "open-app", app: s.app.name, url: s.app.url, why: `an agent is already working on this in ${s.app.name}` } });
+  }
+  return out;
+}
+
+/** Where the work is happening now: an agent waiting on you first, then the one active most recently (ties keep order). */
+export function mostActive<T extends { session: Session }>(agents: T[]): T | undefined {
+  const at = (s: Session) => (s.updatedAt ? Date.parse(s.updatedAt) || 0 : 0);
+  return [...agents].sort((a, b) => Number(b.session.waiting) - Number(a.session.waiting) || at(b.session) - at(a.session))[0];
+}
+
 /** Decides what `work go <n> --session` does. Pure: no I/O. */
 export function plan({ need, snapshot, cfg, ledger, cwd, forceNew = false }: PlanInput): Plan {
   if (need.kind === "agent") {
@@ -126,15 +149,8 @@ export function plan({ need, snapshot, cfg, ledger, cwd, forceNew = false }: Pla
   }
 
   const item = snapshot.items.find((i) => i.key === need.itemKey);
-  // An app owns its workspace's agent: that's where the work on this item happens, so it wins over a fresh launch.
-  const inApp = forceNew ? undefined : item?.sessions.find((s) => s.app && !s.app.archived)?.app;
-  if (inApp) return { action: "open-app", app: inApp.name, url: inApp.url, why: `an agent is already working on this in ${inApp.name}` };
-
-  const live = forceNew ? undefined : liveLaunch(ledger, snapshot.sessions, need.itemKey, need.kind);
-  if (live) return { action: "focus", ref: live.session.workspaceRef || live.launch.ref || live.launch.id!, surface: live.session.surfaceId, why: `already launched ${live.launch.launchedAt.slice(0, 16).replace("T", " ")}` };
-
-  const working = forceNew ? undefined : item?.sessions.find((s) => s.workspaceRef);
-  if (working) return { action: "focus", ref: working.workspaceRef, surface: working.surfaceId, why: "an agent is already working in this item's worktree" };
+  const already = forceNew ? undefined : mostActive(existingAgents(need, item?.sessions ?? [], snapshot.sessions, ledger));
+  if (already) return already.plan;
 
   const playbook = cfg.playbooks[need.kind];
   if (!playbook) throw new Error(`No playbook for "${need.kind}". Add playbooks.${need.kind} to your config to launch a session for it.`);
