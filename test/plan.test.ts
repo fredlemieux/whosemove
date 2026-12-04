@@ -199,6 +199,37 @@ describe("plan", () => {
     });
   });
 
+  describe("when an agent is already working on the item in a desktop app", () => {
+    const inApp = session({ workspaceRef: "", source: "hook", app: { name: "Conductor", url: "conductor://workspace?id=00000000-1111-2222-3333-444444444444" } });
+    const withSessions = (sessions: Session[]) => {
+      const item: WorkItem = { key: "ABC-7", kind: "ticket", title: "t", ticket: null, worktrees: [], prs: [], sessions, stage: "building" };
+      input.snapshot = { ...input.snapshot, items: [item], sessions };
+    };
+
+    test("opens it in the app", () => {
+      withSessions([inApp]);
+      expect(plan(input)).toMatchObject({ action: "open-app", url: "conductor://workspace?id=00000000-1111-2222-3333-444444444444" });
+    });
+
+    test("prefers it over a session work launched", () => {
+      withSessions([inApp, session()]);
+      input.ledger = [{ itemKey: "ABC-7", kind: "review", id: "UUID-5", workDir: "/w", launchDir: "/w", launchedAt: "2026-12-01T10:00:00Z" }];
+      expect(plan(input).action).toBe("open-app");
+    });
+
+    test("launches a new one when I ask for it", () => {
+      withSessions([inApp]);
+      expect(plan({ ...input, forceNew: true }).action).toBe("launch");
+    });
+
+    describe("but its workspace is archived", () => {
+      test("launches a new one", () => {
+        withSessions([{ ...inApp, app: { ...inApp.app!, archived: true } }]);
+        expect(plan(input).action).toBe("launch");
+      });
+    });
+  });
+
   describe("when the launched session has ended", () => {
     test("launches a new one", () => {
       input.ledger = [{ itemKey: "ABC-7", kind: "review", id: "GONE", workDir: "/w", launchDir: "/w", launchedAt: "2026-12-01T10:00:00Z" }];

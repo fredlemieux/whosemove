@@ -148,7 +148,7 @@ Reading and typing into terminals needs a sessions adapter that supports it (`cm
 
 ## Handing work to an agent: `--session`
 
-`work go <n> --session` looks for a session already working on that item: one `work` launched earlier, or one running in the item's worktree. If there is one, it focuses it. Otherwise it starts one with the **playbook** for that kind of need.
+`work go <n> --session` looks for a session already working on that item: one running inside a session app such as Conductor (opened there, unless its workspace is archived), one `work` launched earlier, or one running in the item's worktree. If there is one, it focuses it. Otherwise it starts one with the **playbook** for that kind of need.
 
 With no extra config it starts `claude "<prompt>"` in the repo's main checkout (or the current directory) and checks nothing out, so your git state is never touched. The review prompt then tells the agent to read the change with `gh pr diff` rather than trusting whatever branch you are on.
 

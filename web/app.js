@@ -54,6 +54,7 @@ function describe(r) {
   switch (r.action) {
     case "open-url": return [r.note ?? "Opened on your Mac", !!r.note];
     case "focus-session": return ["Brought the session forward on your Mac", false];
+    case "open-app": return [`Opened in ${r.app} on your Mac`, false];
     case "open-worktree": return ["Opened the worktree on your Mac", false];
     case "launch-session": return [`Started an agent for ${r.itemKey}`, false];
     case "cd": return [`Nothing to open: cd ${r.dir}`, false];

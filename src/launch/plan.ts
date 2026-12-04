@@ -32,6 +32,8 @@ export type Checkout =
 
 export type Plan =
   | { action: "focus"; ref: string; surface?: string; why: string }
+  /** The item's agent runs inside a desktop app (e.g. Conductor): open it there instead of starting another. */
+  | { action: "open-app"; app: string; url: string; why: string }
   | {
       action: "launch";
       itemKey: string;
@@ -123,10 +125,14 @@ export function plan({ need, snapshot, cfg, ledger, cwd, forceNew = false }: Pla
     throw new Error("This agent's session can't be focused by the current sessions adapter.");
   }
 
+  const item = snapshot.items.find((i) => i.key === need.itemKey);
+  // An app owns its workspace's agent: that's where the work on this item happens, so it wins over a fresh launch.
+  const inApp = forceNew ? undefined : item?.sessions.find((s) => s.app && !s.app.archived)?.app;
+  if (inApp) return { action: "open-app", app: inApp.name, url: inApp.url, why: `an agent is already working on this in ${inApp.name}` };
+
   const live = forceNew ? undefined : liveLaunch(ledger, snapshot.sessions, need.itemKey, need.kind);
   if (live) return { action: "focus", ref: live.session.workspaceRef || live.launch.ref || live.launch.id!, surface: live.session.surfaceId, why: `already launched ${live.launch.launchedAt.slice(0, 16).replace("T", " ")}` };
 
-  const item = snapshot.items.find((i) => i.key === need.itemKey);
   const working = forceNew ? undefined : item?.sessions.find((s) => s.workspaceRef);
   if (working) return { action: "focus", ref: working.workspaceRef, surface: working.surfaceId, why: "an agent is already working in this item's worktree" };
 

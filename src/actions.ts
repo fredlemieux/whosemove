@@ -1,3 +1,4 @@
+import { isAppUrl } from "./adapters/apps";
 import { openLink } from "./adapters/browser";
 import { cachedSnapshot, snapshot, wire } from "./collect";
 import { loadConfig } from "./config";
@@ -19,6 +20,12 @@ async function goSession(need: Need, snap: Snapshot, flags: GoFlags, log: (l: st
   const sessions = wire("sessions", cfg.sessions);
   const p = await planSession({ need, snap, cfg, sessions, ledger: readLedger(), cwd: process.cwd(), forceNew: flags.forceNew });
   if (p.action === "launch") return { ...(await executeLaunch(p, sessions, { ...flags, log, requireAdapter: flags.json })) };
+  if (p.action === "open-app") {
+    log(`→ ${need.itemKey}: opening its agent in ${p.app} (${p.why})`);
+    if (!isAppUrl(p.url)) throw new Error(`won't open that ${p.app} link`);
+    if (!flags.dryRun) await openLink(p.url);
+    return p;
+  }
   log(`→ ${need.itemKey}: focusing its session (${p.why})`);
   const focus = { action: "focus-session", ref: p.ref, ...(p.surface ? { surface: p.surface } : {}), why: p.why };
   if (flags.dryRun) return focus;
