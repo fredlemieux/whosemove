@@ -1,4 +1,4 @@
-import { openUrlCommand, run } from "./adapters/exec";
+import { openLink } from "./adapters/browser";
 import { cachedSnapshot, snapshot, wire } from "./collect";
 import { loadConfig } from "./config";
 import { executeLaunch } from "./launch/execute";
@@ -56,7 +56,7 @@ export async function runGo(which: string | undefined, all: boolean, flags: GoFl
   const j = jumpFor(need, { focus: !!sessions.focus, open: !!sessions.open });
   log(`→ ${need.itemKey}: ${need.detail}`);
   if (flags.dryRun) log(describeJump(j));
-  else if (j.action === "open-url") await run(openUrlCommand(j.url));
+  else if (j.action === "open-url") await openLink(j.url);
   else if (j.action === "focus-session") await sessions.focus!(j.ref, ctx, j.surface);
   else if (j.action === "open-worktree") await sessions.open!(j.path, j.name, ctx);
   else log(describeJump(j));

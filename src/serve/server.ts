@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { runGo } from "../actions";
-import { openUrlCommand, run } from "../adapters/exec";
+import { openLink } from "../adapters/browser";
+import { run } from "../adapters/exec";
 import { assemble, collectInputs, type Inputs, wire } from "../collect";
 import type { Config } from "../config";
 import type { PortName } from "../adapters/types";
@@ -182,7 +183,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
         return { ok: false as const, error: (e as Error).message };
       }
     },
-    openUrl: async (url: string) => void (await run(openUrlCommand(url))),
+    openUrl: async (url: string) => void (await openLink(url)),
     changed: () => setTimeout(() => refresh(["sessions"]), 1_000),
     update: () => update,
   };
