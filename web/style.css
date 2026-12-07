@@ -95,7 +95,7 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 #picker-list { overflow: auto; }
 .chip {
   padding: 6px 10px; border-radius: 10px;
-  background: #24324c; border: 1px solid #34466a; font-size: 12px; font-weight: 600;
+  background: #24324c; border: 1px solid #34466a; font-size: 12px; font-weight: 600; white-space: nowrap;
 }
 .chip:active { background: var(--blue); color: #001428; }
 .tile.has-chip { padding-bottom: 44px; }

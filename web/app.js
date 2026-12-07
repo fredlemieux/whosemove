@@ -242,19 +242,29 @@ function itemName(itemKey) {
 
 function needTile(n) {
   const canAgent = state.playbookKinds.includes(n.kind);
-  const t = el("button", `tile k-${n.kind}${canAgent ? " has-chip" : ""}`);
+  const pr = relatedPr(n);
+  const t = el("button", `tile k-${n.kind}${canAgent || pr ? " has-chip" : ""}`);
   const top = el("div", "top");
   top.append(el("span", "badge", BADGE[n.kind] ?? n.kind.toUpperCase()), el("span", "key", itemName(n.itemKey)));
   t.append(top, el("div", "sub", n.summary), el("div", "sub", n.detail), el("div", "dest", destination(n)));
   const target = prNumber(n.links?.pr) ? `pr:${prNumber(n.links.pr)}` : n.itemKey;
   t.onclick = () => go(target);
+  const chips = el("div", "chips");
+  if (pr) {
+    // The PR opens on its own, whatever the tile itself goes to, reusing a tab that already shows it.
+    const chip = el("span", "chip pr", "PR");
+    chip.onclick = (e) => {
+      e.stopPropagation();
+      openPr(pr);
+    };
+    chips.append(chip);
+  }
   if (canAgent) {
     // With an agent already on the item, "Agent" goes to it (the server picks the most active) and "+ New" starts
     // another with the playbook's instructions. Without one, "▶ Agent" starts one.
     // With several, "Agent ×N" opens a picker instead of choosing for you.
     const agents = agentsOn(n.itemKey);
     const existing = agents.length > 0;
-    const chips = el("div", "chips");
     const agent = el("span", `chip${agents.length > 1 ? " several" : ""}`, existing ? agentLabel(agents) : "▶ Agent");
     agent.onclick = (e) => {
       e.stopPropagation();
@@ -264,9 +274,17 @@ function needTile(n) {
     };
     if (existing) chips.append(newAgentChip(target));
     chips.append(agent);
-    t.append(chips);
   }
+  if (chips.childElementCount) t.append(chips);
   return t;
+}
+
+// The PR a need is about: the one it links, else the item's most recently updated open PR.
+function relatedPr(n) {
+  const linked = prNumber(n.links?.pr);
+  if (linked) return linked;
+  const prs = state.snapshot.items.find((i) => i.key === n.itemKey)?.prs ?? [];
+  return [...prs].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0]?.number;
 }
 
 // Starting an agent can check out a worktree, so it takes a second tap to confirm.
