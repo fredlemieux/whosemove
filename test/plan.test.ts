@@ -226,6 +226,11 @@ describe("plan", () => {
         expect(plan(input).action).toBe("open-app");
       });
 
+      test("opens the app's agent when it's still working and the launched one has finished since", () => {
+        withSessions([{ ...inApp, state: "working", updatedAt: "2026-12-01T09:00:00Z" }, session({ state: "finished", updatedAt: "2026-12-01T11:00:00Z" })]);
+        expect(plan(input).action).toBe("open-app");
+      });
+
       test("focuses the launched session when it was active more recently", () => {
         withSessions([{ ...inApp, updatedAt: "2026-12-01T10:00:00Z" }, session({ updatedAt: "2026-12-01T11:00:00Z" })]);
         expect(plan(input)).toMatchObject({ action: "focus", ref: "workspace:5" });

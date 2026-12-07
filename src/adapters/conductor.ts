@@ -23,8 +23,11 @@ export function readWorkspaces(dbPath = CONDUCTOR_DB): ConductorWorkspace[] {
   let db: Database | undefined;
   try {
     db = new Database(dbPath, { readonly: true });
+    // A workspace you never named goes by its PR's title, where this version of Conductor records one.
+    const columns = (db.query("PRAGMA table_info(workspaces)").all() as { name: string }[]).map((c) => c.name);
+    const name = columns.includes("pr_title") ? "COALESCE(NULLIF(workspace_name, ''), NULLIF(pr_title, ''))" : "NULLIF(workspace_name, '')";
     return db
-      .query("SELECT id, workspace_path AS path, workspace_name AS name, state FROM workspaces WHERE id IS NOT NULL AND workspace_path IS NOT NULL")
+      .query(`SELECT id, workspace_path AS path, ${name} AS name, state FROM workspaces WHERE id IS NOT NULL AND workspace_path IS NOT NULL`)
       .all() as ConductorWorkspace[];
   } catch {
     return [];

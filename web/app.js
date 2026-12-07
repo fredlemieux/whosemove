@@ -85,10 +85,39 @@ function destination(n) {
   return t === "url" ? (first.links?.pr ? "→ PR" : "→ link") : t === "workspace" ? "→ agent" : "→ worktree";
 }
 
-// The agent to offer for an item: one waiting on you first, then one the hook knows (its inbox works).
-function agentFor(itemKey) {
+// The agents on an item that can be opened (in a cmux workspace, or an app's live workspace), most needing you first:
+// waiting, then working, then idle, then by when their state last changed. The server ranks them the same way.
+const agentRank = (s) => (s.waiting ? 2 : s.state === "working" ? 1 : 0);
+function agentsOn(itemKey) {
   const ss = state.snapshot.items.find((i) => i.key === itemKey)?.sessions ?? [];
-  return ss.find((s) => s.waiting) ?? ss.find((s) => s.source === "hook" && s.surfaceId) ?? ss.find((s) => s.app && !s.app.archived) ?? ss[0];
+  const at = (s) => (s.updatedAt ? Date.parse(s.updatedAt) || 0 : 0);
+  return ss.filter((s) => s.workspaceRef || (s.app && !s.app.archived)).sort((a, b) => agentRank(b) - agentRank(a) || at(b) - at(a));
+}
+
+// "Agent", or "Agent ×2" when there's more than one, so a duplicate is visible without tapping.
+const agentLabel = (agents, base = "Agent") => (agents.length > 1 ? `${base} ×${agents.length}` : base);
+
+// The agents on one item, to pick from. From a need, it can also start a new one with the playbook.
+function openPicker(itemKey, agents, target, title = itemName(itemKey)) {
+  $("picker-title").textContent = `${title} · ${agents.length} agents`;
+  $("picker-list").replaceChildren(...agents.map((s) => {
+    const t = agentTile(s);
+    t.onclick = () => {
+      closePicker();
+      openAgent(s);
+    };
+    return t;
+  }));
+  $("picker-new").hidden = !target;
+  $("picker-new").onclick = () => {
+    closePicker();
+    go(target, true, true);
+  };
+  $("picker").hidden = false;
+}
+
+function closePicker() {
+  $("picker").hidden = true;
 }
 
 // An agent inside a desktop app (e.g. Conductor) has no terminal here: it opens in the app on the Mac.
@@ -217,24 +246,21 @@ function needTile(n) {
   if (canAgent) {
     // With an agent already on the item, "Agent" goes to it (the server picks the most active) and "+ New" starts
     // another with the playbook's instructions. Without one, "▶ Agent" starts one.
-    const existing = hasAgent(n.itemKey);
+    // With several, "Agent ×N" opens a picker instead of choosing for you.
+    const agents = agentsOn(n.itemKey);
+    const existing = agents.length > 0;
     const chips = el("div", "chips");
-    const agent = el("span", "chip", existing ? "Agent" : "▶ Agent");
+    const agent = el("span", `chip${agents.length > 1 ? " several" : ""}`, existing ? agentLabel(agents) : "▶ Agent");
     agent.onclick = (e) => {
       e.stopPropagation();
-      go(target, true);
+      if (agents.length > 1) openPicker(n.itemKey, agents, target);
+      else go(target, true);
     };
     if (existing) chips.append(newAgentChip(target));
     chips.append(agent);
     t.append(chips);
   }
   return t;
-}
-
-// Whether the item already has an agent the server would go to: one in a cmux workspace, or in an app's live workspace.
-function hasAgent(itemKey) {
-  const ss = state.snapshot.items.find((i) => i.key === itemKey)?.sessions ?? [];
-  return ss.some((s) => s.workspaceRef || (s.app && !s.app.archived));
 }
 
 // Starting an agent can check out a worktree, so it takes a second tap to confirm.
@@ -285,12 +311,14 @@ function renderPrs(snap) {
     t.append(text);
     // The row is a PR, so a tap opens the PR. Its agent, if any, has its own button.
     t.onclick = () => openPr(p.pr.number);
-    const agent = agentFor(p.itemKey);
+    const agents = agentsOn(p.itemKey);
+    const agent = agents[0];
     if (agent) {
-      const chip = el("span", `row-chip${agent.waiting ? " waiting" : ""}`, agent.waiting ? "Agent waiting" : "Agent");
+      const chip = el("span", `row-chip${agent.waiting ? " waiting" : ""}${agents.length > 1 ? " several" : ""}`, agentLabel(agents, agent.waiting ? "Agent waiting" : "Agent"));
       chip.onclick = (e) => {
         e.stopPropagation();
-        openAgent(agent);
+        if (agents.length > 1) openPicker(p.itemKey, agents, undefined, `#${p.pr.number} ${p.pr.title}`);
+        else openAgent(agent);
       };
       t.append(chip);
     }
@@ -373,6 +401,7 @@ async function send(body) {
 }
 
 $("inbox-close").onclick = closeInbox;
+$("picker-close").onclick = closePicker;
 $("inbox-focus").onclick = async () => {
   const r = await api("/api/focus", { session: openSession });
   toast(r.ok ? "Brought it forward on your Mac" : r.error, !r.ok);

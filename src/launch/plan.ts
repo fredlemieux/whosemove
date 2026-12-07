@@ -135,10 +135,16 @@ function existingAgents(need: Need, itemSessions: Session[], sessions: Session[]
   return out;
 }
 
-/** Where the work is happening now: an agent waiting on you first, then the one active most recently (ties keep order). */
+/**
+ * How much an agent needs looking at: waiting on you, then working, then idle. Its time only says when its state
+ * last changed, so a long task looks old: the state has to come first.
+ */
+export const agentRank = (s: Session) => (s.waiting ? 2 : s.state === "working" ? 1 : 0);
+
+/** Where the work is happening now: the highest-ranked agent, then the one whose state changed last (ties keep order). */
 export function mostActive<T extends { session: Session }>(agents: T[]): T | undefined {
   const at = (s: Session) => (s.updatedAt ? Date.parse(s.updatedAt) || 0 : 0);
-  return [...agents].sort((a, b) => Number(b.session.waiting) - Number(a.session.waiting) || at(b.session) - at(a.session))[0];
+  return [...agents].sort((a, b) => agentRank(b.session) - agentRank(a.session) || at(b.session) - at(a.session))[0];
 }
 
 /** Decides what `work go <n> --session` does. Pure: no I/O. */

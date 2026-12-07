@@ -90,6 +90,9 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 
 .chips { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
 .chip.new.armed { background: var(--blue); color: #001428; }
+/* More than one agent on an item: worth noticing before you pick. */
+.chip.several, .row-chip.several { border-color: #d9a441; color: #ffd98a; }
+#picker-list { overflow: auto; }
 .chip {
   padding: 6px 10px; border-radius: 10px;
   background: #24324c; border: 1px solid #34466a; font-size: 12px; font-weight: 600;

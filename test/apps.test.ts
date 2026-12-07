@@ -69,6 +69,23 @@ describe("readWorkspaces", () => {
   test("returns nothing when Conductor isn't installed", () => {
     expect(readWorkspaces("/nowhere/conductor.db")).toEqual([]);
   });
+
+  describe("when this version of Conductor records PR titles", () => {
+    beforeEach(() => {
+      const db = new Database(dbPath);
+      db.run("ALTER TABLE workspaces ADD COLUMN pr_title TEXT");
+      db.run("INSERT INTO workspaces VALUES ('l3', ?, '/c/rome', '', 'ready', 'Add audit log')", [ID.replace(/0/g, "9")]);
+      db.close();
+    });
+
+    test("names a workspace you never named by its PR's title", () => {
+      expect(readWorkspaces(dbPath).find((w) => w.path === "/c/rome")?.name).toBe("Add audit log");
+    });
+
+    test("keeps the name you gave a workspace", () => {
+      expect(readWorkspaces(dbPath).find((w) => w.path === "/c/oslo")?.name).toBe("Fix the login page");
+    });
+  });
 });
 
 describe("withApps", () => {
