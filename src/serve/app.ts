@@ -32,7 +32,7 @@ export interface ServeDeps {
   /** Opens a link on the Mac; resolves to a note for the person when it couldn't do it the best way. */
   openUrl(url: string): Promise<string | undefined | void>;
   /** Squash-merges one of your PRs, when the code host can; absent, the dashboard offers no merge button. */
-  mergePr?(pr: PullRequest): Promise<void>;
+  mergePr?(pr: PullRequest): Promise<{ ok: true } | { ok: false; reason: string }>;
   /** Called after an action that may have changed sessions. */
   changed(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
@@ -222,7 +222,8 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         if (!p) return fail(404, "no such PR of yours");
         if (!p.ready) return fail(409, `not ready to merge: ${p.status}`);
         if (!deps.mergePr) return fail(501, "this code host can't merge");
-        await deps.mergePr(p.pr);
+        const r = await deps.mergePr(p.pr);
+        if (!r.ok) return fail(409, `Not merged: ${r.reason}`);
         return json({ ok: true, url: p.pr.url });
       }
 

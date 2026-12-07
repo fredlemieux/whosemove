@@ -225,7 +225,7 @@ describe("work serve API", () => {
 
     beforeEach(() => {
       deps.snapshot = () => ({ ...snap([]), myPrs: [mine()] });
-      deps.mergePr = async (pr) => void calls.push(["merge", pr.url]);
+      deps.mergePr = async (pr) => (calls.push(["merge", pr.url]), { ok: true });
     });
 
     test("merges a ready PR of yours", async () => {
@@ -249,6 +249,21 @@ describe("work serve API", () => {
       test("isn't merged", async () => {
         await req("POST", "/api/merge", { pr: 8649, repo: "acme/app" });
         expect(calls).toEqual([]);
+      });
+    });
+
+    describe("when the PR is no longer ready on the code host", () => {
+      beforeEach(() => {
+        deps.mergePr = async () => ({ ok: false, reason: "its checks haven't reported yet" });
+      });
+
+      test("is refused", async () => {
+        expect((await req("POST", "/api/merge", { pr: 8649, repo: "acme/app" })).status).toBe(409);
+      });
+
+      test("says why", async () => {
+        const r = await (await req("POST", "/api/merge", { pr: 8649, repo: "acme/app" })).json();
+        expect(r.error).toBe("Not merged: its checks haven't reported yet");
       });
     });
 

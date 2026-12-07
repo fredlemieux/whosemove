@@ -1,4 +1,4 @@
-import type { MyPrStatus, Need, NeedKind, PullRequest, RawInputs, Session, Stage, WorkItem } from "./types";
+import type { CiState, MyPrStatus, Need, NeedKind, PullRequest, RawInputs, Session, Stage, WorkItem } from "./types";
 
 export function keyFor(branch: string, pattern: RegExp): { key: string; kind: "ticket" | "adhoc" } {
   const m = branch.match(pattern);
@@ -230,6 +230,17 @@ export function buildSnapshot(raw: RawInputs): { items: WorkItem[]; needs: Need[
   needs.sort((a, b) => a.priority - b.priority || a.itemKey.localeCompare(b.itemKey));
   const myPrs = groupStacks(all.flatMap((i) => i.prs.map((pr) => myPrStatus(i.key, pr))));
   return { items: all, needs, myPrs };
+}
+
+/**
+ * Why not to merge a PR, checked against its state on the code host just before merging; undefined means go ahead.
+ * No CI result passes only when its base branch has none either: otherwise its checks just haven't started.
+ */
+export function mergeBlocker(pr: PullRequest, baseCi: CiState): string | undefined {
+  const s = myPrStatus("", pr);
+  if (!s.ready) return pr.ci === "PENDING" || pr.ci === "EXPECTED" ? "CI is still running" : s.status;
+  if (pr.ci === null && baseCi !== null) return "its checks haven't reported yet";
+  return undefined;
 }
 
 /** Ready to merge first, then your move, then the longest wait. */

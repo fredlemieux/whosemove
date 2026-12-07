@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { blockingChanges, reviewRequestNeed, buildSnapshot, groupStacks, myPrStatus, deriveStage, keyFor } from "../src/engine";
+import { blockingChanges, reviewRequestNeed, buildSnapshot, groupStacks, mergeBlocker, myPrStatus, deriveStage, keyFor } from "../src/engine";
 import type { MyPrStatus, PullRequest, RawInputs, Worktree } from "../src/types";
 
 const PATTERN = /^(?:[\w-]+\/)?([A-Z][A-Z0-9]+-\d+)/;
@@ -350,6 +350,40 @@ describe("myPrStatus", () => {
     test("isn't marked ready", () => {
       const reviews = [{ author: "rev", state: "CHANGES_REQUESTED", submittedAt: "2026-11-30T00:00:00Z" }];
       expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS", reviews })).ready).toBeUndefined();
+    });
+  });
+});
+
+describe("mergeBlocker", () => {
+  const approved = (over: Partial<PullRequest> = {}) => pr({ reviewDecision: "APPROVED", ci: "SUCCESS", ...over });
+
+  describe("approved with green CI", () => {
+    test("lets it merge", () => {
+      expect(mergeBlocker(approved(), "SUCCESS")).toBeUndefined();
+    });
+  });
+
+  describe("no CI result, in a repo whose base branch runs CI", () => {
+    test("waits for its checks", () => {
+      expect(mergeBlocker(approved({ ci: null }), "SUCCESS")).toBe("its checks haven't reported yet");
+    });
+  });
+
+  describe("no CI result, in a repo that runs no CI", () => {
+    test("lets it merge", () => {
+      expect(mergeBlocker(approved({ ci: null }), null)).toBeUndefined();
+    });
+  });
+
+  describe("CI started running since the snapshot", () => {
+    test("waits for CI", () => {
+      expect(mergeBlocker(approved({ ci: "PENDING" }), "SUCCESS")).toBe("CI is still running");
+    });
+  });
+
+  describe("the approval was dismissed since the snapshot", () => {
+    test("refuses", () => {
+      expect(mergeBlocker(approved({ reviewDecision: "REVIEW_REQUIRED" }), "SUCCESS")).toBeDefined();
     });
   });
 });

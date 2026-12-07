@@ -347,7 +347,7 @@ function renderPrs(snap) {
   heading("prs-h", "Your PRs", !!filter?.prs);
   const rows = snap.myPrs.filter((p) => !filter?.prs || p.waitingOn === filter.prs).map((p) => {
     const depth = p.stack?.depth ?? 0;
-    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}`);
+    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${p.pr.ci === "FAILURE" || p.pr.ci === "ERROR" ? " failing" : ""}`);
     if (depth) t.style.marginLeft = `${Math.min(depth, 4) * 28}px`;
     // The PR's own title says what it is; its status says what's next.
     const text = el("div", "pr-text");

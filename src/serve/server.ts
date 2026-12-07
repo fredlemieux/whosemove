@@ -6,6 +6,7 @@ import { runGo } from "../actions";
 import { openLink } from "../adapters/browser";
 import { run } from "../adapters/exec";
 import { assemble, collectInputs, type Inputs, wire } from "../collect";
+import { mergeBlocker } from "../engine";
 import type { Config } from "../config";
 import type { PortName } from "../adapters/types";
 import { SESSIONS_DIR } from "../session-state";
@@ -165,6 +166,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   // A code host that won't wire shows up as a collection error; here it just means no merge button.
   const codeHost = (() => { try { return wire("codeHost", cfg.codeHost); } catch { return undefined; } })();
   const merge = codeHost?.adapter.merge;
+  const latest = codeHost?.adapter.latest;
   const playbookKinds = Object.entries(cfg.playbooks).filter(([, v]) => typeof v === "string" && v).map(([k]) => k);
 
   const updateChecksOff = !cfg.updateCheck || !!process.env.WORK_NO_UPDATE_CHECK;
@@ -189,10 +191,18 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     openUrl: async (url: string) => (await openLink(url)).note,
     changed: () => setTimeout(() => refresh(["sessions"]), 1_000),
     // After a merge the PR leaves the list; the next refresh shows that.
-    ...(merge && {
+    // The snapshot can be minutes old, so the code host is asked again first, and the merge is pinned to the commit checked.
+    ...(merge && latest && {
       mergePr: async (pr: PullRequest) => {
-        await merge(pr, codeHost!.ctx);
+        const now = await latest(pr, codeHost!.ctx);
+        const why = mergeBlocker(now.pr, now.baseCi);
+        if (why) {
+          void refresh(["codeHost"]);
+          return { ok: false as const, reason: why };
+        }
+        await merge(pr, codeHost!.ctx, now.head);
         void refresh(["codeHost"]);
+        return { ok: true as const };
       },
     }),
     update: () => update,

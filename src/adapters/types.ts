@@ -1,4 +1,4 @@
-import type { PullRequest, Session, Ticket, Worktree } from "../types";
+import type { CiState, PullRequest, Session, Ticket, Worktree } from "../types";
 
 /**
  * Options for one port, straight from config.json. `adapter` picks the implementation;
@@ -21,8 +21,10 @@ export interface WorktreeSource {
 export interface CodeHost {
   /** viewer = my login, when the host can say; it sharpens whose-move for reviews. */
   collect(ctx: AdapterContext): Promise<{ myPrs: PullRequest[]; reviewRequests: PullRequest[]; viewer?: string }>;
-  /** Squash-merges a PR. Optional: without it the dashboard offers no merge button. */
-  merge?(pr: PullRequest, ctx: AdapterContext): Promise<void>;
+  /** A PR as it is right now, its head commit, and the CI state of its base branch. Needed, with merge, for the merge button. */
+  latest?(pr: PullRequest, ctx: AdapterContext): Promise<{ pr: PullRequest; head: string; baseCi: CiState }>;
+  /** Squash-merges a PR, only if its head is still `head`. Optional: without it the dashboard offers no merge button. */
+  merge?(pr: PullRequest, ctx: AdapterContext, head: string): Promise<void>;
 }
 
 export interface TicketSource {
