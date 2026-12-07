@@ -21,6 +21,8 @@ export interface WorktreeSource {
 export interface CodeHost {
   /** viewer = my login, when the host can say; it sharpens whose-move for reviews. */
   collect(ctx: AdapterContext): Promise<{ myPrs: PullRequest[]; reviewRequests: PullRequest[]; viewer?: string }>;
+  /** Squash-merges a PR. Optional: without it the dashboard offers no merge button. */
+  merge?(pr: PullRequest, ctx: AdapterContext): Promise<void>;
 }
 
 export interface TicketSource {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { GoResult } from "../actions";
 import { isAppUrl } from "../adapters/apps";
 import type { Wired } from "../collect";
-import type { Session, Snapshot } from "../types";
+import type { PullRequest, Session, Snapshot } from "../types";
 import type { ServeUpdate } from "../update";
 
 /** Keys the dashboard may press in an agent's terminal. Nothing that quits apps or switches windows. */
@@ -31,6 +31,8 @@ export interface ServeDeps {
   /** Opens a URL on this computer (only ever one taken from the snapshot). */
   /** Opens a link on the Mac; resolves to a note for the person when it couldn't do it the best way. */
   openUrl(url: string): Promise<string | undefined | void>;
+  /** Squash-merges one of your PRs, when the code host can; absent, the dashboard offers no merge button. */
+  mergePr?(pr: PullRequest): Promise<void>;
   /** Called after an action that may have changed sessions. */
   changed(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
@@ -117,14 +119,14 @@ export function groupAgents(sessions: Session[], now = Date.now()): AgentGroups 
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   return {
     snapshot,
     agents: groupAgents(snapshot.sessions),
     playbookKinds: deps.playbookKinds,
-    can: { read: !!a.read, send: !!a.send, focus: !!a.focus },
+    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr },
     update: deps.update?.() ?? null,
   };
 }
@@ -211,6 +213,17 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         if (!url) return fail(404, "no such PR");
         const note = await deps.openUrl(url);
         return json({ ok: true, url, ...(note && { note }) });
+      }
+
+      case "POST /api/merge": {
+        const b = await body(req);
+        // Only a PR of yours that is ready right now, matched on repo and number (numbers repeat across repos).
+        const p = deps.snapshot().myPrs.find((m) => m.pr.number === b.pr && m.pr.repo === b.repo);
+        if (!p) return fail(404, "no such PR of yours");
+        if (!p.ready) return fail(409, `not ready to merge: ${p.status}`);
+        if (!deps.mergePr) return fail(501, "this code host can't merge");
+        await deps.mergePr(p.pr);
+        return json({ ok: true, url: p.pr.url });
       }
 
       case "POST /api/focus": {

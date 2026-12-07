@@ -49,6 +49,8 @@ export interface MyPrStatus {
   since: string | null;
   /** Set when it's part of a stack of your PRs: the PR it's stacked on (none for the bottom one), its depth, and the stack's size. */
   stack?: { on?: number; depth: number; size: number };
+  /** Approved, CI green (or none), no changes asked since the last push, not a draft, and not stacked on another of your PRs: merge it. */
+  ready?: true;
 }
 
 export interface Ticket {

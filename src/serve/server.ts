@@ -9,7 +9,7 @@ import { assemble, collectInputs, type Inputs, wire } from "../collect";
 import type { Config } from "../config";
 import type { PortName } from "../adapters/types";
 import { SESSIONS_DIR } from "../session-state";
-import type { Snapshot } from "../types";
+import type { PullRequest, Snapshot } from "../types";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
 import { checkForUpdate, headCommit, readUpdateState, type ServeUpdate, serveUpdate, serveUpdateLine, shouldCheck } from "../update";
 import { handle, loadStatic, state, tokenOk } from "./app";
@@ -162,6 +162,9 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const port = opts.port ?? cfg.serve.port;
   const token = loadOrCreateToken();
   const sessions = wire("sessions", cfg.sessions);
+  // A code host that won't wire shows up as a collection error; here it just means no merge button.
+  const codeHost = (() => { try { return wire("codeHost", cfg.codeHost); } catch { return undefined; } })();
+  const merge = codeHost?.adapter.merge;
   const playbookKinds = Object.entries(cfg.playbooks).filter(([, v]) => typeof v === "string" && v).map(([k]) => k);
 
   const updateChecksOff = !cfg.updateCheck || !!process.env.WORK_NO_UPDATE_CHECK;
@@ -185,6 +188,13 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     },
     openUrl: async (url: string) => (await openLink(url)).note,
     changed: () => setTimeout(() => refresh(["sessions"]), 1_000),
+    // After a merge the PR leaves the list; the next refresh shows that.
+    ...(merge && {
+      mergePr: async (pr: PullRequest) => {
+        await merge(pr, codeHost!.ctx);
+        void refresh(["codeHost"]);
+      },
+    }),
     update: () => update,
   };
 

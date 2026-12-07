@@ -52,5 +52,8 @@ export function githubAdapter(opts: AdapterOptions): CodeHost {
       ]);
       return { myPrs: mine.prs, reviewRequests: requested.prs, viewer: mine.viewer ?? requested.viewer };
     },
+    async merge(pr, ctx) {
+      await run(["gh", "pr", "merge", pr.url, "--squash"], { env: ctx.env, timeoutMs: 60_000 });
+    },
   };
 }

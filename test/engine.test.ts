@@ -316,6 +316,41 @@ describe("myPrStatus", () => {
     test("is ready to merge", () => {
       expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED" })).status).toBe("approved, ready to merge");
     });
+
+    test("is marked ready", () => {
+      expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS" })).ready).toBe(true);
+    });
+  });
+
+  describe("approved in a repo with no CI", () => {
+    test("is marked ready", () => {
+      expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: null })).ready).toBe(true);
+    });
+  });
+
+  describe("approved while CI is still running", () => {
+    test("isn't marked ready", () => {
+      expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "PENDING" })).ready).toBeUndefined();
+    });
+  });
+
+  describe("approved with failing CI", () => {
+    test("isn't marked ready", () => {
+      expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "FAILURE" })).ready).toBeUndefined();
+    });
+  });
+
+  describe("approved but still a draft", () => {
+    test("isn't marked ready", () => {
+      expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS", draft: true })).ready).toBeUndefined();
+    });
+  });
+
+  describe("approved, then changes requested since the last push", () => {
+    test("isn't marked ready", () => {
+      const reviews = [{ author: "rev", state: "CHANGES_REQUESTED", submittedAt: "2026-11-30T00:00:00Z" }];
+      expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS", reviews })).ready).toBeUndefined();
+    });
   });
 });
 
@@ -472,6 +507,54 @@ describe("groupStacks", () => {
     itemKey: branch, pr: pr({ number, branch, base, url: `https://gh/pr/${number}` }), status: "review pending", waitingOn: "reviewers", since: "2026-11-29T00:00:00Z", ...over,
   });
   const numbers = (ps: MyPrStatus[]) => ps.map((p) => p.pr.number);
+
+  describe("a PR ready to merge among others", () => {
+    let out: MyPrStatus[];
+
+    beforeEach(() => {
+      out = groupStacks([
+        mine(1, "a", "main", { waitingOn: "me", since: null }),
+        mine(2, "b", "main"),
+        mine(3, "c", "main", { waitingOn: "me", since: null, ready: true }),
+      ]);
+    });
+
+    test("puts the ready one first, even before your other moves", () => {
+      expect(numbers(out)).toEqual([3, 1, 2]);
+    });
+  });
+
+  describe("a ready PR stacked on another of yours", () => {
+    let out: MyPrStatus[];
+
+    beforeEach(() => {
+      out = groupStacks([mine(1, "a", "main"), mine(2, "b", "a", { waitingOn: "me", since: null, ready: true })]);
+    });
+
+    test("isn't ready, since it would merge into the PR below it", () => {
+      expect(out.find((p) => p.pr.number === 2)?.ready).toBeUndefined();
+    });
+  });
+
+  describe("a stack whose bottom PR is ready", () => {
+    let out: MyPrStatus[];
+
+    beforeEach(() => {
+      out = groupStacks([
+        mine(9, "lone", "main", { waitingOn: "me", since: null }),
+        mine(1, "a", "main", { waitingOn: "me", since: null, ready: true }),
+        mine(2, "b", "a"),
+      ]);
+    });
+
+    test("keeps the bottom ready", () => {
+      expect(out.find((p) => p.pr.number === 1)?.ready).toBe(true);
+    });
+
+    test("moves the whole stack to the top, still together", () => {
+      expect(numbers(out)).toEqual([1, 2, 9]);
+    });
+  });
 
   describe("a stack of three and a lone PR", () => {
     let out: MyPrStatus[];

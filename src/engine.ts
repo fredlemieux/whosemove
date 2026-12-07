@@ -48,7 +48,8 @@ export function myPrStatus(itemKey: string, pr: PullRequest): MyPrStatus {
   if (pr.draft) return { ...base, status: `draft${ci}`, waitingOn: "me", since: null };
   if (blockers.length) return { ...base, status: `changes requested by ${who(blockers)}${ci}`, waitingOn: "me", since: null };
   if (pr.reviewDecision === "APPROVED") {
-    return { ...base, status: failing(pr) ? "approved · CI failing" : "approved, ready to merge", waitingOn: "me", since: null };
+    const green = pr.ci === "SUCCESS" || pr.ci === null;
+    return { ...base, status: failing(pr) ? "approved · CI failing" : "approved, ready to merge", waitingOn: "me", since: null, ...(green && { ready: true as const }) };
   }
   if (failing(pr)) return { ...base, status: `CI failing, fix before review`, waitingOn: "me", since: null };
   const reviewed = pr.reviews.map((r) => r.submittedAt).sort().at(-1);
@@ -231,15 +232,23 @@ export function buildSnapshot(raw: RawInputs): { items: WorkItem[]; needs: Need[
   return { items: all, needs, myPrs };
 }
 
-/** Your move first, then the longest wait. */
+/** Ready to merge first, then your move, then the longest wait. */
 const prOrder = (a: MyPrStatus, b: MyPrStatus) =>
-  a.waitingOn !== b.waitingOn ? (a.waitingOn === "me" ? -1 : 1) : (a.since ?? "").localeCompare(b.since ?? "");
+  !!a.ready !== !!b.ready ? (a.ready ? -1 : 1) : a.waitingOn !== b.waitingOn ? (a.waitingOn === "me" ? -1 : 1) : (a.since ?? "").localeCompare(b.since ?? "");
 
 /**
  * Orders your PRs with each stack kept together: a PR whose base is another of your PRs' branches (same
  * repo) sits right under it, bottom of the stack first. A stack takes the place of its most urgent PR.
  */
-export function groupStacks(prs: MyPrStatus[]): MyPrStatus[] {
+export function groupStacks(all: MyPrStatus[]): MyPrStatus[] {
+  // A PR stacked on another of yours would merge into that one's branch, so only the bottom of a stack is ready.
+  const heads = new Set(all.map((p) => `${p.pr.repo}:${p.pr.branch}`));
+  const stacked = (p: MyPrStatus) => !!p.pr.base && p.pr.base !== p.pr.branch && heads.has(`${p.pr.repo}:${p.pr.base}`);
+  const prs = all.map((p) => {
+    if (!p.ready || !stacked(p)) return p;
+    const { ready: _, ...rest } = p;
+    return rest;
+  });
   const byHead = new Map(prs.map((p) => [`${p.pr.repo}:${p.pr.branch}`, p]));
   const parentOf = (p: MyPrStatus) => {
     const parent = p.pr.base ? byHead.get(`${p.pr.repo}:${p.pr.base}`) : undefined;

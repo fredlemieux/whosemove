@@ -310,6 +310,31 @@ function newAgentChip(target) {
   return chip;
 }
 
+// Merging can't be undone, so it takes a second tap, like starting a new agent.
+function mergeChip(pr) {
+  const chip = el("span", "row-chip merge", "Squash & merge");
+  let armed;
+  chip.onclick = async (e) => {
+    e.stopPropagation();
+    if (!armed) {
+      chip.textContent = "Tap again to merge";
+      chip.classList.add("armed");
+      armed = setTimeout(() => {
+        armed = undefined;
+        chip.textContent = "Squash & merge";
+        chip.classList.remove("armed");
+      }, 3000);
+      return;
+    }
+    clearTimeout(armed);
+    armed = undefined;
+    toast(`Merging #${pr.number}…`);
+    const r = await api("/api/merge", { pr: pr.number, repo: pr.repo });
+    toast(r.ok ? `Merged #${pr.number}` : r.error ?? "Couldn't merge it", !r.ok);
+  };
+  return chip;
+}
+
 function renderNeeds(snap) {
   const needs = snap.needs
     .filter((n) => n.kind !== "agent" && n.kind !== "stale")
@@ -322,7 +347,7 @@ function renderPrs(snap) {
   heading("prs-h", "Your PRs", !!filter?.prs);
   const rows = snap.myPrs.filter((p) => !filter?.prs || p.waitingOn === filter.prs).map((p) => {
     const depth = p.stack?.depth ?? 0;
-    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}`);
+    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}`);
     if (depth) t.style.marginLeft = `${Math.min(depth, 4) * 28}px`;
     // The PR's own title says what it is; its status says what's next.
     const text = el("div", "pr-text");
@@ -346,6 +371,7 @@ function renderPrs(snap) {
       };
       t.append(chip);
     }
+    if (p.ready && state.can?.merge) t.append(mergeChip(p.pr));
     return t;
   });
   $("prs").replaceChildren(...(rows.length ? rows : [el("div", "empty", "No open PRs.")]));

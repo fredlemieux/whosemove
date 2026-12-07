@@ -217,6 +217,56 @@ describe("work serve API", () => {
     });
   });
 
+  describe("POST /api/merge", () => {
+    const mine = (over: object = {}) => ({
+      itemKey: "ABC-1", pr: { number: 8649, title: "t", url: "https://github.com/acme/app/pull/8649", repo: "acme/app", author: "me" } as never,
+      status: "approved, ready to merge", waitingOn: "me" as const, since: null, ready: true as const, ...over,
+    });
+
+    beforeEach(() => {
+      deps.snapshot = () => ({ ...snap([]), myPrs: [mine()] });
+      deps.mergePr = async (pr) => void calls.push(["merge", pr.url]);
+    });
+
+    test("merges a ready PR of yours", async () => {
+      await req("POST", "/api/merge", { pr: 8649, repo: "acme/app" });
+      expect(calls).toEqual([["merge", "https://github.com/acme/app/pull/8649"]]);
+    });
+
+    test("refuses the same number in another repo", async () => {
+      expect((await req("POST", "/api/merge", { pr: 8649, repo: "acme/other" })).status).toBe(404);
+    });
+
+    describe("a PR that isn't ready", () => {
+      beforeEach(() => {
+        deps.snapshot = () => ({ ...snap([]), myPrs: [mine({ ready: undefined, status: "approved · CI failing" })] });
+      });
+
+      test("is refused", async () => {
+        expect((await req("POST", "/api/merge", { pr: 8649, repo: "acme/app" })).status).toBe(409);
+      });
+
+      test("isn't merged", async () => {
+        await req("POST", "/api/merge", { pr: 8649, repo: "acme/app" });
+        expect(calls).toEqual([]);
+      });
+    });
+
+    describe("with a code host that can't merge", () => {
+      beforeEach(() => {
+        deps.mergePr = undefined;
+      });
+
+      test("answers that it can't", async () => {
+        expect((await req("POST", "/api/merge", { pr: 8649, repo: "acme/app" })).status).toBe(501);
+      });
+
+      test("tells the dashboard to show no merge button", async () => {
+        expect((await (await req("GET", "/api/state")).json()).can.merge).toBe(false);
+      });
+    });
+  });
+
   describe("POST /api/focus", () => {
     test("focuses the session's tab", async () => {
       await req("POST", "/api/focus", { session: "SF-1" });
