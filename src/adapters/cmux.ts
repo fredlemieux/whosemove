@@ -62,6 +62,15 @@ export function cleanTitle(title: string): string {
 }
 
 /** Every tab's title by surface id, from `cmux --json tree --id-format both`. */
+/** The id of the cmux window holding a workspace (by ref or id), from `cmux --json tree`. */
+export function windowOf(tree: unknown, workspace: string): string | undefined {
+  const windows = (tree as { windows?: { id?: string; workspaces?: { id?: string; ref?: string }[] }[] })?.windows ?? [];
+  return windows.find((w) => w.workspaces?.some((ws) => ws.ref === workspace || ws.id === workspace))?.id;
+}
+
+/** The command that brings the cmux app to the front on macOS (no Apple events, so no permission prompt). */
+export const activateCommand = (env: Record<string, string | undefined>) => ["open", "-b", env.CMUX_BUNDLE_ID || "com.cmuxterm.app"];
+
 export function tabTitles(tree: unknown): Map<string, string> {
   const out = new Map<string, string>();
   const walk = (v: unknown): void => {
@@ -147,6 +156,14 @@ export function cmuxAdapter(opts: AdapterOptions): SessionSource {
       await run(["cmux", "select-workspace", "--workspace", ref], { env: ctx.env });
       // Several agents can share a workspace: bring the right tab forward too.
       if (surface) await run(["cmux", "focus-panel", "--panel", surface, "--workspace", ref], { env: ctx.env });
+      // Selecting only changes what cmux shows: bring the workspace's window, then cmux itself, to the front.
+      try {
+        const win = windowOf(JSON.parse(await run(["cmux", "--json", "tree", "--id-format", "both"], { env: ctx.env })), ref);
+        if (win) await run(["cmux", "focus-window", "--window", win], { env: ctx.env });
+      } catch {
+        // can't tell which window: cmux keeps showing the one it has
+      }
+      if (process.platform === "darwin") await run(activateCommand(ctx.env)).catch(() => {});
     },
     async read(ref, ctx, surface, lines) {
       return run(["cmux", "read-screen", "--workspace", ref, ...(surface ? ["--surface", surface] : []), "--lines", String(lines)], { env: ctx.env });

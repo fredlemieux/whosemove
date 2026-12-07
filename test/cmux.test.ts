@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { agentInForeground, tabTtys, type CmuxNotification, cleanTitle, liveStates, mergeSessions, parseCreatedRef, tabTitles, waitingWorkspaces } from "../src/adapters/cmux";
+import { activateCommand, agentInForeground, windowOf, tabTtys, type CmuxNotification, cleanTitle, liveStates, mergeSessions, parseCreatedRef, tabTitles, waitingWorkspaces } from "../src/adapters/cmux";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const HOUR = 3_600_000;
@@ -196,5 +196,31 @@ describe("tabTtys", () => {
   test("maps each tab to its terminal", () => {
     const tree = { windows: [{ panes: [{ surfaces: [{ ref: "surface:1", id: "SF-1", tty: "ttys001" }] }] }] };
     expect(tabTtys(tree).get("SF-1")).toBe("ttys001");
+  });
+});
+
+describe("windowOf", () => {
+  const tree = { windows: [{ id: "W1", workspaces: [{ id: "A", ref: "workspace:1" }] }, { id: "W2", workspaces: [{ id: "B", ref: "workspace:2" }] }] };
+
+  test("finds the window holding a workspace by ref", () => {
+    expect(windowOf(tree, "workspace:2")).toBe("W2");
+  });
+
+  test("finds the window holding a workspace by id", () => {
+    expect(windowOf(tree, "A")).toBe("W1");
+  });
+
+  test("finds nothing for an unknown workspace", () => {
+    expect(windowOf(tree, "workspace:9")).toBeUndefined();
+  });
+});
+
+describe("activateCommand", () => {
+  test("brings the cmux build that's running to the front", () => {
+    expect(activateCommand({ CMUX_BUNDLE_ID: "com.cmuxterm.app.nightly" })).toEqual(["open", "-b", "com.cmuxterm.app.nightly"]);
+  });
+
+  test("falls back to the released cmux", () => {
+    expect(activateCommand({})).toEqual(["open", "-b", "com.cmuxterm.app"]);
   });
 });
