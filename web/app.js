@@ -85,14 +85,18 @@ function destination(n) {
   return t === "url" ? (first.links?.pr ? "→ PR" : "→ link") : t === "workspace" ? "→ agent" : "→ worktree";
 }
 
-// The agents on an item that can be opened (in a cmux workspace, or an app's live workspace), most needing you first:
-// waiting, then working, then idle, then by when their state last changed. The server ranks them the same way.
+// Every agent on an item except ones in an archived app workspace, most needing you first: waiting, then working,
+// then idle, then by when their state last changed. The server ranks them the same way. An agent in a plain terminal
+// counts too, so a duplicate there still shows, even though it can only be named, not opened.
 const agentRank = (s) => (s.waiting ? 2 : s.state === "working" ? 1 : 0);
 function agentsOn(itemKey) {
   const ss = state.snapshot.items.find((i) => i.key === itemKey)?.sessions ?? [];
   const at = (s) => (s.updatedAt ? Date.parse(s.updatedAt) || 0 : 0);
-  return ss.filter((s) => s.workspaceRef || (s.app && !s.app.archived)).sort((a, b) => agentRank(b) - agentRank(a) || at(b) - at(a));
+  return ss.filter((s) => !s.app?.archived).sort((a, b) => agentRank(b) - agentRank(a) || at(b) - at(a));
 }
+
+// Whether `work go -s` can go to this agent: it's in a cmux workspace or an app's live workspace.
+const canOpen = (s) => !!(s.workspaceRef || (s.app && !s.app.archived));
 
 // "Agent", or "Agent ×2" when there's more than one, so a duplicate is visible without tapping.
 const agentLabel = (agents, base = "Agent") => (agents.length > 1 ? `${base} ×${agents.length}` : base);
@@ -196,6 +200,7 @@ function agentTile(s, quiet = false) {
   const top = el("div", "top");
   top.append(el("span", "badge", badge), el("span", "title", s.title || s.cwd));
   if (s.app) top.append(el("span", "app", s.app.name));
+  else if (s.source === "hook" && !s.workspaceRef) top.append(el("span", "app", "outside cmux"));
   if (s.updatedAt) {
     const ago = since(s.updatedAt);
     top.append(el("span", "when", s.waiting ? `waiting ${ago}` : ago === "now" ? "just now" : `${ago} ago`));
@@ -254,6 +259,7 @@ function needTile(n) {
     agent.onclick = (e) => {
       e.stopPropagation();
       if (agents.length > 1) openPicker(n.itemKey, agents, target);
+      else if (existing && !canOpen(agents[0])) openAgent(agents[0]); // says where it runs
       else go(target, true);
     };
     if (existing) chips.append(newAgentChip(target));
