@@ -351,7 +351,19 @@ describe("myPrStatus", () => {
     });
 
     test("says what holds it", () => {
-      expect(blocked().status).toBe("approved · blocked by a required check or an open thread");
+      expect(blocked().status).toBe("approved · blocked by a required check");
+    });
+  });
+
+  describe("approved and green, but GitHub blocks it for unresolved comments", () => {
+    const held = (openThreads: number) => myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS", mergeState: "BLOCKED", openThreads }));
+
+    test("says how many to resolve", () => {
+      expect(held(3).status).toBe("approved · 3 comments to resolve");
+    });
+
+    test("says one in the singular", () => {
+      expect(held(1).status).toBe("approved · 1 comment to resolve");
     });
   });
 

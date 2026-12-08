@@ -39,11 +39,13 @@ export function blockingChanges(pr: PullRequest): string[] {
 
 const failing = (pr: PullRequest) => pr.ci === "FAILURE" || pr.ci === "ERROR";
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 /** Why the code host won't merge it yet, by its own merge state; undefined when it would (or the host doesn't say). */
 function hostHolds(pr: PullRequest): string | undefined {
   switch (pr.mergeState) {
     case undefined: case "CLEAN": case "HAS_HOOKS": return undefined;
-    case "BLOCKED": return "blocked by a required check or an open thread";
+    case "BLOCKED": return pr.openThreads ? `${plural(pr.openThreads, "comment")} to resolve` : "blocked by a required check";
     case "DIRTY": return "has merge conflicts";
     case "BEHIND": return "behind its base branch";
     case "UNKNOWN": return "GitHub is still checking if it can merge";

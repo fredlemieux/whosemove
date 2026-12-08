@@ -347,13 +347,19 @@ function renderPrs(snap) {
   heading("prs-h", "Your PRs", !!filter?.prs);
   const rows = snap.myPrs.filter((p) => !filter?.prs || p.waitingOn === filter.prs).map((p) => {
     const depth = p.stack?.depth ?? 0;
-    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${p.pr.ci === "FAILURE" || p.pr.ci === "ERROR" ? " failing" : ""}`);
+    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${p.pr.ci === "FAILURE" || p.pr.ci === "ERROR" ? " failing" : ""}${p.pr.openThreads ? " threads" : ""}`);
     if (depth) t.style.marginLeft = `${Math.min(depth, 4) * 28}px`;
     // The PR's own title says what it is; its status says what's next.
     const text = el("div", "pr-text");
     const status = p.pr.draft ? p.status.replace(/^draft(\s*·\s*)?/, "") : p.status; // DRAFT has its own tag
     text.append(el("span", "pr-title", p.pr.title));
-    if (status) text.append(el("span", "pr-status", status));
+    // Unresolved review comments get their own line part, in orange like the row's outline.
+    const open = p.pr.openThreads ? `${p.pr.openThreads} unresolved comment${p.pr.openThreads === 1 ? "" : "s"}` : "";
+    if (status || open) {
+      const line = el("span", "pr-status", status);
+      if (open && !status.includes("to resolve")) line.append(el("span", "open-threads", `${status ? " · " : ""}${open}`));
+      text.append(line);
+    }
     t.append(el("span", "badge", p.waitingOn === "me" ? "YOU" : "THEM"), el("span", "key", `#${p.pr.number}`));
     if (p.stack) t.append(el("span", "stack", p.stack.on ? `↳ on #${p.stack.on}` : `Stack of ${p.stack.size}`));
     if (p.pr.draft) t.append(el("span", "draft", "DRAFT"));
