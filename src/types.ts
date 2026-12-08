@@ -42,6 +42,8 @@ export interface PullRequest {
    * BEHIND, UNSTABLE, HAS_HOOKS, UNKNOWN). It sees what the checks list can't, like a required check that never reported.
    */
   mergeState?: string;
+  /** The repo's default branch, when the code host says. Only a PR into it is offered a merge button. */
+  defaultBranch?: string;
   /** Review comment threads nobody has resolved yet, when the code host says. */
   openThreads?: number;
 }

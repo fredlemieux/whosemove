@@ -373,6 +373,24 @@ describe("myPrStatus", () => {
     });
   });
 
+  describe("approved and green, but built on a branch other than the default (maybe a colleague's PR)", () => {
+    const onOther = () => myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS", mergeState: "CLEAN", base: "their-feature", defaultBranch: "main" }));
+
+    test("isn't marked ready", () => {
+      expect(onOther().ready).toBeUndefined();
+    });
+
+    test("says where it merges", () => {
+      expect(onOther().status).toBe("approved · merges into their-feature, not main");
+    });
+  });
+
+  describe("approved and green, into the default branch", () => {
+    test("is marked ready", () => {
+      expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS", mergeState: "CLEAN", base: "main", defaultBranch: "main" })).ready).toBe(true);
+    });
+  });
+
   describe("approved and green, and GitHub would merge it", () => {
     test("is marked ready", () => {
       expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS", mergeState: "CLEAN" })).ready).toBe(true);

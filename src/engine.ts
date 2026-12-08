@@ -65,6 +65,9 @@ export function myPrStatus(itemKey: string, pr: PullRequest): MyPrStatus {
     const done = { ...base, waitingOn: "me" as const, since: null };
     if (failing(pr)) return { ...done, status: "approved · CI failing" };
     if (pr.ci !== "SUCCESS" && pr.ci !== null) return { ...done, status: "approved · CI running" };
+    // Merging a PR in a stack also merges every open PR below it, which may not be yours or ready; into the
+    // default branch, there's nothing below.
+    if (pr.defaultBranch && pr.base && pr.base !== pr.defaultBranch) return { ...done, status: `approved · merges into ${pr.base}, not ${pr.defaultBranch}` };
     const held = hostHolds(pr);
     if (held) return { ...done, status: `approved · ${held}` };
     return { ...done, status: "approved, ready to merge", ready: true };

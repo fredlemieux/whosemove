@@ -4,7 +4,7 @@ import type { AdapterContext, AdapterOptions, CodeHost, MergeOutcome } from "./t
 
 const PR_FIELDS = `
   number title url isDraft headRefName baseRefName updatedAt reviewDecision mergeStateStatus
-  author{login} repository{nameWithOwner}
+  author{login} repository{nameWithOwner defaultBranchRef{name}}
   commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state}}}}
   latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login} ... on Team{slug} ... on Bot{login}}}}
@@ -46,6 +46,7 @@ function toPr(n: any): PullRequest {
         .map((r: any) => r.requestedReviewer?.login ?? (r.requestedReviewer?.slug ? `@${r.requestedReviewer.slug}` : ""))
         .filter(Boolean),
     ...(n.mergeStateStatus ? { mergeState: n.mergeStateStatus } : {}),
+    ...(n.repository.defaultBranchRef?.name ? { defaultBranch: n.repository.defaultBranchRef.name } : {}),
     ...(n.reviewThreads ? { openThreads: n.reviewThreads.nodes.filter((t: any) => !t.isResolved).length } : {}),
   };
 }
