@@ -37,6 +37,11 @@ export interface PullRequest {
   lastCommitAt: string | null;
   /** Pending review requests (users or teams). */
   requestedReviewers: string[];
+  /**
+   * The code host's own word on whether it would merge now (GitHub's mergeStateStatus: CLEAN, BLOCKED, DIRTY,
+   * BEHIND, UNSTABLE, HAS_HOOKS, UNKNOWN). It sees what the checks list can't, like a required check that never reported.
+   */
+  mergeState?: string;
 }
 
 export interface MyPrStatus {

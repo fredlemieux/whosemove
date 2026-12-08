@@ -142,6 +142,11 @@ describe("buildSnapshot", () => {
   });
 
   describe("merge readiness", () => {
+    test("does not offer merge for an approved, green PR that GitHub blocks", () => {
+      const { needs } = buildSnapshot(inputs({ myPrs: [pr({ reviewDecision: "APPROVED", ci: "SUCCESS", mergeState: "BLOCKED" })] }));
+      expect(needs.map((n) => n.kind)).not.toContain("merge");
+    });
+
     test("does not offer merge for an approved PR with failing CI", () => {
       const { needs } = buildSnapshot(inputs({ myPrs: [pr({ reviewDecision: "APPROVED", ci: "FAILURE" })] }));
       expect(needs.map((n) => n.kind)).not.toContain("merge");
@@ -331,6 +336,34 @@ describe("myPrStatus", () => {
   describe("approved while CI is still running", () => {
     test("isn't marked ready", () => {
       expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "PENDING" })).ready).toBeUndefined();
+    });
+
+    test("says CI is running", () => {
+      expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "PENDING" })).status).toBe("approved · CI running");
+    });
+  });
+
+  describe("approved and green, but GitHub blocks the merge (a required check never reported)", () => {
+    const blocked = () => myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS", mergeState: "BLOCKED" }));
+
+    test("isn't marked ready", () => {
+      expect(blocked().ready).toBeUndefined();
+    });
+
+    test("says what holds it", () => {
+      expect(blocked().status).toBe("approved · blocked by a required check or an open thread");
+    });
+  });
+
+  describe("approved and green, with merge conflicts", () => {
+    test("says so", () => {
+      expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS", mergeState: "DIRTY" })).status).toBe("approved · has merge conflicts");
+    });
+  });
+
+  describe("approved and green, and GitHub would merge it", () => {
+    test("is marked ready", () => {
+      expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS", mergeState: "CLEAN" })).ready).toBe(true);
     });
   });
 

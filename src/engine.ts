@@ -39,6 +39,18 @@ export function blockingChanges(pr: PullRequest): string[] {
 
 const failing = (pr: PullRequest) => pr.ci === "FAILURE" || pr.ci === "ERROR";
 
+/** Why the code host won't merge it yet, by its own merge state; undefined when it would (or the host doesn't say). */
+function hostHolds(pr: PullRequest): string | undefined {
+  switch (pr.mergeState) {
+    case undefined: case "CLEAN": case "HAS_HOOKS": return undefined;
+    case "BLOCKED": return "blocked by a required check or an open thread";
+    case "DIRTY": return "has merge conflicts";
+    case "BEHIND": return "behind its base branch";
+    case "UNKNOWN": return "GitHub is still checking if it can merge";
+    default: return `can't merge yet (${pr.mergeState.toLowerCase()})`;
+  }
+}
+
 /** One-line status of my own PR and whose move it is. */
 export function myPrStatus(itemKey: string, pr: PullRequest): MyPrStatus {
   const base = { itemKey, pr };
@@ -48,8 +60,12 @@ export function myPrStatus(itemKey: string, pr: PullRequest): MyPrStatus {
   if (pr.draft) return { ...base, status: `draft${ci}`, waitingOn: "me", since: null };
   if (blockers.length) return { ...base, status: `changes requested by ${who(blockers)}${ci}`, waitingOn: "me", since: null };
   if (pr.reviewDecision === "APPROVED") {
-    const green = pr.ci === "SUCCESS" || pr.ci === null;
-    return { ...base, status: failing(pr) ? "approved · CI failing" : "approved, ready to merge", waitingOn: "me", since: null, ...(green && { ready: true as const }) };
+    const done = { ...base, waitingOn: "me" as const, since: null };
+    if (failing(pr)) return { ...done, status: "approved · CI failing" };
+    if (pr.ci !== "SUCCESS" && pr.ci !== null) return { ...done, status: "approved · CI running" };
+    const held = hostHolds(pr);
+    if (held) return { ...done, status: `approved · ${held}` };
+    return { ...done, status: "approved, ready to merge", ready: true };
   }
   if (failing(pr)) return { ...base, status: `CI failing, fix before review`, waitingOn: "me", since: null };
   const reviewed = pr.reviews.map((r) => r.submittedAt).sort().at(-1);
@@ -135,7 +151,7 @@ function prNeeds(item: WorkItem, pr: PullRequest, ticket: string | undefined): N
   if (pr.ci === "FAILURE" || pr.ci === "ERROR") {
     out.push({ kind: "ci", priority: 3, itemKey: item.key, summary: item.title, detail: `${label} CI failing`, links, target: workspaceTarget(item) ?? toPr });
   }
-  if (pr.reviewDecision === "APPROVED" && (pr.ci === "SUCCESS" || pr.ci === null)) {
+  if (pr.reviewDecision === "APPROVED" && (pr.ci === "SUCCESS" || pr.ci === null) && !hostHolds(pr)) {
     out.push({ kind: "merge", priority: 5, itemKey: item.key, summary: item.title, detail: `${label} approved, green`, links, target: toPr });
   }
   return out;

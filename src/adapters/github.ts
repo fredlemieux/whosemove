@@ -3,7 +3,7 @@ import { run } from "./exec";
 import type { AdapterContext, AdapterOptions, CodeHost } from "./types";
 
 const PR_FIELDS = `
-  number title url isDraft headRefName baseRefName updatedAt reviewDecision
+  number title url isDraft headRefName baseRefName updatedAt reviewDecision mergeStateStatus
   author{login} repository{nameWithOwner}
   commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state}}}}
   latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}}
@@ -44,6 +44,7 @@ function toPr(n: any): PullRequest {
       requestedReviewers: (n.reviewRequests?.nodes ?? [])
         .map((r: any) => r.requestedReviewer?.login ?? (r.requestedReviewer?.slug ? `@${r.requestedReviewer.slug}` : ""))
         .filter(Boolean),
+    ...(n.mergeStateStatus ? { mergeState: n.mergeStateStatus } : {}),
   };
 }
 
