@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { GoResult } from "../actions";
 import { isAppUrl } from "../adapters/apps";
 import type { Wired } from "../collect";
+import type { MergeOutcome } from "../adapters/types";
 import type { PullRequest, Session, Snapshot } from "../types";
 import type { ServeUpdate } from "../update";
 
@@ -32,7 +33,7 @@ export interface ServeDeps {
   /** Opens a link on the Mac; resolves to a note for the person when it couldn't do it the best way. */
   openUrl(url: string): Promise<string | undefined | void>;
   /** Squash-merges one of your PRs, when the code host can; absent, the dashboard offers no merge button. */
-  mergePr?(pr: PullRequest): Promise<{ ok: true } | { ok: false; reason: string }>;
+  mergePr?(pr: PullRequest): Promise<{ ok: true; outcome: MergeOutcome } | { ok: false; reason: string }>;
   /** Called after an action that may have changed sessions. */
   changed(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
@@ -224,7 +225,7 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         if (!deps.mergePr) return fail(501, "this code host can't merge");
         const r = await deps.mergePr(p.pr);
         if (!r.ok) return fail(409, `Not merged: ${r.reason}`);
-        return json({ ok: true, url: p.pr.url });
+        return json({ ok: true, url: p.pr.url, outcome: r.outcome });
       }
 
       case "POST /api/focus": {

@@ -330,7 +330,8 @@ function mergeChip(pr) {
     armed = undefined;
     toast(`Merging #${pr.number}…`);
     const r = await api("/api/merge", { pr: pr.number, repo: pr.repo });
-    toast(r.ok ? `Merged #${pr.number}` : r.error ?? "Couldn't merge it", !r.ok);
+    const done = { merged: `Merged #${pr.number}`, queued: `#${pr.number} joined the merge queue`, pending: `GitHub is still merging #${pr.number}` };
+    toast(r.ok ? done[r.outcome] ?? `Merged #${pr.number}` : r.error ?? "Couldn't merge it", !r.ok);
   };
   return chip;
 }

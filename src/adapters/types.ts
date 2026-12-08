@@ -18,13 +18,19 @@ export interface WorktreeSource {
   collect(ctx: AdapterContext): Promise<Worktree[]>;
 }
 
+export type MergeOutcome = "merged" | "queued" | "pending";
+
 export interface CodeHost {
   /** viewer = my login, when the host can say; it sharpens whose-move for reviews. */
   collect(ctx: AdapterContext): Promise<{ myPrs: PullRequest[]; reviewRequests: PullRequest[]; viewer?: string }>;
   /** A PR as it is right now, its head commit, and the CI state of its base branch. Needed, with merge, for the merge button. */
   latest?(pr: PullRequest, ctx: AdapterContext): Promise<{ pr: PullRequest; head: string; baseCi: CiState }>;
-  /** Squash-merges a PR, only if its head is still `head`. Optional: without it the dashboard offers no merge button. */
-  merge?(pr: PullRequest, ctx: AdapterContext, head: string): Promise<void>;
+  /**
+   * Squash-merges a PR, only if its head is still `head`, and says how it went: merged, joined a merge queue, or
+   * still going when it stopped waiting. Throws with the host's reason when it fails. Optional: without it the
+   * dashboard offers no merge button.
+   */
+  merge?(pr: PullRequest, ctx: AdapterContext, head: string): Promise<MergeOutcome>;
 }
 
 export interface TicketSource {

@@ -225,12 +225,17 @@ describe("work serve API", () => {
 
     beforeEach(() => {
       deps.snapshot = () => ({ ...snap([]), myPrs: [mine()] });
-      deps.mergePr = async (pr) => (calls.push(["merge", pr.url]), { ok: true });
+      deps.mergePr = async (pr) => (calls.push(["merge", pr.url]), { ok: true, outcome: "queued" });
     });
 
     test("merges a ready PR of yours", async () => {
       await req("POST", "/api/merge", { pr: 8649, repo: "acme/app" });
       expect(calls).toEqual([["merge", "https://github.com/acme/app/pull/8649"]]);
+    });
+
+    test("says how the merge went", async () => {
+      const r = await (await req("POST", "/api/merge", { pr: 8649, repo: "acme/app" })).json();
+      expect(r.outcome).toBe("queued");
     });
 
     test("refuses the same number in another repo", async () => {

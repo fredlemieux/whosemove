@@ -1,6 +1,6 @@
 import type { CiState, PullRequest } from "../types";
 import { run } from "./exec";
-import type { AdapterContext, AdapterOptions, CodeHost } from "./types";
+import type { AdapterContext, AdapterOptions, CodeHost, MergeOutcome } from "./types";
 
 const PR_FIELDS = `
   number title url isDraft headRefName baseRefName updatedAt reviewDecision mergeStateStatus
@@ -76,9 +76,41 @@ export function githubAdapter(opts: AdapterOptions): CodeHost {
       return { myPrs: mine.prs, reviewRequests: requested.prs, viewer: mine.viewer ?? requested.viewer };
     },
     latest: (pr, ctx) => latest(pr, ctx.env),
-    async merge(pr, ctx, head) {
-      // --match-head-commit: if anything was pushed since it was checked, GitHub refuses rather than merging unchecked code.
-      await run(["gh", "pr", "merge", pr.url, "--squash", "--match-head-commit", head], { env: ctx.env, timeoutMs: 60_000 });
-    },
+    merge: (pr, ctx, head) =>
+      mergeAsync(pr, head, { api: (args) => run(["gh", "api", ...args], { env: ctx.env, timeoutMs: 30_000 }) }),
   };
+}
+
+export interface MergeAsyncDeps {
+  /** Runs `gh api` with these arguments and returns its output; throws on an error response. */
+  api(args: string[]): Promise<string>;
+  sleep?(ms: number): Promise<void>;
+  now?(): number;
+  /** How long to keep asking about a merge GitHub is still doing. */
+  waitMs?: number;
+}
+
+/**
+ * Squash-merges through GitHub's asynchronous merge API, the one that works for every PR: GitHub requires it for a
+ * PR in a stack, and it uses the branch's merge queue when there is one. `sha` pins the commit that was checked,
+ * so a push since then cancels the merge. GitHub answers pending, merged, enqueued or failed; while pending, asks again.
+ * In a stack it would also merge the open PRs below; the dashboard only offers the bottom one, which has none.
+ */
+export async function mergeAsync(pr: PullRequest, head: string, deps: MergeAsyncDeps): Promise<MergeOutcome> {
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = deps.now ?? Date.now;
+  const path = `repos/${pr.repo}/pulls/${pr.number}/merge-async`;
+  let r = JSON.parse(await deps.api(["-X", "PUT", path, "-f", "merge_method=squash", "-f", `sha=${head}`]));
+  const uuid = r.details?.uuid;
+  const until = now() + (deps.waitMs ?? 90_000);
+  while (r.status === "pending" && uuid && now() < until) {
+    await sleep(3_000);
+    r = JSON.parse(await deps.api([`${path}/${uuid}`]));
+  }
+  switch (r.status) {
+    case "merged": return "merged";
+    case "enqueued": return "queued";
+    case "pending": return "pending";
+    default: throw new Error(r.details?.message ?? `GitHub couldn't merge it (${r.status ?? "no answer"})`);
+  }
 }
