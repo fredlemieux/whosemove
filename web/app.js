@@ -288,8 +288,8 @@ function relatedPr(n) {
 }
 
 // Starting an agent can check out a worktree, so it takes a second tap to confirm.
-function newAgentChip(target) {
-  const chip = el("span", "chip new", "+ New");
+function newAgentChip(target, cls = "chip") {
+  const chip = el("span", `${cls} new`, "+ New");
   let armed;
   chip.onclick = (e) => {
     e.stopPropagation();
@@ -369,6 +369,10 @@ function renderPrs(snap) {
     t.onclick = () => openPr(p.pr.number);
     const agents = agentsOn(p.itemKey);
     const agent = agents[0];
+    // An agent starts with the playbook for this PR's need, or for "waiting" when it has none (as `work go pr:N -s` does).
+    const target = `pr:${p.pr.number}`;
+    const kind = snap.needs.find((n) => n.links?.pr === p.pr.url)?.kind ?? "waiting";
+    const canAgent = state.playbookKinds.includes(kind);
     if (agent) {
       const chip = el("span", `row-chip${agent.waiting ? " waiting" : ""}${agents.length > 1 ? " several" : ""}`, agentLabel(agents, agent.waiting ? "Agent waiting" : "Agent"));
       chip.onclick = (e) => {
@@ -376,7 +380,15 @@ function renderPrs(snap) {
         if (agents.length > 1) openPicker(p.itemKey, agents, undefined, `#${p.pr.number} ${p.pr.title}`);
         else openAgent(agent);
       };
+      if (canAgent) t.append(newAgentChip(target, "row-chip"));
       t.append(chip);
+    } else if (canAgent) {
+      const start = el("span", "row-chip", "▶ Agent");
+      start.onclick = (e) => {
+        e.stopPropagation();
+        go(target, true);
+      };
+      t.append(start);
     }
     if (p.ready && state.can?.merge) t.append(mergeChip(p.pr));
     return t;
