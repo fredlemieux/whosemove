@@ -61,12 +61,19 @@ describe("mergeAsync", () => {
   });
 
   describe("when the branch has a merge queue", () => {
+    const queued = { ...pr, mergeQueue: true };
+
     beforeEach(() => {
       answers = [{ status: "enqueued", details: { message: "queued" } }];
     });
 
+    test("sends no merge method or commit, which a queue refuses", async () => {
+      await mergeAsync(queued, "HEAD1", deps());
+      expect(calls[0]).toEqual(["-X", "PUT", "repos/acme/app/pulls/7/merge-async"]);
+    });
+
     test("says it joined the queue", async () => {
-      expect(await mergeAsync(pr, "HEAD1", deps())).toBe("queued");
+      expect(await mergeAsync(queued, "HEAD1", deps())).toBe("queued");
     });
   });
 

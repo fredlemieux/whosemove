@@ -12,10 +12,14 @@ const PR_FIELDS = `
 
 const QUERY = `query($q:String!){viewer{login} search(query:$q,type:ISSUE,first:100){nodes{... on PullRequest{${PR_FIELDS}}}}}`;
 
-/** One PR as it is now, and the CI state of the branch it merges into (null there means the repo runs no CI). */
-const ONE = `query($owner:String!,$name:String!,$number:Int!,$base:String!){repository(owner:$owner,name:$name){
+/**
+ * One PR as it is now, the CI state of the branch it merges into (null there means the repo runs no CI), and
+ * whether that branch has a merge queue.
+ */
+const ONE = `query($owner:String!,$name:String!,$number:Int!,$base:String!,$branch:String!){repository(owner:$owner,name:$name){
   pullRequest(number:$number){${PR_FIELDS}}
   ref(qualifiedName:$base){target{... on Commit{statusCheckRollup{state}}}}
+  mergeQueue(branch:$branch){url}
 }}`;
 
 async function search(q: string, env?: AdapterContext["env"]): Promise<{ viewer?: string; prs: PullRequest[] }> {
@@ -55,11 +59,11 @@ async function latest(pr: PullRequest, env?: AdapterContext["env"]): Promise<{ p
   const [owner, name] = pr.repo.split("/");
   const out = await run([
     "gh", "api", "graphql", "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${pr.number}`,
-    "-f", `base=refs/heads/${pr.base ?? ""}`, "-f", `query=${ONE}`,
+    "-f", `base=refs/heads/${pr.base ?? ""}`, "-f", `branch=${pr.base ?? ""}`, "-f", `query=${ONE}`,
   ], { env, timeoutMs: 30_000 });
   const repo = JSON.parse(out).data.repository;
   const n = repo.pullRequest;
-  return { pr: toPr(n), head: n.commits.nodes[0]?.commit.oid ?? "", baseCi: repo.ref?.target?.statusCheckRollup?.state ?? null };
+  return { pr: { ...toPr(n), mergeQueue: !!repo.mergeQueue }, head: n.commits.nodes[0]?.commit.oid ?? "", baseCi: repo.ref?.target?.statusCheckRollup?.state ?? null };
 }
 
 /**
@@ -94,14 +98,16 @@ export interface MergeAsyncDeps {
 /**
  * Squash-merges through GitHub's asynchronous merge API, the one that works for every PR: GitHub requires it for a
  * PR in a stack, and it uses the branch's merge queue when there is one. `sha` pins the commit that was checked,
- * so a push since then cancels the merge. GitHub answers pending, merged, enqueued or failed; while pending, asks again.
+ * so a push since then cancels the merge. A merge queue takes neither: it uses its own merge method, and runs the
+ * checks again on what it merges. GitHub answers pending, merged, enqueued or failed; while pending, asks again.
  * In a stack it would also merge the open PRs below; the dashboard only offers the bottom one, which has none.
  */
 export async function mergeAsync(pr: PullRequest, head: string, deps: MergeAsyncDeps): Promise<MergeOutcome> {
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = deps.now ?? Date.now;
   const path = `repos/${pr.repo}/pulls/${pr.number}/merge-async`;
-  let r = JSON.parse(await deps.api(["-X", "PUT", path, "-f", "merge_method=squash", "-f", `sha=${head}`]));
+  const params = pr.mergeQueue ? [] : ["-f", "merge_method=squash", "-f", `sha=${head}`];
+  let r = JSON.parse(await deps.api(["-X", "PUT", path, ...params]));
   const uuid = r.details?.uuid;
   const until = now() + (deps.waitMs ?? 90_000);
   while (r.status === "pending" && uuid && now() < until) {

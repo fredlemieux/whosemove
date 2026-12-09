@@ -200,7 +200,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
           void refresh(["codeHost"]);
           return { ok: false as const, reason: why };
         }
-        const outcome = await merge(pr, codeHost!.ctx, now.head);
+        const outcome = await merge(now.pr, codeHost!.ctx, now.head);
         void refresh(["codeHost"]);
         return { ok: true as const, outcome };
       },

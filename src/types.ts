@@ -46,6 +46,8 @@ export interface PullRequest {
   defaultBranch?: string;
   /** Review comment threads nobody has resolved yet, when the code host says. */
   openThreads?: number;
+  /** Its base branch merges through a merge queue. Only known from a fresh look just before merging. */
+  mergeQueue?: boolean;
 }
 
 export interface MyPrStatus {
