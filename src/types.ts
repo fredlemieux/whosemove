@@ -48,6 +48,8 @@ export interface PullRequest {
   openThreads?: number;
   /** Its base branch merges through a merge queue. Only known from a fresh look just before merging. */
   mergeQueue?: boolean;
+  /** It's already in its branch's merge queue. */
+  inMergeQueue?: boolean;
 }
 
 export interface MyPrStatus {

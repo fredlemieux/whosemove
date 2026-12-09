@@ -147,6 +147,11 @@ describe("buildSnapshot", () => {
       expect(needs.map((n) => n.kind)).not.toContain("merge");
     });
 
+    test("does not offer merge for a PR already in the merge queue", () => {
+      const { needs } = buildSnapshot(inputs({ myPrs: [pr({ reviewDecision: "APPROVED", ci: "SUCCESS", inMergeQueue: true })] }));
+      expect(needs.map((n) => n.kind)).not.toContain("merge");
+    });
+
     test("does not offer merge for an approved PR with failing CI", () => {
       const { needs } = buildSnapshot(inputs({ myPrs: [pr({ reviewDecision: "APPROVED", ci: "FAILURE" })] }));
       expect(needs.map((n) => n.kind)).not.toContain("merge");
@@ -327,6 +332,22 @@ describe("myPrStatus", () => {
     });
   });
 
+  describe("approved and already in the merge queue", () => {
+    const queued = () => myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS", inMergeQueue: true }));
+
+    test("says it's in the merge queue", () => {
+      expect(queued().status).toBe("in the merge queue");
+    });
+
+    test("is not marked ready", () => {
+      expect(queued().ready).toBeUndefined();
+    });
+
+    test("is not my move", () => {
+      expect(queued().waitingOn).toBe("reviewers");
+    });
+  });
+
   describe("approved in a repo with no CI", () => {
     test("is marked ready", () => {
       expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: null })).ready).toBe(true);
@@ -429,6 +450,12 @@ describe("mergeBlocker", () => {
   describe("no CI result, in a repo whose base branch runs CI", () => {
     test("waits for its checks", () => {
       expect(mergeBlocker(approved({ ci: null }), "SUCCESS")).toBe("its checks haven't reported yet");
+    });
+  });
+
+  describe("already in the merge queue", () => {
+    test("won't merge it again", () => {
+      expect(mergeBlocker(approved({ inMergeQueue: true }), "SUCCESS")).toBe("in the merge queue");
     });
   });
 

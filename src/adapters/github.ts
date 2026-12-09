@@ -3,7 +3,7 @@ import { run } from "./exec";
 import type { AdapterContext, AdapterOptions, CodeHost, MergeOutcome } from "./types";
 
 const PR_FIELDS = `
-  number title url isDraft headRefName baseRefName updatedAt reviewDecision mergeStateStatus
+  number title url isDraft headRefName baseRefName updatedAt reviewDecision mergeStateStatus isInMergeQueue
   author{login} repository{nameWithOwner defaultBranchRef{name}}
   commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state}}}}
   latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}}
@@ -51,6 +51,7 @@ function toPr(n: any): PullRequest {
         .filter(Boolean),
     ...(n.mergeStateStatus ? { mergeState: n.mergeStateStatus } : {}),
     ...(n.repository.defaultBranchRef?.name ? { defaultBranch: n.repository.defaultBranchRef.name } : {}),
+    ...(n.isInMergeQueue ? { inMergeQueue: true } : {}),
     ...(n.reviewThreads ? { openThreads: n.reviewThreads.nodes.filter((t: any) => !t.isResolved).length } : {}),
   };
 }

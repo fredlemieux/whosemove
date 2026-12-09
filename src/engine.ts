@@ -59,6 +59,8 @@ export function myPrStatus(itemKey: string, pr: PullRequest): MyPrStatus {
   const ci = failing(pr) ? " · CI failing" : pr.ci === "PENDING" ? " · CI running" : "";
   const blockers = blockingChanges(pr);
   const who = (names: string[]) => (names.length ? names.join(", ") : "nobody");
+  // Queued, GitHub merges it once the queue's checks pass: nothing left to do, and nothing to merge again.
+  if (pr.inMergeQueue) return { ...base, status: "in the merge queue", waitingOn: "reviewers", since: null };
   if (pr.draft) return { ...base, status: `draft${ci}`, waitingOn: "me", since: null };
   if (blockers.length) return { ...base, status: `changes requested by ${who(blockers)}${ci}`, waitingOn: "me", since: null };
   if (pr.reviewDecision === "APPROVED") {
@@ -156,7 +158,7 @@ function prNeeds(item: WorkItem, pr: PullRequest, ticket: string | undefined): N
   if (pr.ci === "FAILURE" || pr.ci === "ERROR") {
     out.push({ kind: "ci", priority: 3, itemKey: item.key, summary: item.title, detail: `${label} CI failing`, links, target: workspaceTarget(item) ?? toPr });
   }
-  if (pr.reviewDecision === "APPROVED" && (pr.ci === "SUCCESS" || pr.ci === null) && !hostHolds(pr)) {
+  if (pr.reviewDecision === "APPROVED" && (pr.ci === "SUCCESS" || pr.ci === null) && !hostHolds(pr) && !pr.inMergeQueue) {
     out.push({ kind: "merge", priority: 5, itemKey: item.key, summary: item.title, detail: `${label} approved, green`, links, target: toPr });
   }
   return out;
