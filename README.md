@@ -28,7 +28,7 @@ And the same on a tablet next to your keyboard, live, with [`work serve`](#a-das
 
 <p align="center"><img src="assets/dashboard.png" width="800" alt="The whosemove dashboard on a tablet: agents waiting on you glow with their question, needs as tiles, your PRs below, counters across the top"></p>
 
-Everything is joined on the **ticket key** in the branch name (`ABC-12-paginate` → `ABC-12`), so a ticket, its worktrees, its PRs and the agent working in it become one item.
+Everything is joined on the **ticket key** in the branch name (`ABC-12-paginate` → `ABC-12`), so a ticket, its worktrees, its PRs and the agent working in it become one item. A worktree on a branch with no key (an app's generated name, like `user/f3lm5`) joins the item of the PR it's working on: the one whose head commit is among its latest commits (`git` worktrees), so even unpushed commits on top keep it there.
 
 ## Why a plain CLI
 

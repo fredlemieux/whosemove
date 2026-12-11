@@ -118,6 +118,66 @@ describe("buildSnapshot", () => {
     });
   });
 
+  describe("a worktree on a branch with no ticket key", () => {
+    const appWt = (commits: string[]) => wt({ path: "/app/salvador", branch: "user/yoan6", commits });
+    const keyOf = (r: ReturnType<typeof buildSnapshot>) => r.items.find((i) => i.worktrees.some((w) => w.path === "/app/salvador"))?.key;
+
+    describe("whose HEAD is one of my PRs' head commit", () => {
+      let result: ReturnType<typeof buildSnapshot>;
+
+      beforeEach(() => {
+        result = buildSnapshot(inputs({
+          worktrees: [appWt(["H1", "P0"])],
+          myPrs: [pr({ branch: "DEV-7-timescale", head: "H1" })],
+          sessions: [{ workspaceRef: "", title: "user/yoan6", cwd: "/app/salvador", waiting: false, source: "hook" }],
+        }));
+      });
+
+      test("joins that PR's item", () => {
+        expect(keyOf(result)).toBe("DEV-7");
+      });
+
+      test("brings its agent to that item", () => {
+        expect(result.items.find((i) => i.key === "DEV-7")?.sessions).toHaveLength(1);
+      });
+
+      test("leaves no item named after the branch", () => {
+        expect(result.items.some((i) => i.key === "user/yoan6")).toBe(false);
+      });
+    });
+
+    describe("ahead of the PR by unpushed commits", () => {
+      test("still joins that PR's item", () => {
+        const r = buildSnapshot(inputs({ worktrees: [appWt(["L2", "L1", "H1"])], myPrs: [pr({ branch: "DEV-7-timescale", head: "H1" })] }));
+        expect(keyOf(r)).toBe("DEV-7");
+      });
+    });
+
+    describe("holding the heads of two PRs, one stacked on the other", () => {
+      test("joins the nearer one's item", () => {
+        const r = buildSnapshot(inputs({
+          worktrees: [appWt(["T1", "B1"])],
+          myPrs: [pr({ number: 1, branch: "DEV-7-bottom", head: "B1" }), pr({ number: 2, branch: "DEV-8-top", head: "T1" })],
+        }));
+        expect(keyOf(r)).toBe("DEV-8");
+      });
+    });
+
+    describe("matching no PR", () => {
+      test("is its own item, named after the branch", () => {
+        const r = buildSnapshot(inputs({ worktrees: [appWt(["X1"])], myPrs: [pr({ head: "H1" })] }));
+        expect(keyOf(r)).toBe("user/yoan6");
+      });
+    });
+  });
+
+  describe("a worktree whose branch has a ticket key", () => {
+    test("stays with its own ticket even when it holds another PR's head", () => {
+      const r = buildSnapshot(inputs({ worktrees: [wt({ branch: "DEV-9-next", path: "/wt/DEV-9-next", commits: ["N1", "H1"] })], myPrs: [pr({ branch: "DEV-7-x", head: "H1" })] }));
+      expect(r.items.find((i) => i.worktrees.length)?.key).toBe("DEV-9");
+    });
+  });
+
   describe("needs ranking", () => {
     let kinds: string[];
 

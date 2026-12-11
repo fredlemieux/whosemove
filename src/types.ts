@@ -17,6 +17,8 @@ export interface Worktree {
   path: string;
   branch: string;
   lastCommitAt: number | null; // epoch ms
+  /** Its latest commits, newest first, when the adapter says: they tie a branch with no ticket key to a PR. */
+  commits?: string[];
 }
 
 export interface PullRequest {
@@ -46,6 +48,8 @@ export interface PullRequest {
   defaultBranch?: string;
   /** Review comment threads nobody has resolved yet, when the code host says. */
   openThreads?: number;
+  /** Its head commit, when the code host says. */
+  head?: string;
   /** Its base branch merges through a merge queue. Only known from a fresh look just before merging. */
   mergeQueue?: boolean;
   /** It's already in its branch's merge queue. */

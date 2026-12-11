@@ -13,12 +13,16 @@ export function parsePorcelain(repo: string, text: string): Omit<Worktree, "last
   return out;
 }
 
-async function lastCommit(path: string): Promise<number | null> {
+/** How many of a worktree's latest commits it reports: enough to stay tied to its PR while it is ahead of it. */
+const RECENT = 20;
+
+async function recent(path: string): Promise<Pick<Worktree, "lastCommitAt" | "commits">> {
   try {
-    const s = (await run(["git", "-C", path, "log", "-1", "--format=%ct"])).trim();
-    return s ? Number(s) * 1000 : null;
+    const lines = (await run(["git", "-C", path, "log", `-${RECENT}`, "--format=%H %ct"])).trim().split("\n").filter(Boolean);
+    const at = lines[0]?.split(" ")[1];
+    return { lastCommitAt: at ? Number(at) * 1000 : null, commits: lines.map((l) => l.split(" ")[0]!) };
   } catch {
-    return null;
+    return { lastCommitAt: null };
   }
 }
 
@@ -29,7 +33,7 @@ export async function collectWorktrees(repos: Record<string, string>): Promise<W
     ),
   );
   const flat = perRepo.flat().filter((w) => w.branch !== "main" && w.branch !== "master");
-  return Promise.all(flat.map(async (w) => ({ ...w, lastCommitAt: await lastCommit(w.path) })));
+  return Promise.all(flat.map(async (w) => ({ ...w, ...(await recent(w.path)) })));
 }
 
 /** `git` adapter. Options: repos: { shortName: "~/path/to/repo" }. */

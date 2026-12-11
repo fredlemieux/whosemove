@@ -1,4 +1,4 @@
-import type { CiState, MyPrStatus, Need, NeedKind, PullRequest, RawInputs, Session, Stage, WorkItem } from "./types";
+import type { CiState, MyPrStatus, Need, NeedKind, PullRequest, RawInputs, Session, Stage, WorkItem, Worktree } from "./types";
 
 export function keyFor(branch: string, pattern: RegExp): { key: string; kind: "ticket" | "adhoc" } {
   const m = branch.match(pattern);
@@ -180,6 +180,21 @@ function ownerOf(session: Session, items: WorkItem[]): WorkItem | undefined {
   return best?.item;
 }
 
+/**
+ * The item of the PR a worktree is working on, when its branch says nothing (an app's generated name, like
+ * "user/f3lm5"): the PR whose head commit is in its latest commits, nearest first. A worktree ahead of its PR by
+ * unpushed commits still matches.
+ */
+function prOfCommits(wt: Worktree, prs: PullRequest[], pattern: RegExp): { key: string; kind: "ticket" | "adhoc" } | undefined {
+  const commits = wt.commits ?? [];
+  let best: { pr: PullRequest; at: number } | undefined;
+  for (const pr of prs) {
+    const at = pr.head ? commits.indexOf(pr.head) : -1;
+    if (at >= 0 && at < (best?.at ?? Infinity)) best = { pr, at };
+  }
+  return best && keyFor(best.pr.branch, pattern);
+}
+
 export function buildSnapshot(raw: RawInputs): { items: WorkItem[]; needs: Need[]; myPrs: MyPrStatus[] } {
   const items = new Map<string, WorkItem>();
   const get = (key: string, kind: "ticket" | "adhoc") => {
@@ -193,7 +208,8 @@ export function buildSnapshot(raw: RawInputs): { items: WorkItem[]; needs: Need[
 
   for (const t of raw.tickets) get(t.key, "ticket").ticket = t;
   for (const wt of raw.worktrees) {
-    const { key, kind } = keyFor(wt.branch, raw.keyPattern);
+    const own = keyFor(wt.branch, raw.keyPattern);
+    const { key, kind } = own.kind === "adhoc" ? (prOfCommits(wt, raw.myPrs, raw.keyPattern) ?? own) : own;
     get(key, kind).worktrees.push(wt);
   }
   for (const pr of raw.myPrs) {

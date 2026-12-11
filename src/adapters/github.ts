@@ -63,6 +63,7 @@ function toPr(n: any, ignore: string[]): PullRequest {
       ...(n.baseRefName ? { base: n.baseRefName } : {}),
       draft: n.isDraft,
       reviewDecision: n.reviewDecision ?? null,
+      ...(n.commits.nodes[0]?.commit.oid ? { head: n.commits.nodes[0].commit.oid } : {}),
       ci: ciState(n.commits.nodes[0]?.commit.statusCheckRollup, ignore),
       updatedAt: n.updatedAt,
       author: n.author?.login ?? "",
