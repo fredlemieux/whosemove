@@ -310,6 +310,25 @@ function newAgentChip(target, cls = "chip") {
   return chip;
 }
 
+// Rerunning only restarts what failed, so one tap does it.
+function rerunChip(pr) {
+  const chip = el("span", "row-chip rerun", "↻ Rerun failed");
+  chip.onclick = async (e) => {
+    e.stopPropagation();
+    if (chip.classList.contains("busy")) return;
+    chip.classList.add("busy");
+    chip.textContent = "Rerunning…";
+    toast(`Rerunning #${pr.number}'s failed CI…`);
+    const r = await api("/api/rerun", { pr: pr.number, repo: pr.repo });
+    toast(r.ok ? `Rerunning ${r.runs} failed workflow${r.runs === 1 ? "" : "s"} on #${pr.number}` : r.error ?? "Couldn't rerun it", !r.ok);
+    if (!r.ok) {
+      chip.classList.remove("busy");
+      chip.textContent = "↻ Rerun failed";
+    }
+  };
+  return chip;
+}
+
 // Merging can't be undone, so it takes a second tap, like starting a new agent.
 function mergeChip(pr) {
   const chip = el("span", "row-chip merge", "Squash & merge");
@@ -348,7 +367,8 @@ function renderPrs(snap) {
   heading("prs-h", "Your PRs", !!filter?.prs);
   const rows = snap.myPrs.filter((p) => !filter?.prs || p.waitingOn === filter.prs).map((p) => {
     const depth = p.stack?.depth ?? 0;
-    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${p.pr.ci === "FAILURE" || p.pr.ci === "ERROR" ? " failing" : ""}${p.pr.openThreads ? " threads" : ""}`);
+    const failing = p.pr.ci === "FAILURE" || p.pr.ci === "ERROR";
+    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${failing ? " failing" : ""}${p.pr.openThreads ? " threads" : ""}`);
     if (depth) t.style.marginLeft = `${Math.min(depth, 4) * 28}px`;
     // The PR's own title says what it is; its status says what's next.
     const text = el("div", "pr-text");
@@ -390,6 +410,7 @@ function renderPrs(snap) {
       };
       t.append(start);
     }
+    if (failing && state.can?.rerun) t.append(rerunChip(p.pr));
     if (p.ready && state.can?.merge) t.append(mergeChip(p.pr));
     return t;
   });

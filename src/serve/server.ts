@@ -167,6 +167,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const codeHost = (() => { try { return wire("codeHost", cfg.codeHost); } catch { return undefined; } })();
   const merge = codeHost?.adapter.merge;
   const latest = codeHost?.adapter.latest;
+  const rerunFailed = codeHost?.adapter.rerunFailed;
   const playbookKinds = Object.entries(cfg.playbooks).filter(([, v]) => typeof v === "string" && v).map(([k]) => k);
 
   const updateChecksOff = !cfg.updateCheck || !!process.env.WORK_NO_UPDATE_CHECK;
@@ -203,6 +204,19 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
         const outcome = await merge(now.pr, codeHost!.ctx, now.head);
         void refresh(["codeHost"]);
         return { ok: true as const, outcome };
+      },
+    }),
+    // Reruns on the PR's latest commit, asked for fresh: the list can be minutes old.
+    ...(rerunFailed && latest && {
+      rerunCi: async (pr: PullRequest) => {
+        try {
+          const now = await latest(pr, codeHost!.ctx);
+          const runs = await rerunFailed(now.pr, codeHost!.ctx, now.head);
+          setTimeout(() => refresh(["codeHost"]), 3_000);
+          return { ok: true as const, runs };
+        } catch (e) {
+          return { ok: false as const, reason: (e as Error).message };
+        }
       },
     }),
     update: () => update,

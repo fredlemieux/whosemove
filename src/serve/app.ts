@@ -34,6 +34,8 @@ export interface ServeDeps {
   openUrl(url: string): Promise<string | undefined | void>;
   /** Squash-merges one of your PRs, when the code host can; absent, the dashboard offers no merge button. */
   mergePr?(pr: PullRequest): Promise<{ ok: true; outcome: MergeOutcome } | { ok: false; reason: string }>;
+  /** Reruns a PR's failed CI, when the code host can; absent, the dashboard offers no rerun button. */
+  rerunCi?(pr: PullRequest): Promise<{ ok: true; runs: number } | { ok: false; reason: string }>;
   /** Called after an action that may have changed sessions. */
   changed(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
@@ -120,14 +122,14 @@ export function groupAgents(sessions: Session[], now = Date.now()): AgentGroups 
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   return {
     snapshot,
     agents: groupAgents(snapshot.sessions),
     playbookKinds: deps.playbookKinds,
-    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr },
+    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi },
     update: deps.update?.() ?? null,
   };
 }
@@ -226,6 +228,17 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         const r = await deps.mergePr(p.pr);
         if (!r.ok) return fail(409, `Not merged: ${r.reason}`);
         return json({ ok: true, url: p.pr.url, outcome: r.outcome });
+      }
+
+      case "POST /api/rerun": {
+        const b = await body(req);
+        const p = deps.snapshot().myPrs.find((m) => m.pr.number === b.pr && m.pr.repo === b.repo);
+        if (!p) return fail(404, "no such PR of yours");
+        if (p.pr.ci !== "FAILURE" && p.pr.ci !== "ERROR") return fail(409, "its CI isn't failing");
+        if (!deps.rerunCi) return fail(501, "this code host can't rerun CI");
+        const r = await deps.rerunCi(p.pr);
+        if (!r.ok) return fail(409, `Not rerun: ${r.reason}`);
+        return json({ ok: true, runs: r.runs });
       }
 
       case "POST /api/focus": {

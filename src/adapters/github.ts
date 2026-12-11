@@ -84,7 +84,35 @@ export function githubAdapter(opts: AdapterOptions): CodeHost {
     latest: (pr, ctx) => latest(pr, ctx.env),
     merge: (pr, ctx, head) =>
       mergeAsync(pr, head, { api: (args) => run(["gh", "api", ...args], { env: ctx.env, timeoutMs: 30_000 }) }),
+    rerunFailed: (pr, ctx, head) =>
+      rerunFailed(pr, head, { api: (args) => run(["gh", "api", ...args], { env: ctx.env, timeoutMs: 30_000 }) }),
   };
+}
+
+/** How a GitHub Actions run ended, when it failed in a way "Re-run failed jobs" can restart. */
+const RERUNNABLE = ["failure", "timed_out", "cancelled"];
+
+/**
+ * Reruns the failed jobs of each GitHub Actions workflow whose latest run on `head` failed, as "Re-run failed jobs"
+ * does on GitHub. Only a workflow's latest run counts: an older one was replaced. CI from outside GitHub Actions
+ * can't be rerun this way.
+ */
+export async function rerunFailed(pr: PullRequest, head: string, deps: { api(args: string[]): Promise<string> }): Promise<number> {
+  const runs = JSON.parse(await deps.api([`repos/${pr.repo}/actions/runs?head_sha=${head}&per_page=100`])).workflow_runs as any[];
+  const latest = new Map<number, any>();
+  for (const r of runs) {
+    const seen = latest.get(r.workflow_id);
+    if (!seen || Date.parse(r.created_at) > Date.parse(seen.created_at)) latest.set(r.workflow_id, r);
+  }
+  const failed = [...latest.values()].filter((r) => RERUNNABLE.includes(r.conclusion));
+  if (!failed.length) {
+    // Say what is failing instead, e.g. a GitHub App's check that only clears on approval.
+    const checks = JSON.parse(await deps.api([`repos/${pr.repo}/commits/${head}/check-runs?filter=latest&per_page=100`])).check_runs as any[];
+    const others = checks.filter((c) => RERUNNABLE.includes(c.conclusion) && c.app?.slug !== "github-actions").map((c) => c.name);
+    throw new Error(`no failed GitHub Actions runs to rerun${others.length ? `; failing: ${[...new Set(others)].join(", ")}, which isn't GitHub Actions` : ""}`);
+  }
+  for (const r of failed) await deps.api(["-X", "POST", `repos/${pr.repo}/actions/runs/${r.id}/rerun-failed-jobs`]);
+  return failed.length;
 }
 
 export interface MergeAsyncDeps {

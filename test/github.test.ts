@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mergeAsync } from "../src/adapters/github";
+import { mergeAsync, rerunFailed } from "../src/adapters/github";
 import type { PullRequest } from "../src/types";
 
 const pr = { repo: "acme/app", number: 7 } as PullRequest;
@@ -99,6 +99,75 @@ describe("mergeAsync", () => {
 
     test("throws GitHub's reason", async () => {
       expect(mergeAsync(pr, "HEAD1", deps())).rejects.toThrow("Head branch was modified");
+    });
+  });
+});
+
+describe("rerunFailed", () => {
+  let calls: string[][];
+  let runs: object[];
+  let checks: object[] = [];
+  const run = (id: number, workflow_id: number, conclusion: string | null, created_at = "2026-12-01T10:00:00Z") => ({ id, workflow_id, conclusion, created_at });
+  const deps = () => ({
+    api: async (args: string[]) => (calls.push(args),
+      args[0]!.includes("/actions/runs?") ? JSON.stringify({ workflow_runs: runs })
+        : args[0]!.includes("/check-runs?") ? JSON.stringify({ check_runs: checks }) : ""),
+  });
+  const reruns = () => calls.filter((c) => c[0] === "-X").map((c) => c[2]);
+
+  beforeEach(() => {
+    calls = [];
+  });
+
+  describe("with a failed and a passed workflow", () => {
+    beforeEach(() => {
+      runs = [run(1, 10, "failure"), run(2, 20, "success")];
+    });
+
+    test("looks at the runs on that commit", async () => {
+      await rerunFailed(pr, "HEAD1", deps());
+      expect(calls[0]).toEqual(["repos/acme/app/actions/runs?head_sha=HEAD1&per_page=100"]);
+    });
+
+    test("reruns the failed jobs of the failed run only", async () => {
+      await rerunFailed(pr, "HEAD1", deps());
+      expect(reruns()).toEqual(["repos/acme/app/actions/runs/1/rerun-failed-jobs"]);
+    });
+
+    test("says how many runs it restarted", async () => {
+      expect(await rerunFailed(pr, "HEAD1", deps())).toBe(1);
+    });
+  });
+
+  describe("when a workflow failed, then passed on a later run", () => {
+    beforeEach(() => {
+      runs = [run(2, 10, "success", "2026-12-01T11:00:00Z"), run(1, 10, "failure", "2026-12-01T10:00:00Z"), run(3, 20, "timed_out")];
+    });
+
+    test("leaves the replaced run alone", async () => {
+      await rerunFailed(pr, "HEAD1", deps());
+      expect(reruns()).toEqual(["repos/acme/app/actions/runs/3/rerun-failed-jobs"]);
+    });
+  });
+
+  describe("with nothing failed in GitHub Actions", () => {
+    beforeEach(() => {
+      runs = [run(1, 10, "success"), run(2, 20, null)];
+    });
+
+    test("throws, saying there's nothing to rerun", async () => {
+      expect(rerunFailed(pr, "HEAD1", deps())).rejects.toThrow("no failed GitHub Actions runs");
+    });
+  });
+
+  describe("when what failed is another app's check", () => {
+    beforeEach(() => {
+      runs = [run(1, 10, "success")];
+      checks = [{ name: "Approval Gate", conclusion: "failure", app: { slug: "gatekeeper" } }, { name: "build", conclusion: "success", app: { slug: "github-actions" } }];
+    });
+
+    test("names it", async () => {
+      expect(rerunFailed(pr, "HEAD1", deps())).rejects.toThrow("failing: Approval Gate, which isn't GitHub Actions");
     });
   });
 });

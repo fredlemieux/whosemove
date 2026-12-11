@@ -31,6 +31,11 @@ export interface CodeHost {
    * dashboard offers no merge button.
    */
   merge?(pr: PullRequest, ctx: AdapterContext, head: string): Promise<MergeOutcome>;
+  /**
+   * Reruns the failed CI jobs on commit `head` of a PR and says how many runs it restarted. Throws when there's
+   * nothing it can rerun. Optional: without it the dashboard offers no rerun button.
+   */
+  rerunFailed?(pr: PullRequest, ctx: AdapterContext, head: string): Promise<number>;
 }
 
 export interface TicketSource {

@@ -287,6 +287,62 @@ describe("work serve API", () => {
     });
   });
 
+  describe("POST /api/rerun", () => {
+    const mine = (ci: string) => ({
+      itemKey: "ABC-1", pr: { number: 8649, title: "t", url: "https://github.com/acme/app/pull/8649", repo: "acme/app", author: "me", ci } as never,
+      status: "CI failing, fix before review", waitingOn: "me" as const, since: null,
+    });
+
+    beforeEach(() => {
+      deps.snapshot = () => ({ ...snap([]), myPrs: [mine("FAILURE")] });
+      deps.rerunCi = async (pr) => (calls.push(["rerun", pr.url]), { ok: true, runs: 2 });
+    });
+
+    test("reruns a failing PR of yours", async () => {
+      await req("POST", "/api/rerun", { pr: 8649, repo: "acme/app" });
+      expect(calls).toEqual([["rerun", "https://github.com/acme/app/pull/8649"]]);
+    });
+
+    test("says how many runs it restarted", async () => {
+      expect((await (await req("POST", "/api/rerun", { pr: 8649, repo: "acme/app" })).json()).runs).toBe(2);
+    });
+
+    test("refuses the same number in another repo", async () => {
+      expect((await req("POST", "/api/rerun", { pr: 8649, repo: "acme/other" })).status).toBe(404);
+    });
+
+    describe("a PR whose CI isn't failing", () => {
+      beforeEach(() => {
+        deps.snapshot = () => ({ ...snap([]), myPrs: [mine("SUCCESS")] });
+      });
+
+      test("is refused", async () => {
+        expect((await req("POST", "/api/rerun", { pr: 8649, repo: "acme/app" })).status).toBe(409);
+      });
+    });
+
+    describe("when the code host can't rerun it", () => {
+      beforeEach(() => {
+        deps.rerunCi = async () => ({ ok: false, reason: "no failed GitHub Actions runs on its latest commit" });
+      });
+
+      test("says why", async () => {
+        const r = await (await req("POST", "/api/rerun", { pr: 8649, repo: "acme/app" })).json();
+        expect(r.error).toBe("Not rerun: no failed GitHub Actions runs on its latest commit");
+      });
+    });
+
+    describe("with a code host that can't rerun CI", () => {
+      beforeEach(() => {
+        deps.rerunCi = undefined;
+      });
+
+      test("tells the dashboard to show no rerun button", async () => {
+        expect((await (await req("GET", "/api/state")).json()).can.rerun).toBe(false);
+      });
+    });
+  });
+
   describe("POST /api/focus", () => {
     test("focuses the session's tab", async () => {
       await req("POST", "/api/focus", { session: "SF-1" });
