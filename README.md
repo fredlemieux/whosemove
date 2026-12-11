@@ -232,7 +232,7 @@ Adapters that read secrets take `env`, which renames the variables they look for
 
 **`git`** (worktrees): `repos: { "short-name": "~/path/to/repo" }`. Lists every worktree of each repo except `main`/`master`.
 
-**`github`** (codeHost): `query` adds search qualifiers, e.g. `"org:acme"` or `"repo:acme/app"`. Uses the [`gh` CLI](https://cli.github.com) and its login; a `GH_TOKEN` from an `envFile` also works.
+**`github`** (codeHost): `query` adds search qualifiers, e.g. `"org:acme"` or `"repo:acme/app"`. `ignoreChecks` lists checks by name that don't count towards a PR's CI, e.g. `["Approval Gate"]` for a gate that fails until the PR is approved: CI is then worked out from the other checks, so the PR shows green (or running) instead of red when only that one fails. Uses the [`gh` CLI](https://cli.github.com) and its login; a `GH_TOKEN` from an `envFile` also works.
 
 **`jira`** (tickets): Jira Cloud REST API with an [API token](https://id.atlassian.com/manage-profile/security/api-tokens). Options: `baseUrl` (or `JIRA_BASE_URL`), `jql` (default: assigned to you, not done), `env: { baseUrl, email, token }` (defaults `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`).
 

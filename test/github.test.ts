@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mergeAsync, rerunFailed } from "../src/adapters/github";
+import { ciState, mergeAsync, rerunFailed } from "../src/adapters/github";
 import type { PullRequest } from "../src/types";
 
 const pr = { repo: "acme/app", number: 7 } as PullRequest;
@@ -168,6 +168,56 @@ describe("rerunFailed", () => {
 
     test("names it", async () => {
       expect(rerunFailed(pr, "HEAD1", deps())).rejects.toThrow("failing: Approval Gate, which isn't GitHub Actions");
+    });
+  });
+});
+
+describe("ciState", () => {
+  const gate = { name: "Approval Gate", status: "COMPLETED", conclusion: "FAILURE" };
+  const passed = { name: "build", status: "COMPLETED", conclusion: "SUCCESS" };
+  const running = { name: "tests", status: "IN_PROGRESS", conclusion: null };
+  const rollup = (state: string, ...nodes: object[]) => ({ state, contexts: { nodes } });
+  const ignore = ["Approval Gate"];
+
+  describe("with no checks ignored", () => {
+    test("is GitHub's rollup state", () => {
+      expect(ciState(rollup("FAILURE", gate, passed), [])).toBe("FAILURE");
+    });
+  });
+
+  describe("when only an ignored check fails and the rest passed", () => {
+    test("is green", () => {
+      expect(ciState(rollup("FAILURE", gate, passed), ignore)).toBe("SUCCESS");
+    });
+  });
+
+  describe("when an ignored check fails and another is still running", () => {
+    test("is running", () => {
+      expect(ciState(rollup("FAILURE", gate, passed, running), ignore)).toBe("PENDING");
+    });
+  });
+
+  describe("when a counted check fails too", () => {
+    test("is failing", () => {
+      expect(ciState(rollup("FAILURE", gate, { ...passed, conclusion: "TIMED_OUT" }), ignore)).toBe("FAILURE");
+    });
+  });
+
+  describe("with a failed commit status", () => {
+    test("is that status's state", () => {
+      expect(ciState(rollup("FAILURE", gate, { context: "ci/legacy", state: "ERROR" }), ignore)).toBe("ERROR");
+    });
+  });
+
+  describe("when no ignored check is on the commit", () => {
+    test("is GitHub's rollup state", () => {
+      expect(ciState(rollup("PENDING", passed, running), ignore)).toBe("PENDING");
+    });
+  });
+
+  describe("with no CI at all", () => {
+    test("is none", () => {
+      expect(ciState(null, ignore)).toBeNull();
     });
   });
 });

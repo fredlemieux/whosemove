@@ -2,34 +2,58 @@ import type { CiState, PullRequest } from "../types";
 import { run } from "./exec";
 import type { AdapterContext, AdapterOptions, CodeHost, MergeOutcome } from "./types";
 
-const PR_FIELDS = `
+/** Each check's own result, read only to leave some out (ignoreChecks): it slows the search. */
+const CONTEXTS = `contexts(first:100){nodes{... on CheckRun{name status conclusion} ... on StatusContext{context state}}}`;
+
+const prFields = (checks: boolean) => `
   number title url isDraft headRefName baseRefName updatedAt reviewDecision mergeStateStatus isInMergeQueue
   author{login} repository{nameWithOwner defaultBranchRef{name}}
-  commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state}}}}
+  commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state ${checks ? CONTEXTS : ""}}}}}
   latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login} ... on Team{slug} ... on Bot{login}}}}
   reviewThreads(first:100){nodes{isResolved}}`;
 
-const QUERY = `query($q:String!){viewer{login} search(query:$q,type:ISSUE,first:100){nodes{... on PullRequest{${PR_FIELDS}}}}}`;
+const query = (checks: boolean) => `query($q:String!){viewer{login} search(query:$q,type:ISSUE,first:100){nodes{... on PullRequest{${prFields(checks)}}}}}`;
 
 /**
  * One PR as it is now, the CI state of the branch it merges into (null there means the repo runs no CI), and
  * whether that branch has a merge queue.
  */
-const ONE = `query($owner:String!,$name:String!,$number:Int!,$base:String!,$branch:String!){repository(owner:$owner,name:$name){
-  pullRequest(number:$number){${PR_FIELDS}}
+const one = (checks: boolean) => `query($owner:String!,$name:String!,$number:Int!,$base:String!,$branch:String!){repository(owner:$owner,name:$name){
+  pullRequest(number:$number){${prFields(checks)}}
   ref(qualifiedName:$base){target{... on Commit{statusCheckRollup{state}}}}
   mergeQueue(branch:$branch){url}
 }}`;
 
-async function search(q: string, env?: AdapterContext["env"]): Promise<{ viewer?: string; prs: PullRequest[] }> {
-  const out = await run(["gh", "api", "graphql", "-f", `q=${q}`, "-f", `query=${QUERY}`], { env });
-  const data = JSON.parse(out).data;
-  const nodes = data.search.nodes as any[];
-  return { viewer: data.viewer?.login, prs: nodes.filter((n) => n?.number).map(toPr) };
+/** A check's own state, in the rollup's terms: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED. */
+function checkState(c: any): CiState {
+  if (c.context !== undefined) return c.state; // a commit status: already in those terms
+  if (c.status !== "COMPLETED") return "PENDING";
+  return ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(c.conclusion) ? "SUCCESS" : "FAILURE";
 }
 
-function toPr(n: any): PullRequest {
+/**
+ * A commit's CI state. GitHub's rollup counts every check; with `ignore`, the checks of those names don't count, e.g.
+ * a gate that fails until the PR is approved, which says nothing about the code. Worst wins: failure, then pending.
+ */
+export function ciState(rollup: any, ignore: string[]): CiState {
+  if (!rollup) return null;
+  const nodes = (rollup.contexts?.nodes ?? []) as any[];
+  const counted = nodes.filter((c) => !ignore.includes(c.name ?? c.context));
+  if (counted.length === nodes.length) return rollup.state;
+  const states = counted.map(checkState);
+  for (const s of ["ERROR", "FAILURE", "PENDING", "EXPECTED"] as const) if (states.includes(s)) return s;
+  return "SUCCESS";
+}
+
+async function search(q: string, ignore: string[], env?: AdapterContext["env"]): Promise<{ viewer?: string; prs: PullRequest[] }> {
+  const out = await run(["gh", "api", "graphql", "-f", `q=${q}`, "-f", `query=${query(ignore.length > 0)}`], { env });
+  const data = JSON.parse(out).data;
+  const nodes = data.search.nodes as any[];
+  return { viewer: data.viewer?.login, prs: nodes.filter((n) => n?.number).map((n) => toPr(n, ignore)) };
+}
+
+function toPr(n: any, ignore: string[]): PullRequest {
   return {
       repo: n.repository.nameWithOwner,
       number: n.number,
@@ -39,7 +63,7 @@ function toPr(n: any): PullRequest {
       ...(n.baseRefName ? { base: n.baseRefName } : {}),
       draft: n.isDraft,
       reviewDecision: n.reviewDecision ?? null,
-      ci: n.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null,
+      ci: ciState(n.commits.nodes[0]?.commit.statusCheckRollup, ignore),
       updatedAt: n.updatedAt,
       author: n.author?.login ?? "",
       reviews: (n.latestOpinionatedReviews?.nodes ?? []).map((r: any) => ({
@@ -56,32 +80,34 @@ function toPr(n: any): PullRequest {
   };
 }
 
-async function latest(pr: PullRequest, env?: AdapterContext["env"]): Promise<{ pr: PullRequest; head: string; baseCi: CiState }> {
+async function latest(pr: PullRequest, ignore: string[], env?: AdapterContext["env"]): Promise<{ pr: PullRequest; head: string; baseCi: CiState }> {
   const [owner, name] = pr.repo.split("/");
   const out = await run([
     "gh", "api", "graphql", "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${pr.number}`,
-    "-f", `base=refs/heads/${pr.base ?? ""}`, "-f", `branch=${pr.base ?? ""}`, "-f", `query=${ONE}`,
+    "-f", `base=refs/heads/${pr.base ?? ""}`, "-f", `branch=${pr.base ?? ""}`, "-f", `query=${one(ignore.length > 0)}`,
   ], { env, timeoutMs: 30_000 });
   const repo = JSON.parse(out).data.repository;
   const n = repo.pullRequest;
-  return { pr: { ...toPr(n), mergeQueue: !!repo.mergeQueue }, head: n.commits.nodes[0]?.commit.oid ?? "", baseCi: repo.ref?.target?.statusCheckRollup?.state ?? null };
+  return { pr: { ...toPr(n, ignore), mergeQueue: !!repo.mergeQueue }, head: n.commits.nodes[0]?.commit.oid ?? "", baseCi: repo.ref?.target?.statusCheckRollup?.state ?? null };
 }
 
 /**
- * `github` adapter, via the gh CLI. Options: query (extra search qualifiers, e.g. "org:acme").
+ * `github` adapter, via the gh CLI. Options: query (extra search qualifiers, e.g. "org:acme"), ignoreChecks (names of
+ * checks that don't count towards CI, e.g. a gate that fails until approval).
  * gh's own auth is used; GH_TOKEN from an envFile works too.
  */
 export function githubAdapter(opts: AdapterOptions): CodeHost {
   const scope = typeof opts.query === "string" ? opts.query : "";
+  const ignore = Array.isArray(opts.ignoreChecks) ? opts.ignoreChecks.filter((x): x is string => typeof x === "string") : [];
   return {
     async collect(ctx) {
       const [mine, requested] = await Promise.all([
-        search(`is:pr is:open archived:false author:@me ${scope}`, ctx.env),
-        search(`is:pr is:open archived:false review-requested:@me ${scope}`, ctx.env),
+        search(`is:pr is:open archived:false author:@me ${scope}`, ignore, ctx.env),
+        search(`is:pr is:open archived:false review-requested:@me ${scope}`, ignore, ctx.env),
       ]);
       return { myPrs: mine.prs, reviewRequests: requested.prs, viewer: mine.viewer ?? requested.viewer };
     },
-    latest: (pr, ctx) => latest(pr, ctx.env),
+    latest: (pr, ctx) => latest(pr, ignore, ctx.env),
     merge: (pr, ctx, head) =>
       mergeAsync(pr, head, { api: (args) => run(["gh", "api", ...args], { env: ctx.env, timeoutMs: 30_000 }) }),
     rerunFailed: (pr, ctx, head) =>
