@@ -43,6 +43,9 @@ export const DEFAULT_PLAYBOOKS: Playbooks = {
   changes:
     'Reviewers requested changes on my pull request {url}: "{title}". {where} ' +
     "Read the review comments, address each one, run the tests, and summarise what you changed. Do not push until I confirm.",
+  conflicts:
+    'My pull request {url}: "{title}" has merge conflicts with its base branch. {where} ' +
+    "Merge the base branch in, resolve each conflict keeping both sides' intent, run the tests, and summarise how you resolved each one. Do not push until I confirm.",
   ci:
     "CI is failing on my pull request {url}. {where} " +
     "Find the failing check, reproduce it locally, fix it, and summarise. Do not push until I confirm.",

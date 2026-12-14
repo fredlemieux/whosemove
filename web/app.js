@@ -4,7 +4,7 @@
 
 const BADGE = {
   review: "REVIEW", "review-approved": "REVIEW+", "review-blocked": "REVIEW ⏸", changes: "CHANGES",
-  "bot-changes": "BOT", ci: "CI", agent: "AGENT", merge: "MERGE", stale: "STALE", waiting: "WAITING", retarget: "RETARGET",
+  "bot-changes": "BOT", ci: "CI", agent: "AGENT", merge: "MERGE", stale: "STALE", waiting: "WAITING", retarget: "RETARGET", conflicts: "CONFLICTS",
 };
 
 // ── token: arrives once in the URL fragment (never sent to the server), then lives in localStorage
@@ -169,7 +169,7 @@ function renderCounters(snap) {
     }),
     needs("Reviews", ["review", "review-blocked"]),
     needs("CI red", ["ci"]),
-    needs("Changes", ["changes", "bot-changes", "retarget"]),
+    needs("Changes", ["changes", "bot-changes", "retarget", "conflicts"]),
     needs("To merge", ["merge"]),
     counter("On reviewers", snap.myPrs.filter((p) => p.waitingOn === "reviewers").length, false, () =>
       toggleFilter({ label: "On reviewers", prs: "reviewers" }, "prs-h"),
@@ -398,7 +398,8 @@ function renderPrs(snap) {
     // A queued PR is as good as merged: its CI belongs to the queue, so it neither goes red nor offers anything to do.
     const queued = !!p.pr.inMergeQueue;
     const failing = !queued && (p.pr.ci === "FAILURE" || p.pr.ci === "ERROR");
-    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${failing ? " failing" : ""}${queued ? " queued" : ""}${p.pr.openThreads ? " threads" : ""}`);
+    const conflicts = !queued && p.pr.mergeState === "DIRTY";
+    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${failing ? " failing" : ""}${conflicts ? " conflicts" : ""}${queued ? " queued" : ""}${p.pr.openThreads ? " threads" : ""}`);
     if (depth) t.style.marginLeft = `${Math.min(depth, 4) * 28}px`;
     // The PR's own title says what it is; its status says what's next.
     const text = el("div", "pr-text");

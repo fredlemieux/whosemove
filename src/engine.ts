@@ -163,6 +163,10 @@ function prNeeds(item: WorkItem, pr: PullRequest, ticket: string | undefined): N
   if ((pr.ci === "FAILURE" || pr.ci === "ERROR") && !pr.inMergeQueue) {
     out.push({ kind: "ci", priority: 3, itemKey: item.key, summary: item.title, detail: `${label} CI failing`, links, target: workspaceTarget(item) ?? toPr });
   }
+  // A queued PR is the queue's to merge; one stacked on a merged PR is retargeted first, which changes what conflicts.
+  if (pr.mergeState === "DIRTY" && !pr.inMergeQueue && !pr.belowMerged) {
+    out.push({ kind: "conflicts", priority: 2, itemKey: item.key, summary: item.title, detail: `${label} has merge conflicts with ${pr.base ?? "its base"}`, links, target: workspaceTarget(item) ?? toPr });
+  }
   if (pr.belowMerged) {
     out.push({ kind: "retarget", priority: 2, itemKey: item.key, summary: item.title, detail: `${label} ${retargetStatus(pr)}`, links, target: toPr });
   }

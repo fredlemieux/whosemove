@@ -207,6 +207,26 @@ describe("buildSnapshot", () => {
       expect(needs.map((n) => n.kind)).not.toContain("merge");
     });
 
+    describe("for a PR with merge conflicts", () => {
+      const kinds = (over: Partial<PullRequest>) => buildSnapshot(inputs({ myPrs: [pr({ reviewDecision: "APPROVED", mergeState: "DIRTY", ...over })] })).needs.map((n) => n.kind);
+
+      test("asks you to resolve them", () => {
+        expect(kinds({})).toContain("conflicts");
+      });
+
+      test("does not offer merge", () => {
+        expect(kinds({})).not.toContain("merge");
+      });
+
+      test("leaves one in the merge queue to the queue", () => {
+        expect(kinds({ inMergeQueue: true })).not.toContain("conflicts");
+      });
+
+      test("asks for a retarget first when the PR below has merged", () => {
+        expect(kinds({ base: "old-stack", defaultBranch: "main", belowMerged: 7 })).toEqual(["retarget"]);
+      });
+    });
+
     describe("for a PR whose stack below has merged", () => {
       let kinds: string[];
 

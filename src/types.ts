@@ -120,7 +120,7 @@ export interface WorkItem {
 }
 
 /** "waiting" never appears in the list: it is a PR of mine reached directly, waiting on others. */
-export type NeedKind = "review" | "changes" | "bot-changes" | "ci" | "agent" | "merge" | "review-approved" | "review-blocked" | "stale" | "waiting" | "retarget";
+export type NeedKind = "review" | "changes" | "bot-changes" | "ci" | "agent" | "merge" | "review-approved" | "review-blocked" | "stale" | "waiting" | "retarget" | "conflicts";
 
 export interface Need {
   kind: NeedKind;

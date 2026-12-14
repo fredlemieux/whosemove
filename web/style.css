@@ -80,7 +80,7 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 .tile .app { flex: none; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; border: 1px solid #34466a; color: var(--dim); }
 
 .k-review .badge, .k-review-approved .badge, .k-review-blocked .badge { background: #3a3157; color: #d9cbff; }
-.k-changes .badge, .k-retarget .badge { background: #4a3a1c; color: var(--amber); }
+.k-changes .badge, .k-retarget .badge, .k-conflicts .badge { background: #4a3a1c; color: var(--amber); }
 .k-bot-changes .badge { background: #2d3a45; color: #a8d1ff; }
 .k-ci .badge { background: #4a1f25; color: #ff9b9b; }
 .k-merge .badge { background: #173d2f; color: var(--green); }
@@ -119,6 +119,8 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 .open-threads { color: #ffb25c; font-weight: 600; }
 .tile.failing { background: #3a1216; border-color: var(--red); box-shadow: 0 0 14px -4px var(--red); }
 .tile.failing .pr-status { color: #ff8a8a; font-weight: 600; }
+.tile.conflicts { background: #33240f; border-color: var(--amber); box-shadow: 0 0 14px -4px var(--amber); }
+.tile.conflicts .pr-status { color: var(--amber); font-weight: 600; }
 .tile.queued { opacity: .6; }
 .tile.queued .badge { background: #173d2f; color: var(--green); }
 .row-chip.rerun { background: #4a1a20; border-color: var(--red); color: #ffb3b3; white-space: nowrap; }

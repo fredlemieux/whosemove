@@ -314,6 +314,26 @@ describe("Your PRs rows", () => {
     });
   });
 
+  describe("an approved PR with merge conflicts", () => {
+    beforeEach(() => open({ prs: [approved(1, { mergeState: "DIRTY" })] }));
+
+    test("says it has merge conflicts", async () => {
+      expect(await row(1).locator(".pr-status").textContent()).toBe("approved · has merge conflicts");
+    });
+
+    test("stands out as conflicting", async () => {
+      expect(await classes(1)).toContain("conflicts");
+    });
+
+    test("offers no merge", async () => {
+      expect(await chip(1, "Squash").count()).toBe(0);
+    });
+
+    test("has a CONFLICTS tile in Needs you", async () => {
+      expect(await page.locator("#needs .badge", { hasText: "CONFLICTS" }).count()).toBe(1);
+    });
+  });
+
   describe("an approved PR whose stack below has merged", () => {
     beforeEach(() => open({ prs: [approved(1, { base: "old-stack", belowMerged: 7 })] }));
 

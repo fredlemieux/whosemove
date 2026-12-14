@@ -16,6 +16,7 @@ const BADGE: Record<Need["kind"], string> = {
   stale: "💤 STALE  ",
   waiting: "⌛ WAITING",
   retarget: "🔀 RETARGET",
+  conflicts: "⚔️  CONFLICT",
 };
 
 /** OSC 8 terminal hyperlink: the text stays the same width, it just becomes clickable. */
