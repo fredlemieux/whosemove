@@ -155,7 +155,8 @@ function prNeeds(item: WorkItem, pr: PullRequest, ticket: string | undefined): N
     const kind = blockers.every((b) => bots.has(b)) ? "bot-changes" : "changes";
     out.push({ kind, priority: 2, itemKey: item.key, summary: item.title, detail: `${label} changes requested by ${blockers.join(", ")}`, links, target: workspaceTarget(item) ?? toPr });
   }
-  if (pr.ci === "FAILURE" || pr.ci === "ERROR") {
+  // A queued PR's CI belongs to the queue now: if it fails, GitHub takes the PR out and this shows again.
+  if ((pr.ci === "FAILURE" || pr.ci === "ERROR") && !pr.inMergeQueue) {
     out.push({ kind: "ci", priority: 3, itemKey: item.key, summary: item.title, detail: `${label} CI failing`, links, target: workspaceTarget(item) ?? toPr });
   }
   if (pr.reviewDecision === "APPROVED" && (pr.ci === "SUCCESS" || pr.ci === null) && !hostHolds(pr) && !pr.inMergeQueue) {
@@ -282,9 +283,9 @@ export function mergeBlocker(pr: PullRequest, baseCi: CiState): string | undefin
   return undefined;
 }
 
-/** Ready to merge first, then your move, then the longest wait. */
+/** Ready to merge first, then your move, then the longest wait, and anything in the merge queue last. */
 const prOrder = (a: MyPrStatus, b: MyPrStatus) =>
-  !!a.ready !== !!b.ready ? (a.ready ? -1 : 1) : a.waitingOn !== b.waitingOn ? (a.waitingOn === "me" ? -1 : 1) : (a.since ?? "").localeCompare(b.since ?? "");
+  !!a.pr.inMergeQueue !== !!b.pr.inMergeQueue ? (a.pr.inMergeQueue ? 1 : -1) : !!a.ready !== !!b.ready ? (a.ready ? -1 : 1) : a.waitingOn !== b.waitingOn ? (a.waitingOn === "me" ? -1 : 1) : (a.since ?? "").localeCompare(b.since ?? "");
 
 /**
  * Orders your PRs with each stack kept together: a PR whose base is another of your PRs' branches (same

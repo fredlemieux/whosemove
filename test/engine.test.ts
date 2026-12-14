@@ -212,6 +212,11 @@ describe("buildSnapshot", () => {
       expect(needs.map((n) => n.kind)).not.toContain("merge");
     });
 
+    test("does not raise CI failing for a PR in the merge queue", () => {
+      const { needs } = buildSnapshot(inputs({ myPrs: [pr({ reviewDecision: "APPROVED", ci: "FAILURE", inMergeQueue: true })] }));
+      expect(needs.map((n) => n.kind)).not.toContain("ci");
+    });
+
     test("does not offer merge for an approved PR with failing CI", () => {
       const { needs } = buildSnapshot(inputs({ myPrs: [pr({ reviewDecision: "APPROVED", ci: "FAILURE" })] }));
       expect(needs.map((n) => n.kind)).not.toContain("merge");
@@ -705,6 +710,21 @@ describe("groupStacks", () => {
 
     test("puts the ready one first, even before your other moves", () => {
       expect(numbers(out)).toEqual([3, 1, 2]);
+    });
+  });
+
+  describe("a PR in the merge queue among others", () => {
+    let out: MyPrStatus[];
+
+    beforeEach(() => {
+      out = groupStacks([
+        mine(1, "a", "main", { waitingOn: "me", since: null, pr: pr({ number: 1, branch: "a", base: "main", inMergeQueue: true }) }),
+        mine(2, "b", "main"),
+      ]);
+    });
+
+    test("puts the queued one last, even after other people's moves", () => {
+      expect(numbers(out)).toEqual([2, 1]);
     });
   });
 

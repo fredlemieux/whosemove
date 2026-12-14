@@ -119,6 +119,8 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 .open-threads { color: #ffb25c; font-weight: 600; }
 .tile.failing { background: #3a1216; border-color: var(--red); box-shadow: 0 0 14px -4px var(--red); }
 .tile.failing .pr-status { color: #ff8a8a; font-weight: 600; }
+.tile.queued { opacity: .6; }
+.tile.queued .badge { background: #173d2f; color: var(--green); }
 .row-chip.rerun { background: #4a1a20; border-color: var(--red); color: #ffb3b3; white-space: nowrap; }
 .row-chip.rerun.busy { opacity: .6; }
 .row-chip.merge { background: #173d2f; border-color: var(--green); color: var(--green); white-space: nowrap; }

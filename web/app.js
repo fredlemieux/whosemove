@@ -367,8 +367,10 @@ function renderPrs(snap) {
   heading("prs-h", "Your PRs", !!filter?.prs);
   const rows = snap.myPrs.filter((p) => !filter?.prs || p.waitingOn === filter.prs).map((p) => {
     const depth = p.stack?.depth ?? 0;
-    const failing = p.pr.ci === "FAILURE" || p.pr.ci === "ERROR";
-    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${failing ? " failing" : ""}${p.pr.openThreads ? " threads" : ""}`);
+    // A queued PR is as good as merged: its CI belongs to the queue, so it neither goes red nor offers anything to do.
+    const queued = !!p.pr.inMergeQueue;
+    const failing = !queued && (p.pr.ci === "FAILURE" || p.pr.ci === "ERROR");
+    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${failing ? " failing" : ""}${queued ? " queued" : ""}${p.pr.openThreads ? " threads" : ""}`);
     if (depth) t.style.marginLeft = `${Math.min(depth, 4) * 28}px`;
     // The PR's own title says what it is; its status says what's next.
     const text = el("div", "pr-text");
@@ -381,7 +383,7 @@ function renderPrs(snap) {
       if (open && !status.includes("to resolve")) line.append(el("span", "open-threads", `${status ? " · " : ""}${open}`));
       text.append(line);
     }
-    t.append(el("span", "badge", p.waitingOn === "me" ? "YOU" : "THEM"), el("span", "key", `#${p.pr.number}`));
+    t.append(el("span", "badge", queued ? "QUEUED" : p.waitingOn === "me" ? "YOU" : "THEM"), el("span", "key", `#${p.pr.number}`));
     if (p.stack) t.append(el("span", "stack", p.stack.on ? `↳ on #${p.stack.on}` : `Stack of ${p.stack.size}`));
     if (p.pr.draft) t.append(el("span", "draft", "DRAFT"));
     t.append(text);
@@ -392,7 +394,7 @@ function renderPrs(snap) {
     // An agent starts with the playbook for this PR's need, or for "waiting" when it has none (as `work go pr:N -s` does).
     const target = `pr:${p.pr.number}`;
     const kind = snap.needs.find((n) => n.links?.pr === p.pr.url)?.kind ?? "waiting";
-    const canAgent = state.playbookKinds.includes(kind);
+    const canAgent = !queued && state.playbookKinds.includes(kind);
     if (agent) {
       const chip = el("span", `row-chip${agent.waiting ? " waiting" : ""}${agents.length > 1 ? " several" : ""}`, agentLabel(agents, agent.waiting ? "Agent waiting" : "Agent"));
       chip.onclick = (e) => {
