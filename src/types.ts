@@ -51,10 +51,11 @@ export interface PullRequest {
   /** Its head commit, when the code host says. */
   head?: string;
   /**
-   * Its base is another branch than the default one, and no PR is open from it any more: the PR it was stacked on
-   * merged or closed, so this one now merges into a branch nobody merges on. Retarget it to the default branch.
+   * The PR it was stacked on has merged (its number here), but this one still merges into that PR's branch, which
+   * nothing merges on from any more: GitHub retargets it only when that branch is deleted, which a merge through a
+   * merge queue doesn't do. Retarget it to the default branch.
    */
-  orphaned?: true;
+  belowMerged?: number;
   /** Its base branch merges through a merge queue. Only known from a fresh look just before merging. */
   mergeQueue?: boolean;
   /** It's already in its branch's merge queue. */

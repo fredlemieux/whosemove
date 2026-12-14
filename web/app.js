@@ -330,6 +330,34 @@ function rerunChip(pr) {
 }
 
 // Merging can't be undone, so it takes a second tap, like starting a new agent.
+// Two taps, like merge: it changes the PR on the code host.
+function retargetChip(pr) {
+  const label = `↪ Retarget to ${pr.defaultBranch}`;
+  const chip = el("span", "row-chip retarget", label);
+  let armed;
+  chip.onclick = async (e) => {
+    e.stopPropagation();
+    if (!armed) {
+      chip.textContent = "Tap again to retarget";
+      chip.classList.add("armed");
+      armed = setTimeout(() => {
+        armed = undefined;
+        chip.textContent = label;
+        chip.classList.remove("armed");
+      }, 3000);
+      return;
+    }
+    clearTimeout(armed);
+    armed = undefined;
+    toast(`Retargeting #${pr.number}…`);
+    const r = await api("/api/retarget", { pr: pr.number, repo: pr.repo });
+    toast(r.ok ? `#${pr.number} now merges into ${r.base}` : r.error ?? "Couldn't retarget it", !r.ok);
+    chip.textContent = r.ok ? `Into ${r.base}` : label;
+    chip.classList.remove("armed");
+  };
+  return chip;
+}
+
 function mergeChip(pr) {
   const chip = el("span", "row-chip merge", "Squash & merge");
   let armed;
@@ -413,6 +441,7 @@ function renderPrs(snap) {
       t.append(start);
     }
     if (failing && state.can?.rerun) t.append(rerunChip(p.pr));
+    if (p.pr.belowMerged && state.can?.retarget) t.append(retargetChip(p.pr));
     if (p.ready && state.can?.merge) t.append(mergeChip(p.pr));
     return t;
   });

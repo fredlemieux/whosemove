@@ -122,6 +122,8 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 .tile.queued { opacity: .6; }
 .tile.queued .badge { background: #173d2f; color: var(--green); }
 .row-chip.rerun { background: #4a1a20; border-color: var(--red); color: #ffb3b3; white-space: nowrap; }
+.row-chip.retarget { border-color: var(--amber); color: var(--amber); white-space: nowrap; }
+.row-chip.retarget.armed { background: var(--amber); color: #2a1c00; }
 .row-chip.rerun.busy { opacity: .6; }
 .row-chip.merge { background: #173d2f; border-color: var(--green); color: var(--green); white-space: nowrap; }
 .row-chip.merge.armed { background: var(--green); color: #00281a; }

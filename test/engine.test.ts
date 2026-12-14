@@ -207,11 +207,11 @@ describe("buildSnapshot", () => {
       expect(needs.map((n) => n.kind)).not.toContain("merge");
     });
 
-    describe("for a PR stacked on a branch no open PR comes from", () => {
+    describe("for a PR whose stack below has merged", () => {
       let kinds: string[];
 
       beforeEach(() => {
-        const orphan = pr({ reviewDecision: "APPROVED", base: "old-stack", defaultBranch: "main", orphaned: true });
+        const orphan = pr({ reviewDecision: "APPROVED", base: "old-stack", defaultBranch: "main", belowMerged: 7 });
         kinds = buildSnapshot(inputs({ myPrs: [orphan] })).needs.map((n) => n.kind);
       });
 
@@ -414,11 +414,11 @@ describe("myPrStatus", () => {
     });
   });
 
-  describe("approved, but stacked on a branch no open PR comes from", () => {
-    const orphan = () => myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", base: "old-stack", defaultBranch: "main", orphaned: true }));
+  describe("approved, but the PR it was stacked on has merged", () => {
+    const orphan = () => myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", base: "old-stack", defaultBranch: "main", belowMerged: 7 }));
 
     test("says to retarget it", () => {
-      expect(orphan().status).toBe("old-stack has no open PR · retarget to main");
+      expect(orphan().status).toBe("#7 below it merged · retarget to main");
     });
 
     test("is your move", () => {

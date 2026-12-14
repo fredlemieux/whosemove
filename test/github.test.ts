@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { ciState, decisionOf, mergeAsync, rerunFailed, toPr } from "../src/adapters/github";
+import { ciState, decisionOf, mergeAsync, rerunFailed, retarget, toPr } from "../src/adapters/github";
 import type { PullRequest } from "../src/types";
 
 const pr = { repo: "acme/app", number: 7 } as PullRequest;
@@ -265,7 +265,7 @@ describe("toPr", () => {
     latestOpinionatedReviews: { nodes: [{ author: { __typename: "User", login: "rev" }, state: "APPROVED", submittedAt: "2026-12-01T00:00:00Z" }] },
     reviewRequests: { nodes: [{ requestedReviewer: { slug: "team" } }] },
     reviewThreads: { nodes: [] },
-    baseRef: { associatedPullRequests: { totalCount: 0 } },
+    baseRef: { open: { totalCount: 0 }, merged: { nodes: [{ number: 7 }] } },
     ...over,
   });
 
@@ -281,21 +281,40 @@ describe("toPr", () => {
     });
   });
 
-  describe("based on another branch that no open PR comes from", () => {
-    test("is orphaned", () => {
-      expect(toPr(node({ baseRefName: "old-stack" })).orphaned).toBe(true);
+  describe("based on the branch of a PR that merged", () => {
+    test("says which PR below merged", () => {
+      expect(toPr(node({ baseRefName: "old-stack" })).belowMerged).toBe(7);
     });
   });
 
-  describe("based on another branch with an open PR", () => {
-    test("isn't orphaned", () => {
-      expect(toPr(node({ baseRefName: "old-stack", baseRef: { associatedPullRequests: { totalCount: 1 } } })).orphaned).toBeUndefined();
+  describe("based on a branch with an open PR", () => {
+    test("isn't marked", () => {
+      expect(toPr(node({ baseRefName: "old-stack", baseRef: { open: { totalCount: 1 }, merged: { nodes: [] } } })).belowMerged).toBeUndefined();
+    });
+  });
+
+  describe("based on a branch whose PR closed without merging", () => {
+    test("isn't marked", () => {
+      expect(toPr(node({ baseRefName: "old-stack", baseRef: { open: { totalCount: 0 }, merged: { nodes: [] } } })).belowMerged).toBeUndefined();
     });
   });
 
   describe("based on the default branch", () => {
-    test("isn't orphaned", () => {
-      expect(toPr(node()).orphaned).toBeUndefined();
+    test("isn't marked", () => {
+      expect(toPr(node()).belowMerged).toBeUndefined();
     });
+  });
+});
+
+describe("retarget", () => {
+  let calls: string[][];
+
+  beforeEach(async () => {
+    calls = [];
+    await retarget(pr, "main", { api: async (args) => (calls.push(args), "{}") });
+  });
+
+  test("changes the PR's base on GitHub", () => {
+    expect(calls).toEqual([["-X", "PATCH", "repos/acme/app/pulls/7", "-f", "base=main"]]);
   });
 });

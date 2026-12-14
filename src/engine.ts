@@ -53,7 +53,7 @@ function hostHolds(pr: PullRequest): string | undefined {
   }
 }
 
-const retargetStatus = (pr: PullRequest) => `${pr.base} has no open PR · retarget to ${pr.defaultBranch}`;
+const retargetStatus = (pr: PullRequest) => `#${pr.belowMerged} below it merged · retarget to ${pr.defaultBranch}`;
 
 /** One-line status of my own PR and whose move it is. */
 export function myPrStatus(itemKey: string, pr: PullRequest): MyPrStatus {
@@ -63,8 +63,8 @@ export function myPrStatus(itemKey: string, pr: PullRequest): MyPrStatus {
   const who = (names: string[]) => (names.length ? names.join(", ") : "nobody");
   // Queued, GitHub merges it once the queue's checks pass: nothing left to do, and nothing to merge again.
   if (pr.inMergeQueue) return { ...base, status: "in the merge queue", waitingOn: "reviewers", since: null };
-  // Stacked on a PR that has gone: whatever GitHub says, merging it would land it on that dead branch.
-  if (pr.orphaned) return { ...base, status: retargetStatus(pr), waitingOn: "me", since: null };
+  // Stacked on a PR that has merged: whatever GitHub says, merging it would land it on that PR's finished branch.
+  if (pr.belowMerged) return { ...base, status: retargetStatus(pr), waitingOn: "me", since: null };
   if (pr.draft) return { ...base, status: `draft${ci}`, waitingOn: "me", since: null };
   if (blockers.length) return { ...base, status: `changes requested by ${who(blockers)}${ci}`, waitingOn: "me", since: null };
   if (pr.reviewDecision === "APPROVED") {
@@ -163,10 +163,10 @@ function prNeeds(item: WorkItem, pr: PullRequest, ticket: string | undefined): N
   if ((pr.ci === "FAILURE" || pr.ci === "ERROR") && !pr.inMergeQueue) {
     out.push({ kind: "ci", priority: 3, itemKey: item.key, summary: item.title, detail: `${label} CI failing`, links, target: workspaceTarget(item) ?? toPr });
   }
-  if (pr.orphaned) {
+  if (pr.belowMerged) {
     out.push({ kind: "retarget", priority: 2, itemKey: item.key, summary: item.title, detail: `${label} ${retargetStatus(pr)}`, links, target: toPr });
   }
-  if (pr.reviewDecision === "APPROVED" && (pr.ci === "SUCCESS" || pr.ci === null) && !hostHolds(pr) && !pr.inMergeQueue && !pr.orphaned) {
+  if (pr.reviewDecision === "APPROVED" && (pr.ci === "SUCCESS" || pr.ci === null) && !hostHolds(pr) && !pr.inMergeQueue && !pr.belowMerged) {
     out.push({ kind: "merge", priority: 5, itemKey: item.key, summary: item.title, detail: `${label} approved, green`, links, target: toPr });
   }
   return out;

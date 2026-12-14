@@ -168,6 +168,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const merge = codeHost?.adapter.merge;
   const latest = codeHost?.adapter.latest;
   const rerunFailed = codeHost?.adapter.rerunFailed;
+  const retarget = codeHost?.adapter.retarget;
   const playbookKinds = Object.entries(cfg.playbooks).filter(([, v]) => typeof v === "string" && v).map(([k]) => k);
 
   const updateChecksOff = !cfg.updateCheck || !!process.env.WORK_NO_UPDATE_CHECK;
@@ -214,6 +215,23 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
           const runs = await rerunFailed(now.pr, codeHost!.ctx, now.head);
           setTimeout(() => refresh(["codeHost"]), 3_000);
           return { ok: true as const, runs };
+        } catch (e) {
+          return { ok: false as const, reason: (e as Error).message };
+        }
+      },
+    }),
+    // Asked fresh first: only a PR whose stack below has merged moves, and only onto the default branch.
+    ...(retarget && latest && {
+      retargetPr: async (pr: PullRequest) => {
+        try {
+          const now = await latest(pr, codeHost!.ctx);
+          if (!now.pr.belowMerged || !now.pr.defaultBranch) {
+            void refresh(["codeHost"]);
+            return { ok: false as const, reason: "the PR below it hasn't merged" };
+          }
+          await retarget(now.pr, codeHost!.ctx, now.pr.defaultBranch);
+          setTimeout(() => refresh(["codeHost"]), 2_000);
+          return { ok: true as const, base: now.pr.defaultBranch };
         } catch (e) {
           return { ok: false as const, reason: (e as Error).message };
         }

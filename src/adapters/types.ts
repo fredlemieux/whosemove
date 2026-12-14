@@ -36,6 +36,8 @@ export interface CodeHost {
    * nothing it can rerun. Optional: without it the dashboard offers no rerun button.
    */
   rerunFailed?(pr: PullRequest, ctx: AdapterContext, head: string): Promise<number>;
+  /** Points a PR at another base branch. Optional: without it the dashboard offers no retarget button. */
+  retarget?(pr: PullRequest, ctx: AdapterContext, base: string): Promise<void>;
 }
 
 export interface TicketSource {

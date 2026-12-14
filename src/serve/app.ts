@@ -36,6 +36,8 @@ export interface ServeDeps {
   mergePr?(pr: PullRequest): Promise<{ ok: true; outcome: MergeOutcome } | { ok: false; reason: string }>;
   /** Reruns a PR's failed CI, when the code host can; absent, the dashboard offers no rerun button. */
   rerunCi?(pr: PullRequest): Promise<{ ok: true; runs: number } | { ok: false; reason: string }>;
+  /** Points a PR whose stack below has merged at the default branch, when the code host can; absent, no retarget button. */
+  retargetPr?(pr: PullRequest): Promise<{ ok: true; base: string } | { ok: false; reason: string }>;
   /** Called after an action that may have changed sessions. */
   changed(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
@@ -122,14 +124,14 @@ export function groupAgents(sessions: Session[], now = Date.now()): AgentGroups 
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   return {
     snapshot,
     agents: groupAgents(snapshot.sessions),
     playbookKinds: deps.playbookKinds,
-    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi },
+    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr },
     update: deps.update?.() ?? null,
   };
 }
@@ -239,6 +241,17 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         const r = await deps.rerunCi(p.pr);
         if (!r.ok) return fail(409, `Not rerun: ${r.reason}`);
         return json({ ok: true, runs: r.runs });
+      }
+
+      case "POST /api/retarget": {
+        const b = await body(req);
+        const p = deps.snapshot().myPrs.find((m) => m.pr.number === b.pr && m.pr.repo === b.repo);
+        if (!p) return fail(404, "no such PR of yours");
+        if (!p.pr.belowMerged) return fail(409, "the PR below it hasn't merged");
+        if (!deps.retargetPr) return fail(501, "this code host can't retarget a PR");
+        const r = await deps.retargetPr(p.pr);
+        if (!r.ok) return fail(409, `Not retargeted: ${r.reason}`);
+        return json({ ok: true, base: r.base });
       }
 
       case "POST /api/focus": {

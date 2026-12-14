@@ -29,6 +29,7 @@ interface Setup {
   sessions?: Session[];
   canMerge?: boolean;
   canRerun?: boolean;
+  canRetarget?: boolean;
   playbookKinds?: string[];
 }
 
@@ -73,6 +74,7 @@ async function open(s: Setup) {
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),
     ...(s.canMerge !== false && { mergePr: async (p: PullRequest) => (calls.push(["merge", p.number]), { ok: true as const, outcome: "merged" as const }) }),
+    ...(s.canRetarget !== false && { retargetPr: async (p: PullRequest) => (calls.push(["retarget", p.number]), { ok: true as const, base: "main" }) }),
     ...(s.canRerun !== false && { rerunCi: async (p: PullRequest) => (calls.push(["rerun", p.number]), { ok: true as const, runs: 1 }) }),
   };
   server = Bun.serve({
@@ -312,15 +314,19 @@ describe("Your PRs rows", () => {
     });
   });
 
-  describe("an approved PR stacked on a branch no open PR comes from", () => {
-    beforeEach(() => open({ prs: [approved(1, { base: "old-stack", orphaned: true })] }));
+  describe("an approved PR whose stack below has merged", () => {
+    beforeEach(() => open({ prs: [approved(1, { base: "old-stack", belowMerged: 7 })] }));
 
     test("says to retarget it", async () => {
-      expect(await row(1).locator(".pr-status").textContent()).toBe("old-stack has no open PR · retarget to main");
+      expect(await row(1).locator(".pr-status").textContent()).toBe("#7 below it merged · retarget to main");
     });
 
     test("says YOU", async () => {
       expect(await row(1).locator(".badge").textContent()).toBe("YOU");
+    });
+
+    test("offers to retarget it", async () => {
+      expect(await chip(1, "↪ Retarget to main").count()).toBe(1);
     });
 
     test("offers no merge", async () => {
@@ -329,6 +335,54 @@ describe("Your PRs rows", () => {
 
     test("is in Needs you", async () => {
       expect(await page.locator("#needs").textContent()).toContain("retarget to main");
+    });
+  });
+
+  describe("retargeting from a row", () => {
+    beforeEach(() => open({ prs: [approved(1, { base: "old-stack", belowMerged: 7 })] }));
+
+    describe("after one tap", () => {
+      beforeEach(() => chip(1, "↪ Retarget to main").click());
+
+      test("asks for a second tap", async () => {
+        expect(await chip(1, "Tap again to retarget").count()).toBe(1);
+      });
+
+      test("doesn't retarget yet", () => {
+        expect(calls.filter((c) => c[0] === "retarget")).toEqual([]);
+      });
+    });
+
+    describe("after two taps", () => {
+      beforeEach(async () => {
+        await chip(1, "↪ Retarget to main").click();
+        await chip(1, "Tap again to retarget").click();
+        await page.waitForFunction(() => document.querySelector("#toast")?.textContent?.includes("now merges into"));
+      });
+
+      test("retargets the PR", () => {
+        expect(calls).toContainEqual(["retarget", 1]);
+      });
+
+      test("says where it merges now", async () => {
+        expect(await chip(1, "Into main").count()).toBe(1);
+      });
+    });
+  });
+
+  describe("a PR stacked on another of yours that's still open", () => {
+    beforeEach(() => open({ prs: [pr(2, { base: "ABC-1-thing" }), pr(1)] }));
+
+    test("offers no retarget", async () => {
+      expect(await chip(2, "Retarget").count()).toBe(0);
+    });
+  });
+
+  describe("a PR whose stack below has merged, when the server can't retarget", () => {
+    beforeEach(() => open({ prs: [approved(1, { base: "old-stack", belowMerged: 7 })], canRetarget: false }));
+
+    test("offers no retarget", async () => {
+      expect(await chip(1, "Retarget").count()).toBe(0);
     });
   });
 

@@ -12,7 +12,7 @@ const prFields = (checks: boolean) => `
   latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login} ... on Team{slug} ... on Bot{login}}}}
   reviewThreads(first:100){nodes{isResolved}}
-  baseRef{associatedPullRequests(states:OPEN){totalCount}}`;
+  baseRef{open:associatedPullRequests(states:OPEN){totalCount} merged:associatedPullRequests(states:MERGED,last:1){nodes{number}}}`;
 
 const query = (checks: boolean) => `query($q:String!){viewer{login} search(query:$q,type:ISSUE,first:100){nodes{... on PullRequest{${prFields(checks)}}}}}`;
 
@@ -66,10 +66,13 @@ export function decisionOf(reviews: PullRequest["reviews"]): ReviewDecision {
   return null;
 }
 
-/** Based on a branch other than the default one that no open PR comes from any more. */
-const orphaned = (n: any) =>
-  !!n.baseRefName && !!n.repository.defaultBranchRef?.name && n.baseRefName !== n.repository.defaultBranchRef.name &&
-  n.baseRef?.associatedPullRequests?.totalCount === 0;
+/** The PR below, when it merged and no open PR comes from the branch this one is still based on. */
+function belowMerged(n: any): number | undefined {
+  const base = n.baseRefName;
+  if (!base || !n.repository.defaultBranchRef?.name || base === n.repository.defaultBranchRef.name) return undefined;
+  if (n.baseRef?.open?.totalCount !== 0) return undefined;
+  return n.baseRef.merged?.nodes?.[0]?.number ?? undefined;
+}
 
 export function toPr(n: any, ignore: string[] = []): PullRequest {
   const reviews: PullRequest["reviews"] = (n.latestOpinionatedReviews?.nodes ?? []).map((r: any) => ({
@@ -96,7 +99,7 @@ export function toPr(n: any, ignore: string[] = []): PullRequest {
     ...(n.mergeStateStatus ? { mergeState: n.mergeStateStatus } : {}),
     ...(n.repository.defaultBranchRef?.name ? { defaultBranch: n.repository.defaultBranchRef.name } : {}),
     ...(n.isInMergeQueue ? { inMergeQueue: true } : {}),
-    ...(orphaned(n) ? { orphaned: true } : {}),
+    ...(belowMerged(n) ? { belowMerged: belowMerged(n) } : {}),
     ...(n.reviewThreads ? { openThreads: n.reviewThreads.nodes.filter((t: any) => !t.isResolved).length } : {}),
   };
 }
@@ -133,7 +136,14 @@ export function githubAdapter(opts: AdapterOptions): CodeHost {
       mergeAsync(pr, head, { api: (args) => run(["gh", "api", ...args], { env: ctx.env, timeoutMs: 30_000 }) }),
     rerunFailed: (pr, ctx, head) =>
       rerunFailed(pr, head, { api: (args) => run(["gh", "api", ...args], { env: ctx.env, timeoutMs: 30_000 }) }),
+    retarget: (pr, ctx, base) =>
+      retarget(pr, base, { api: (args) => run(["gh", "api", ...args], { env: ctx.env, timeoutMs: 30_000 }) }),
   };
+}
+
+/** Points a PR at another base branch. */
+export async function retarget(pr: PullRequest, base: string, deps: { api(args: string[]): Promise<string> }): Promise<void> {
+  await deps.api(["-X", "PATCH", `repos/${pr.repo}/pulls/${pr.number}`, "-f", `base=${base}`]);
 }
 
 /** How a GitHub Actions run ended, when it failed in a way "Re-run failed jobs" can restart. */

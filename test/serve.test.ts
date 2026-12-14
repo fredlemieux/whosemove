@@ -287,6 +287,66 @@ describe("work serve API", () => {
     });
   });
 
+  describe("POST /api/retarget", () => {
+    const mine = (belowMerged?: number) => ({
+      itemKey: "ABC-1", pr: { number: 9, title: "t", url: "https://github.com/acme/app/pull/9", repo: "acme/app", author: "me", ...(belowMerged && { belowMerged }) } as never,
+      status: "#7 below it merged · retarget to main", waitingOn: "me" as const, since: null,
+    });
+
+    beforeEach(() => {
+      deps.snapshot = () => ({ ...snap([]), myPrs: [mine(7)] });
+      deps.retargetPr = async (pr) => (calls.push(["retarget", pr.url]), { ok: true, base: "main" });
+    });
+
+    test("retargets a PR of yours whose stack below has merged", async () => {
+      await req("POST", "/api/retarget", { pr: 9, repo: "acme/app" });
+      expect(calls).toEqual([["retarget", "https://github.com/acme/app/pull/9"]]);
+    });
+
+    test("says the branch it merges into now", async () => {
+      expect((await (await req("POST", "/api/retarget", { pr: 9, repo: "acme/app" })).json()).base).toBe("main");
+    });
+
+    test("refuses the same number in another repo", async () => {
+      expect((await req("POST", "/api/retarget", { pr: 9, repo: "acme/other" })).status).toBe(404);
+    });
+
+    describe("a PR whose stack below hasn't merged", () => {
+      beforeEach(() => {
+        deps.snapshot = () => ({ ...snap([]), myPrs: [mine()] });
+      });
+
+      test("refuses it", async () => {
+        expect((await req("POST", "/api/retarget", { pr: 9, repo: "acme/app" })).status).toBe(409);
+      });
+
+      test("doesn't retarget it", async () => {
+        await req("POST", "/api/retarget", { pr: 9, repo: "acme/app" });
+        expect(calls).toEqual([]);
+      });
+    });
+
+    describe("when the code host can't retarget", () => {
+      beforeEach(() => {
+        delete deps.retargetPr;
+      });
+
+      test("says so", async () => {
+        expect((await req("POST", "/api/retarget", { pr: 9, repo: "acme/app" })).status).toBe(501);
+      });
+    });
+
+    describe("when the code host refuses", () => {
+      beforeEach(() => {
+        deps.retargetPr = async () => ({ ok: false, reason: "the PR below it hasn't merged" });
+      });
+
+      test("passes on its reason", async () => {
+        expect((await (await req("POST", "/api/retarget", { pr: 9, repo: "acme/app" })).json()).error).toBe("Not retargeted: the PR below it hasn't merged");
+      });
+    });
+  });
+
   describe("POST /api/rerun", () => {
     const mine = (ci: string) => ({
       itemKey: "ABC-1", pr: { number: 8649, title: "t", url: "https://github.com/acme/app/pull/8649", repo: "acme/app", author: "me", ci } as never,
