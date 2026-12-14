@@ -4,7 +4,7 @@
 
 const BADGE = {
   review: "REVIEW", "review-approved": "REVIEW+", "review-blocked": "REVIEW ⏸", changes: "CHANGES",
-  "bot-changes": "BOT", ci: "CI", agent: "AGENT", merge: "MERGE", stale: "STALE", waiting: "WAITING",
+  "bot-changes": "BOT", ci: "CI", agent: "AGENT", merge: "MERGE", stale: "STALE", waiting: "WAITING", retarget: "RETARGET",
 };
 
 // ── token: arrives once in the URL fragment (never sent to the server), then lives in localStorage
@@ -169,7 +169,7 @@ function renderCounters(snap) {
     }),
     needs("Reviews", ["review", "review-blocked"]),
     needs("CI red", ["ci"]),
-    needs("Changes", ["changes", "bot-changes"]),
+    needs("Changes", ["changes", "bot-changes", "retarget"]),
     needs("To merge", ["merge"]),
     counter("On reviewers", snap.myPrs.filter((p) => p.waitingOn === "reviewers").length, false, () =>
       toggleFilter({ label: "On reviewers", prs: "reviewers" }, "prs-h"),

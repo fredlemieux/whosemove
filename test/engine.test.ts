@@ -207,6 +207,23 @@ describe("buildSnapshot", () => {
       expect(needs.map((n) => n.kind)).not.toContain("merge");
     });
 
+    describe("for a PR stacked on a branch no open PR comes from", () => {
+      let kinds: string[];
+
+      beforeEach(() => {
+        const orphan = pr({ reviewDecision: "APPROVED", base: "old-stack", defaultBranch: "main", orphaned: true });
+        kinds = buildSnapshot(inputs({ myPrs: [orphan] })).needs.map((n) => n.kind);
+      });
+
+      test("asks you to retarget it", () => {
+        expect(kinds).toContain("retarget");
+      });
+
+      test("does not offer merge", () => {
+        expect(kinds).not.toContain("merge");
+      });
+    });
+
     test("does not offer merge for a PR already in the merge queue", () => {
       const { needs } = buildSnapshot(inputs({ myPrs: [pr({ reviewDecision: "APPROVED", ci: "SUCCESS", inMergeQueue: true })] }));
       expect(needs.map((n) => n.kind)).not.toContain("merge");
@@ -394,6 +411,22 @@ describe("myPrStatus", () => {
 
     test("is marked ready", () => {
       expect(myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", ci: "SUCCESS" })).ready).toBe(true);
+    });
+  });
+
+  describe("approved, but stacked on a branch no open PR comes from", () => {
+    const orphan = () => myPrStatus("DEV-1", pr({ reviewDecision: "APPROVED", base: "old-stack", defaultBranch: "main", orphaned: true }));
+
+    test("says to retarget it", () => {
+      expect(orphan().status).toBe("old-stack has no open PR · retarget to main");
+    });
+
+    test("is your move", () => {
+      expect(orphan().waitingOn).toBe("me");
+    });
+
+    test("isn't ready", () => {
+      expect(orphan().ready).toBeUndefined();
     });
   });
 

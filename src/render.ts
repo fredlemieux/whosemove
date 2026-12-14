@@ -15,6 +15,7 @@ const BADGE: Record<Need["kind"], string> = {
   "review-blocked": "⏸️  REVIEW ",
   stale: "💤 STALE  ",
   waiting: "⌛ WAITING",
+  retarget: "🔀 RETARGET",
 };
 
 /** OSC 8 terminal hyperlink: the text stays the same width, it just becomes clickable. */

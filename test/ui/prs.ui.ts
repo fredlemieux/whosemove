@@ -312,6 +312,26 @@ describe("Your PRs rows", () => {
     });
   });
 
+  describe("an approved PR stacked on a branch no open PR comes from", () => {
+    beforeEach(() => open({ prs: [approved(1, { base: "old-stack", orphaned: true })] }));
+
+    test("says to retarget it", async () => {
+      expect(await row(1).locator(".pr-status").textContent()).toBe("old-stack has no open PR · retarget to main");
+    });
+
+    test("says YOU", async () => {
+      expect(await row(1).locator(".badge").textContent()).toBe("YOU");
+    });
+
+    test("offers no merge", async () => {
+      expect(await chip(1, "Squash").count()).toBe(0);
+    });
+
+    test("is in Needs you", async () => {
+      expect(await page.locator("#needs").textContent()).toContain("retarget to main");
+    });
+  });
+
   describe("a PR in the merge queue, with CI failing", () => {
     beforeEach(() => open({ prs: [approved(1, { inMergeQueue: true, ci: "FAILURE" }), pr(2)] }));
 

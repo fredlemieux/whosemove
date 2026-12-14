@@ -50,6 +50,11 @@ export interface PullRequest {
   openThreads?: number;
   /** Its head commit, when the code host says. */
   head?: string;
+  /**
+   * Its base is another branch than the default one, and no PR is open from it any more: the PR it was stacked on
+   * merged or closed, so this one now merges into a branch nobody merges on. Retarget it to the default branch.
+   */
+  orphaned?: true;
   /** Its base branch merges through a merge queue. Only known from a fresh look just before merging. */
   mergeQueue?: boolean;
   /** It's already in its branch's merge queue. */
@@ -114,7 +119,7 @@ export interface WorkItem {
 }
 
 /** "waiting" never appears in the list: it is a PR of mine reached directly, waiting on others. */
-export type NeedKind = "review" | "changes" | "bot-changes" | "ci" | "agent" | "merge" | "review-approved" | "review-blocked" | "stale" | "waiting";
+export type NeedKind = "review" | "changes" | "bot-changes" | "ci" | "agent" | "merge" | "review-approved" | "review-blocked" | "stale" | "waiting" | "retarget";
 
 export interface Need {
   kind: NeedKind;

@@ -1,4 +1,4 @@
-import type { CiState, PullRequest } from "../types";
+import type { CiState, PullRequest, ReviewDecision } from "../types";
 import { run } from "./exec";
 import type { AdapterContext, AdapterOptions, CodeHost, MergeOutcome } from "./types";
 
@@ -11,7 +11,8 @@ const prFields = (checks: boolean) => `
   commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state ${checks ? CONTEXTS : ""}}}}}
   latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login} ... on Team{slug} ... on Bot{login}}}}
-  reviewThreads(first:100){nodes{isResolved}}`;
+  reviewThreads(first:100){nodes{isResolved}}
+  baseRef{associatedPullRequests(states:OPEN){totalCount}}`;
 
 const query = (checks: boolean) => `query($q:String!){viewer{login} search(query:$q,type:ISSUE,first:100){nodes{... on PullRequest{${prFields(checks)}}}}}`;
 
@@ -53,7 +54,27 @@ async function search(q: string, ignore: string[], env?: AdapterContext["env"]):
   return { viewer: data.viewer?.login, prs: nodes.filter((n) => n?.number).map((n) => toPr(n, ignore)) };
 }
 
-function toPr(n: any, ignore: string[]): PullRequest {
+/**
+ * GitHub leaves reviewDecision empty when no rule requires an approval, as in a repo that gates merges with a check
+ * instead. Then the latest reviews decide, as GitHub's own merge box does: a person's open change request, else a
+ * person's approval. Bots don't decide it; a bot's change request still shows as a blocker.
+ */
+export function decisionOf(reviews: PullRequest["reviews"]): ReviewDecision {
+  const people = reviews.filter((r) => !r.bot);
+  if (people.some((r) => r.state === "CHANGES_REQUESTED")) return "CHANGES_REQUESTED";
+  if (people.some((r) => r.state === "APPROVED")) return "APPROVED";
+  return null;
+}
+
+/** Based on a branch other than the default one that no open PR comes from any more. */
+const orphaned = (n: any) =>
+  !!n.baseRefName && !!n.repository.defaultBranchRef?.name && n.baseRefName !== n.repository.defaultBranchRef.name &&
+  n.baseRef?.associatedPullRequests?.totalCount === 0;
+
+export function toPr(n: any, ignore: string[] = []): PullRequest {
+  const reviews: PullRequest["reviews"] = (n.latestOpinionatedReviews?.nodes ?? []).map((r: any) => ({
+    author: r.author?.login ?? "", state: r.state, submittedAt: r.submittedAt, bot: r.author?.__typename === "Bot",
+  }));
   return {
       repo: n.repository.nameWithOwner,
       number: n.number,
@@ -62,14 +83,12 @@ function toPr(n: any, ignore: string[]): PullRequest {
       branch: n.headRefName,
       ...(n.baseRefName ? { base: n.baseRefName } : {}),
       draft: n.isDraft,
-      reviewDecision: n.reviewDecision ?? null,
+      reviewDecision: n.reviewDecision || decisionOf(reviews),
       ...(n.commits.nodes[0]?.commit.oid ? { head: n.commits.nodes[0].commit.oid } : {}),
       ci: ciState(n.commits.nodes[0]?.commit.statusCheckRollup, ignore),
       updatedAt: n.updatedAt,
       author: n.author?.login ?? "",
-      reviews: (n.latestOpinionatedReviews?.nodes ?? []).map((r: any) => ({
-        author: r.author?.login ?? "", state: r.state, submittedAt: r.submittedAt, bot: r.author?.__typename === "Bot",
-      })),
+      reviews,
       lastCommitAt: n.commits.nodes[0]?.commit.committedDate ?? null,
       requestedReviewers: (n.reviewRequests?.nodes ?? [])
         .map((r: any) => r.requestedReviewer?.login ?? (r.requestedReviewer?.slug ? `@${r.requestedReviewer.slug}` : ""))
@@ -77,6 +96,7 @@ function toPr(n: any, ignore: string[]): PullRequest {
     ...(n.mergeStateStatus ? { mergeState: n.mergeStateStatus } : {}),
     ...(n.repository.defaultBranchRef?.name ? { defaultBranch: n.repository.defaultBranchRef.name } : {}),
     ...(n.isInMergeQueue ? { inMergeQueue: true } : {}),
+    ...(orphaned(n) ? { orphaned: true } : {}),
     ...(n.reviewThreads ? { openThreads: n.reviewThreads.nodes.filter((t: any) => !t.isResolved).length } : {}),
   };
 }

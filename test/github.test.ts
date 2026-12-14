@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { ciState, mergeAsync, rerunFailed } from "../src/adapters/github";
+import { ciState, decisionOf, mergeAsync, rerunFailed, toPr } from "../src/adapters/github";
 import type { PullRequest } from "../src/types";
 
 const pr = { repo: "acme/app", number: 7 } as PullRequest;
@@ -218,6 +218,84 @@ describe("ciState", () => {
   describe("with no CI at all", () => {
     test("is none", () => {
       expect(ciState(null, ignore)).toBeNull();
+    });
+  });
+});
+
+describe("decisionOf", () => {
+  const review = (state: string, bot = false) => ({ author: bot ? "bot" : "rev", state, submittedAt: "2026-12-01T00:00:00Z", bot });
+
+  describe("with a person's approval", () => {
+    test("is approved", () => {
+      expect(decisionOf([review("APPROVED")])).toBe("APPROVED");
+    });
+  });
+
+  describe("with a person's approval and another's change request", () => {
+    test("has changes requested", () => {
+      expect(decisionOf([review("APPROVED"), review("CHANGES_REQUESTED")])).toBe("CHANGES_REQUESTED");
+    });
+  });
+
+  describe("with only a bot's approval", () => {
+    test("is undecided", () => {
+      expect(decisionOf([review("APPROVED", true)])).toBeNull();
+    });
+  });
+
+  describe("with only a bot's change request beside a person's approval", () => {
+    test("is approved", () => {
+      expect(decisionOf([review("APPROVED"), review("CHANGES_REQUESTED", true)])).toBe("APPROVED");
+    });
+  });
+
+  describe("with no reviews", () => {
+    test("is undecided", () => {
+      expect(decisionOf([])).toBeNull();
+    });
+  });
+});
+
+describe("toPr", () => {
+  const node = (over: Record<string, unknown> = {}) => ({
+    number: 9, title: "T", url: "https://gh/pr/9", isDraft: false, headRefName: "b", baseRefName: "main", updatedAt: "2026-12-01T00:00:00Z",
+    reviewDecision: null, mergeStateStatus: "CLEAN", isInMergeQueue: false, author: { login: "me" },
+    repository: { nameWithOwner: "org/data", defaultBranchRef: { name: "main" } },
+    commits: { nodes: [{ commit: { oid: "abc", committedDate: "2026-12-01T00:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] },
+    latestOpinionatedReviews: { nodes: [{ author: { __typename: "User", login: "rev" }, state: "APPROVED", submittedAt: "2026-12-01T00:00:00Z" }] },
+    reviewRequests: { nodes: [{ requestedReviewer: { slug: "team" } }] },
+    reviewThreads: { nodes: [] },
+    baseRef: { associatedPullRequests: { totalCount: 0 } },
+    ...over,
+  });
+
+  describe("when GitHub gives no review decision", () => {
+    test("decides it from the reviews", () => {
+      expect(toPr(node()).reviewDecision).toBe("APPROVED");
+    });
+  });
+
+  describe("when GitHub gives one", () => {
+    test("keeps GitHub's", () => {
+      expect(toPr(node({ reviewDecision: "REVIEW_REQUIRED" })).reviewDecision).toBe("REVIEW_REQUIRED");
+    });
+  });
+
+  describe("based on another branch that no open PR comes from", () => {
+    test("is orphaned", () => {
+      expect(toPr(node({ baseRefName: "old-stack" })).orphaned).toBe(true);
+    });
+  });
+
+  describe("based on another branch with an open PR", () => {
+    test("isn't orphaned", () => {
+      expect(toPr(node({ baseRefName: "old-stack", baseRef: { associatedPullRequests: { totalCount: 1 } } })).orphaned).toBeUndefined();
+    });
+  });
+
+  describe("based on the default branch", () => {
+    test("isn't orphaned", () => {
+      expect(toPr(node()).orphaned).toBeUndefined();
     });
   });
 });

@@ -80,7 +80,7 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 .tile .app { flex: none; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; border: 1px solid #34466a; color: var(--dim); }
 
 .k-review .badge, .k-review-approved .badge, .k-review-blocked .badge { background: #3a3157; color: #d9cbff; }
-.k-changes .badge { background: #4a3a1c; color: var(--amber); }
+.k-changes .badge, .k-retarget .badge { background: #4a3a1c; color: var(--amber); }
 .k-bot-changes .badge { background: #2d3a45; color: #a8d1ff; }
 .k-ci .badge { background: #4a1f25; color: #ff9b9b; }
 .k-merge .badge { background: #173d2f; color: var(--green); }
