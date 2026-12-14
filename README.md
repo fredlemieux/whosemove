@@ -339,6 +339,8 @@ bunx playwright install --only-shell chromium   # once
 bun run test:ui
 ```
 
+CI (`.github/workflows/ci.yml`) runs the typecheck and both suites on every push to main and every pull request.
+
 ## License
 
 MIT
