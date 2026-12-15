@@ -7,6 +7,7 @@ import type { Wired } from "../collect";
 import type { MergeOutcome } from "../adapters/types";
 import type { PullRequest, Session, Snapshot } from "../types";
 import type { ServeUpdate } from "../update";
+import { agentLink, prWorktree, proxiedPath, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
 
 /** Keys the dashboard may press in an agent's terminal. Nothing that quits apps or switches windows. */
 export const KEYS = ["enter", "escape", "up", "down", "left", "right", "tab", "shift+tab", "backspace", "ctrl+c"];
@@ -42,6 +43,8 @@ export interface ServeDeps {
   changed(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
   update?(): ServeUpdate | null;
+  /** Other local web apps (config "tools"): which are up, and where the pass-through for remote ones answers. */
+  tools?: { config: ToolsConfig; list(): ToolInfo[]; proxyOrigin?: string };
   webDir: string;
   assetsDir: string;
   /** The page's files as read when the server started (see loadStatic), so page and API are always the same version. */
@@ -124,7 +127,7 @@ export function groupAgents(sessions: Session[], now = Date.now()): AgentGroups 
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "tools">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   return {
@@ -133,6 +136,7 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
     playbookKinds: deps.playbookKinds,
     can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr },
     update: deps.update?.() ?? null,
+    tools: deps.tools?.list() ?? [],
   };
 }
 
@@ -252,6 +256,31 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         const r = await deps.retargetPr(p.pr);
         if (!r.ok) return fail(409, `Not retargeted: ${r.reason}`);
         return json({ ok: true, base: r.base });
+      }
+
+      // A tool's page for an agent, a PR's worktree, or its home page. Built here from the config and the snapshot,
+      // never taken from the request. onMac opens it on this computer instead of handing it to the page.
+      case "POST /api/tool": {
+        const b = await body(req);
+        const tools = deps.tools;
+        const tool = typeof b.tool === "string" && tools ? tools.config[b.tool] : undefined;
+        if (!tools || !tool) return fail(404, "no such tool");
+        let url: string | undefined = tool.url + "/";
+        if (b.agent !== undefined) {
+          const s = findSession(deps.snapshot(), b.agent);
+          url = s && agentLink(tool, s);
+          if (!url) return fail(404, `${tool.name ?? b.tool} has no page for that agent`);
+        } else if (b.pr !== undefined) {
+          const w = typeof b.repo === "string" && typeof b.pr === "number" ? prWorktree(deps.snapshot(), b.repo, b.pr) : undefined;
+          url = w && worktreeLink(tool, w);
+          if (!url) return fail(404, w ? `${tool.name ?? b.tool} has no page for worktrees` : "that PR has no worktree here");
+        }
+        if (b.onMac === true) {
+          const note = await deps.openUrl(url);
+          return json({ ok: true, onMac: true, ...(note && { note }) });
+        }
+        const proxied = tool.remote && tools.proxyOrigin ? tools.proxyOrigin + proxiedPath(tool, b.tool as string, deps.token, url) : undefined;
+        return json({ ok: true, url, ...(proxied && { proxied }) });
       }
 
       case "POST /api/focus": {

@@ -287,6 +287,84 @@ describe("work serve API", () => {
     });
   });
 
+  describe("POST /api/tool", () => {
+    const agent = session({ hookSessionId: "abc-1", cwd: "/Users/me/app" });
+
+    beforeEach(() => {
+      deps.snapshot = () => snap([agent]);
+      deps.tools = {
+        config: {
+          gs: { url: "http://127.0.0.1:4777", show: "tab", remote: true, links: { agent: "/#/{project}/{sessionId}/timeline" } },
+          wr: { url: "http://localhost:4747", links: { worktree: "/#/{pathHash}" } },
+        },
+        list: () => [],
+        proxyOrigin: "https://mac.example.ts.net:8443",
+      };
+    });
+
+    const tool = async (b: unknown) => (await req("POST", "/api/tool", b)).json();
+
+    test("gives the tool's home page", async () => {
+      expect((await tool({ tool: "gs" })).url).toBe("http://127.0.0.1:4777/");
+    });
+
+    test("gives the tool's page for an agent", async () => {
+      expect((await tool({ tool: "gs", agent: "SF-1" })).url).toBe("http://127.0.0.1:4777/#/-Users-me-app/abc-1/timeline");
+    });
+
+    test("gives a remote tool's page through the pass-through too", async () => {
+      expect((await tool({ tool: "gs" })).proxied).toMatch(/^https:\/\/mac\.example\.ts\.net:8443\/gs\/[0-9a-f]{32}\/$/);
+    });
+
+    test("gives no pass-through for a tool that isn't remote", async () => {
+      expect((await tool({ tool: "wr" })).proxied).toBeUndefined();
+    });
+
+    test("refuses a tool not in the config", async () => {
+      expect((await req("POST", "/api/tool", { tool: "nope" })).status).toBe(404);
+    });
+
+    test("refuses an agent that isn't in the snapshot", async () => {
+      expect((await req("POST", "/api/tool", { tool: "gs", agent: "SF-9" })).status).toBe(404);
+    });
+
+    test("refuses a PR that has no worktree here", async () => {
+      expect((await tool({ tool: "wr", pr: 1, repo: "acme/app" })).error).toBe("that PR has no worktree here");
+    });
+
+    describe("on the Mac", () => {
+      beforeEach(() => tool({ tool: "wr", onMac: true }));
+
+      test("opens the page on this computer", () => {
+        expect(calls).toEqual([["open", "http://localhost:4747/"]]);
+      });
+    });
+
+    describe("with a worktree on the PR's branch", () => {
+      beforeEach(() => {
+        deps.snapshot = () => ({
+          ...snap([]),
+          myPrs: [{ itemKey: "ABC-1", pr: { number: 9, repo: "acme/app", branch: "ABC-1-x" } as never, status: "", waitingOn: "me" as const, since: null }],
+          items: [{ key: "ABC-1", worktrees: [{ repo: "app", path: "/w/other", branch: "main" }, { repo: "app", path: "/w/abc", branch: "ABC-1-x" }] } as never],
+        });
+      });
+
+      test("gives the tool's page for the worktree on the PR's branch", async () => {
+        expect((await tool({ tool: "wr", pr: 9, repo: "acme/app" })).url).toBe("http://localhost:4747/#/9c89bd0e4a3a"); // SHA-1 of /w/abc
+      });
+    });
+
+    describe("without tools configured", () => {
+      beforeEach(() => {
+        delete deps.tools;
+      });
+
+      test("has none", async () => {
+        expect((await req("POST", "/api/tool", { tool: "gs" })).status).toBe(404);
+      });
+    });
+  });
+
   describe("POST /api/retarget", () => {
     const mine = (belowMerged?: number) => ({
       itemKey: "ABC-1", pr: { number: 9, title: "t", url: "https://github.com/acme/app/pull/9", repo: "acme/app", author: "me", ...(belowMerged && { belowMerged }) } as never,

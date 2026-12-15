@@ -1,4 +1,5 @@
 import { randomBytes, X509Certificate } from "node:crypto";
+import { checkTools, proxyTool, toolInfo } from "./tools";
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,7 +14,7 @@ import { SESSIONS_DIR } from "../session-state";
 import type { PullRequest, Snapshot } from "../types";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
 import { checkForUpdate, headCommit, readUpdateState, type ServeUpdate, serveUpdate, serveUpdateLine, shouldCheck } from "../update";
-import { handle, loadStatic, state, tokenOk } from "./app";
+import { handle, loadStatic, state, tokenOk, type ServeDeps } from "./app";
 
 export const TOKEN_PATH = process.env.WORK_SERVE_TOKEN_FILE ?? join(homedir(), ".config/work/serve-token");
 const ROOT = join(import.meta.dir, "../..");
@@ -102,10 +103,10 @@ const HTTPS_HELP =
  * `tailscale serve` runs in the foreground as our child, so it stops when we do and leaves no config behind.
  * Returns the https origin.
  */
-async function startTailscaleHttps(port: number): Promise<string> {
+async function startTailscaleHttps(port: number, httpsPort = 443): Promise<string> {
   const name = tailscaleName(await run(["tailscale", "status", "--json"]).catch(() => ""));
   if (!name) throw new Error(`Couldn't get this machine's Tailscale name. Is Tailscale up, with MagicDNS on? (tailscale up)`);
-  const child = Bun.spawn(["tailscale", "serve", "--https=443", `http://127.0.0.1:${port}`], { stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawn(["tailscale", "serve", `--https=${httpsPort}`, `http://127.0.0.1:${port}`], { stdout: "pipe", stderr: "pipe" });
   // `tailscale` can be a wrapper script around the app's binary: stop its children too, or they outlive us.
   const stop = () => {
     Bun.spawnSync(["pkill", "-P", String(child.pid)]);
@@ -125,8 +126,11 @@ async function startTailscaleHttps(port: number): Promise<string> {
   }
   const early = await Promise.race([child.exited, new Promise((r) => setTimeout(() => r("running"), 2_500))]);
   if (early !== "running") throw new Error(`tailscale serve stopped (exit ${early}). ${said.trim()}\n${HTTPS_HELP}`);
-  return `https://${name}`;
+  return httpsPort === 443 ? `https://${name}` : `https://${name}:${httpsPort}`;
 }
+
+/** The HTTPS port the pass-through for remote tools gets on the tailnet: its own origin, apart from the dashboard's. */
+export const TOOLS_HTTPS_PORT = 8443;
 
 const RENEW_HELP =
   "A VPN that handles your DNS can stop Tailscale reaching Let's Encrypt: disconnect it for a minute, then restart work serve.";
@@ -174,6 +178,14 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const updateChecksOff = !cfg.updateCheck || !!process.env.WORK_NO_UPDATE_CHECK;
   const startedHead = await headCommit();
   let update: ServeUpdate | null = null;
+
+  // Other local web apps: which answer, and (for remote ones) a pass-through on a port and origin of its own.
+  let toolsUp = await checkTools(cfg.tools);
+  const tools: NonNullable<ServeDeps["tools"]> = { config: cfg.tools, list: () => toolInfo(cfg.tools, toolsUp) };
+  if (Object.values(cfg.tools).some((t) => t.remote)) {
+    const proxy = Bun.serve({ hostname: host, port: port + 1, fetch: (req) => proxyTool(req, cfg.tools, token) });
+    tools.proxyOrigin = viaHttps ? await startTailscaleHttps(proxy.port ?? port + 1, TOOLS_HTTPS_PORT) : `http://${host}:${proxy.port}`;
+  }
 
   let inputs: Inputs = await collectInputs(cfg);
   let snap = assemble(cfg, inputs);
@@ -238,6 +250,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
       },
     }),
     update: () => update,
+    tools,
   };
 
   // Fetches at most once a day (always at start); notices a local update (work update, git pull) within minutes.
@@ -260,8 +273,10 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     queue = queue.then(async () => {
       inputs = await collectInputs(cfg, ports, inputs);
       const next = assemble(cfg, inputs);
-      const changed = !sameSnapshot(snap, next);
+      const up = ports ? toolsUp : await checkTools(cfg.tools);
+      const changed = !sameSnapshot(snap, next) || JSON.stringify(up) !== JSON.stringify(toolsUp);
       snap = next;
+      toolsUp = up;
       if (changed) server.publish("state", JSON.stringify({ type: "state", ...state(deps) }));
     }).catch((e) => console.error(`work serve: refresh failed: ${(e as Error).message}`));
     return queue;

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AdapterOptions, PortName } from "./adapters/types";
+import { parseTools, type ToolsConfig } from "./serve/tools";
 import type { NeedKind } from "./types";
 
 export interface AgentConfig {
@@ -69,6 +70,8 @@ export interface Config {
   updateCheck: boolean;
   /** `work serve`: the dashboard for a tablet or phone. */
   serve: ServeConfig;
+  /** Other local web apps the dashboard links to or shows, by id (see src/serve/tools.ts). */
+  tools: ToolsConfig;
 }
 
 export interface ServeConfig {
@@ -114,6 +117,7 @@ const DEFAULTS: Config = {
   requiredApprovals: 1,
   updateCheck: true,
   serve: { host: "127.0.0.1", port: 7777, refreshSeconds: 60 },
+  tools: {},
 };
 
 export const CONFIG_PATH = process.env.WORK_CONFIG ?? join(homedir(), ".config/work/config.json");
@@ -136,6 +140,7 @@ export function parseConfig(raw: Record<string, unknown>): Config {
   cfg.checkout = { ...DEFAULTS.checkout, ...(raw.checkout as object | undefined) };
   cfg.playbooks = { ...DEFAULT_PLAYBOOKS, ...(raw.playbooks as object | undefined) };
   cfg.serve = { ...DEFAULTS.serve, ...(raw.serve as object | undefined) };
+  cfg.tools = parseTools(raw.tools);
   if (!["none", "worktree", "command"].includes(cfg.checkout.strategy)) {
     throw new Error(`checkout.strategy must be none, worktree or command (got "${cfg.checkout.strategy}")`);
   }

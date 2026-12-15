@@ -23,7 +23,11 @@ function el(tag, cls, text) {
   return e;
 }
 
+// On this computer a tool is loaded straight from its own address; elsewhere only through the server's pass-through.
+const LOCAL = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+
 let state = null;
+let toolView = null; // id of the tool shown under the header, or null for the dashboard
 let openSession = null; // id of the session shown in the inbox
 let screenTimer = null;
 let filter = null; // the counter tapped: { label, kinds } narrows Needs, { label, prs } narrows Your PRs
@@ -140,13 +144,72 @@ function openAgent(s) {
   else api("/api/focus", { session: sessionId(s) }).then((r) => toast(r.ok ? "Shown on your Mac" : r.error, !r.ok));
 }
 
+// ── other tools (config "tools"): a tab shows one under this header, a button opens one on its own
+const upTools = (link) => (state?.tools ?? []).filter((t) => t.up && (!link || t.links[link]));
+
+// target: {} for its home page, { agent } or { pr, repo } for the page about that agent or PR.
+async function openTool(t, target = {}) {
+  const r = await api("/api/tool", { tool: t.id, ...target });
+  if (!r.ok) return toast(r.error, true);
+  const src = LOCAL ? r.url : r.proxied;
+  if (!src) {
+    const m = await api("/api/tool", { tool: t.id, ...target, onMac: true });
+    return toast(m.ok ? m.note || `Opened ${t.name} on your Mac` : m.error, !m.ok);
+  }
+  if (t.show === "tab") showTool(t.id, src);
+  else window.open(src, `whosemove-${t.id}`);
+}
+
+function showTool(id, src) {
+  const f = $("tool-frame");
+  if (src && f.src !== src) f.src = src;
+  toolView = id;
+  $("tool-view").hidden = false;
+  document.querySelector("main").hidden = true;
+  renderTools();
+}
+
+// The tool stays loaded behind the dashboard, so going back to it is instant.
+function showDashboard() {
+  toolView = null;
+  $("tool-view").hidden = true;
+  document.querySelector("main").hidden = false;
+  renderTools();
+}
+
+function renderTools() {
+  const tabs = upTools().map((t) => {
+    const b = el("button", `tool-tab${t.show === "tab" ? "" : " external"}${toolView === t.id ? " active" : ""}`, t.show === "tab" ? t.name : `${t.name} ↗`);
+    b.onclick = () => (toolView === t.id ? showDashboard() : openTool(t));
+    return b;
+  });
+  if (toolView && !tabs.length) showDashboard();
+  $("tools").replaceChildren(...tabs);
+  $("tools").hidden = !tabs.length;
+  $("home").classList.toggle("away", !!toolView);
+}
+
+function toolChips(link, target) {
+  return upTools(link).map((t) => {
+    const c = el("span", "row-chip tool", `${t.name} ${t.show === "tab" ? "›" : "↗"}`);
+    c.onclick = (e) => {
+      e.stopPropagation();
+      openTool(t, target);
+    };
+    return c;
+  });
+}
+
 // ── rendering
 function counter(label, n, hot, onTap) {
   const active = filter?.label === label;
   const c = el("button", `counter${hot && n ? " hot" : ""}${n ? "" : " zero"}${active ? " active" : ""}`);
   c.append(el("b", null, String(n)), el("span", null, label));
   c.disabled = !n && !active;
-  c.onclick = onTap;
+  c.onclick = () => {
+    if (toolView) showDashboard();
+    onTap();
+  };
   return c;
 }
 
@@ -208,6 +271,10 @@ function agentTile(s, quiet = false) {
   t.append(top);
   if (s.question) t.append(el("div", "q", s.question));
   else t.append(el("div", "sub", [s.itemKey, s.cwd.replace(/^\/Users\/[^/]+/, "~")].filter(Boolean).join(" · ")));
+  if (s.hookSessionId) {
+    const chips = toolChips("agent", { agent: sessionId(s) });
+    if (chips.length) t.append(el("div", "tool-chips")), t.lastChild.append(...chips);
+  }
   t.onclick = () => openAgent(s);
   return t;
 }
@@ -441,6 +508,7 @@ function renderPrs(snap) {
       };
       t.append(start);
     }
+    if (snap.items.find((i) => i.key === p.itemKey)?.worktrees.length) t.append(...toolChips("worktree", { pr: p.pr.number, repo: p.pr.repo }));
     if (failing && state.can?.rerun) t.append(rerunChip(p.pr));
     if (p.pr.belowMerged && state.can?.retarget) t.append(retargetChip(p.pr));
     if (p.ready && state.can?.merge) t.append(mergeChip(p.pr));
@@ -457,6 +525,7 @@ function render() {
   renderNeeds(snap);
   renderPrs(snap);
   renderUpdate(state.update);
+  renderTools();
   $("updated").textContent = new Date(snap.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   if (openSession) updateInboxHeader();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
@@ -569,6 +638,7 @@ function connect() {
 
 if (!token) showPair();
 else connect();
+$("home").onclick = showDashboard;
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && ((state = s), render()));

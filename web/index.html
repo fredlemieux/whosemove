@@ -15,7 +15,8 @@
 </head>
 <body>
   <header>
-    <div class="brand"><img src="/icon-256.png" alt=""><span>whosemove</span></div>
+    <button id="home" class="brand" title="Back to whosemove"><img src="/icon-256.png" alt=""><span>whosemove</span></button>
+    <nav id="tools" class="tools" hidden></nav>
     <div id="counters" class="counters"></div>
     <div class="conn"><button id="update" class="update" hidden></button><span id="awake" class="awake"></span><span id="dot" class="dot"></span><span id="updated"></span></div>
   </header>
@@ -32,6 +33,10 @@
       <div id="prs" class="list compact"></div>
     </section>
   </main>
+
+  <div id="tool-view" class="tool-view" hidden>
+    <iframe id="tool-frame" title="Tool" allow="clipboard-write; fullscreen"></iframe>
+  </div>
 
   <div id="picker" class="sheet" hidden>
     <div class="sheet-head">

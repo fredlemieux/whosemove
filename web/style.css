@@ -29,7 +29,18 @@ header {
   display: flex; align-items: center; gap: 16px; padding: 14px 20px;
   border-bottom: 1px solid var(--line);
 }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .2px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .2px; background: none; border: 1px solid transparent; border-radius: 12px; padding: 4px 8px; margin-left: -8px; cursor: pointer; }
+.brand.away { border-color: var(--glow); box-shadow: 0 0 12px -4px var(--glow); }
+.tools { display: flex; gap: 6px; }
+.tools[hidden] { display: none; }
+.tool-tab { padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--tile); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.tool-tab.active { border-color: var(--glow); background: #16304f; }
+.tool-view { flex: 1; display: flex; min-height: 0; }
+.tool-view[hidden] { display: none; }
+.tool-view iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
+main[hidden] { display: none; }
+.tool-chips { display: flex; gap: 6px; margin-top: 2px; }
+.row-chip.tool { border-color: #4b5f86; color: #b9c9e6; white-space: nowrap; }
 .brand img { width: 28px; height: 28px; border-radius: 7px; }
 .counters { display: flex; gap: 10px; flex: 1; justify-content: center; flex-wrap: wrap; }
 .counter {
