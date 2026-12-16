@@ -97,7 +97,7 @@ Everything `work` shows and does is available as JSON, so a menu-bar app, an edi
 
 <p align="center"><img src="assets/dashboard-inbox.png" width="800" alt="The agent inbox: the agent's terminal, quick keys 1 to 4, arrows, Tab, Esc and Enter, and a reply box"></p>
 
-Sessions update the moment the Claude Code hook records a change; PRs and tickets refresh every `serve.refreshSeconds`. Tap a counter to narrow its list (tap again for everything); tap **Agents waiting** to open the first waiting agent.
+Sessions update the moment the Claude Code hook records a change; PRs and tickets refresh every `serve.refreshSeconds`. Tap a counter to narrow its list (tap again for everything); tap **Agents waiting** to open the first waiting agent. An agent counts as waiting when it asked you something, or finished its turn and cmux shows it as needing input.
 
 ### What you need
 
@@ -341,7 +341,7 @@ The hook never blocks and prints nothing. `PostToolUse` runs for every tool so t
 | `sessions.apps` | every app (`["conductor"]`) | desktop apps whose agents open in the app, see [Session apps](#session-apps) |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see above |
 | `updateCheck` | `true` | daily background check for a new version |
-| `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60 }` | `work serve`; host `"tailscale-https"` (recommended) = your tailnet over HTTPS via `tailscale serve`, `"tailscale"` = plain http on the Tailscale IP, default `"127.0.0.1"` = this computer only |
+| `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60, "quietAfterMinutes": 60 }` | `work serve`; `quietAfterMinutes` = how long an agent goes without activity before it folds into the dashboard's Quiet row; host `"tailscale-https"` (recommended) = your tailnet over HTTPS via `tailscale serve`, `"tailscale"` = plain http on the Tailscale IP, default `"127.0.0.1"` = this computer only |
 | `requiredApprovals` | `1` | approvals after which a review asked of you becomes optional; a number or `{ "owner/name": 2, "*": 1 }` |
 
 Environment: `WORK_CONFIG` (config path), `WORK_CACHE` (snapshot path), `WORK_SESSIONS_DIR` (hook state), `WORK_LEDGER` (sessions `--session` launched), `WORK_PROMPTS_DIR` (prompt files), `WORK_UPDATE_STATE` (last update check), `WORK_SERVE_TOKEN_FILE` (dashboard token), `WORK_NO_UPDATE_CHECK=1` (no update check).

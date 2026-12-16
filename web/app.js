@@ -281,6 +281,13 @@ function agentTile(s, quiet = false) {
 
 let showQuiet = false;
 
+// "an hour", "90 minutes", "3 hours": how long an agent has been still before it folds into Quiet.
+function quietFor(minutes) {
+  if (minutes === 60) return "an hour";
+  if (minutes % 60 === 0) return `${minutes / 60} hours`;
+  return minutes === 1 ? "a minute" : `${minutes} minutes`;
+}
+
 // Waiting (longest first), then active (most recent first); quiet ones fold into one row. The server groups them.
 function renderAgents(snap) {
   const byId = new Map(snap.sessions.map((s) => [sessionId(s), s]));
@@ -289,7 +296,7 @@ function renderAgents(snap) {
   const tiles = [...pick(g.waiting).map((s) => agentTile(s)), ...pick(g.active).map((s) => agentTile(s))];
   const quiet = pick(g.quiet);
   if (quiet.length) {
-    const fold = el("button", "fold", `${showQuiet ? "▾" : "▸"} Quiet (${quiet.length}): no activity for an hour`);
+    const fold = el("button", "fold", `${showQuiet ? "▾" : "▸"} Quiet (${quiet.length}): no activity for ${quietFor(state.quietAfterMinutes ?? 60)}`);
     fold.onclick = () => {
       showQuiet = !showQuiet;
       render();

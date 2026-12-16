@@ -84,6 +84,8 @@ export interface ServeConfig {
   port: number;
   /** How often the slow ports (code host, tickets, worktrees) are re-collected. Sessions update live. */
   refreshSeconds: number;
+  /** Minutes without activity before an agent that isn't waiting folds into the dashboard's "quiet" row. */
+  quietAfterMinutes: number;
 }
 
 /** Flags that take several values: anything after them, up to the next flag or --, is theirs. */
@@ -116,7 +118,7 @@ const DEFAULTS: Config = {
   playbooks: DEFAULT_PLAYBOOKS,
   requiredApprovals: 1,
   updateCheck: true,
-  serve: { host: "127.0.0.1", port: 7777, refreshSeconds: 60 },
+  serve: { host: "127.0.0.1", port: 7777, refreshSeconds: 60, quietAfterMinutes: 60 },
   tools: {},
 };
 
@@ -141,6 +143,8 @@ export function parseConfig(raw: Record<string, unknown>): Config {
   cfg.playbooks = { ...DEFAULT_PLAYBOOKS, ...(raw.playbooks as object | undefined) };
   cfg.serve = { ...DEFAULTS.serve, ...(raw.serve as object | undefined) };
   cfg.tools = parseTools(raw.tools);
+  const quiet = cfg.serve.quietAfterMinutes;
+  if (typeof quiet !== "number" || !(quiet > 0)) throw new Error(`serve.quietAfterMinutes must be a number of minutes above 0 (got ${JSON.stringify(quiet)})`);
   if (!["none", "worktree", "command"].includes(cfg.checkout.strategy)) {
     throw new Error(`checkout.strategy must be none, worktree or command (got "${cfg.checkout.strategy}")`);
   }

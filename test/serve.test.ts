@@ -759,6 +759,14 @@ describe("groupAgents", () => {
       expect(groupAgents([agent("a", { state: "working", updatedAt: minsAgo(61) })], now).quiet).toEqual(["a"]);
     });
 
+    test("go quiet after the configured minutes without activity", () => {
+      expect(groupAgents([agent("a", { state: "working", updatedAt: minsAgo(31) })], now, 30).quiet).toEqual(["a"]);
+    });
+
+    test("stay active within the configured minutes", () => {
+      expect(groupAgents([agent("a", { state: "working", updatedAt: minsAgo(90) })], now, 120).active).toEqual(["a"]);
+    });
+
     test("go quiet when it's not known when they were last active", () => {
       expect(groupAgents([agent("a", {})], now).quiet).toEqual(["a"]);
     });

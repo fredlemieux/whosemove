@@ -86,8 +86,24 @@ describe("mergeSessions", () => {
   const hook = [{ sessionId: "s", state: "finished" as const, cwd: "/wt/DEV-1", workspaceId: "ws-1", updatedAt: "2026-11-30T11:00:00Z" }];
 
   test("lets hook state override cmux's guess for the same workspace", () => {
-    const merged = mergeSessions(cmux, hook);
-    expect(merged.find((s) => s.workspaceId === "ws-1")?.waiting).toBe(false);
+    const working = [{ ...hook[0]!, state: "working" as const }];
+    expect(mergeSessions(cmux, working).find((s) => s.workspaceId === "ws-1")?.waiting).toBe(false);
+  });
+
+  describe("an agent that finished its turn", () => {
+    test("is waiting when cmux says its workspace needs input", () => {
+      expect(mergeSessions(cmux, hook).find((s) => s.workspaceId === "ws-1")?.waiting).toBe(true);
+    });
+
+    test("is not waiting when cmux doesn't say so", () => {
+      const quiet = cmux.map((s) => ({ ...s, waiting: false }));
+      expect(mergeSessions(quiet, hook).find((s) => s.workspaceId === "ws-1")?.waiting).toBe(false);
+    });
+
+    test("is not waiting when it has no workspace", () => {
+      const outside = [{ ...hook[0]!, workspaceId: undefined }];
+      expect(mergeSessions(cmux, outside).find((s) => s.hookSessionId === "s")?.waiting).toBe(false);
+    });
   });
 
   test("passes on the hook's state", () => {

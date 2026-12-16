@@ -191,6 +191,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   let snap = assemble(cfg, inputs);
   const deps = {
     token, playbookKinds, sessions,
+    quietAfterMinutes: cfg.serve.quietAfterMinutes,
     snapshot: () => snap,
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),

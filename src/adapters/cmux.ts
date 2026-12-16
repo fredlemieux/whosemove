@@ -99,16 +99,19 @@ export function liveStates(states: SessionState[], tabs: Map<string, string> | n
  * Hook-recorded sessions replace cmux's guess for any workspace they cover.
  * Workspaces with no hook state (sessions started before the hook) keep the cmux fallback.
  * A hook session is named after its own tab when known, since several can share a workspace.
+ * A finished agent is waiting when cmux says its workspace needs input (Claude Code's "waiting for your
+ * input" notice), so it waits exactly as long as cmux shows it, not for every turn that ever ended.
  */
 export function mergeSessions(cmux: Session[], hook: SessionState[], tabs: Map<string, string> = new Map()): Session[] {
   const titles = new Map(cmux.map((s) => [s.workspaceId, s.title]));
+  const needsInput = new Set(cmux.filter((s) => s.waiting).map((s) => s.workspaceId));
   const fromHook: Session[] = hook.map((h) => ({
     workspaceRef: h.workspaceId ?? "",
     surfaceId: h.surfaceId,
     workspaceId: h.workspaceId,
     title: cleanTitle((h.surfaceId && tabs.get(h.surfaceId)) || (h.workspaceId && titles.get(h.workspaceId)) || h.branch || h.cwd),
     cwd: h.cwd,
-    waiting: h.state === "asking" || h.state === "blocked",
+    waiting: h.state === "asking" || h.state === "blocked" || (h.state === "finished" && !!h.workspaceId && needsInput.has(h.workspaceId)),
     question: h.question ?? (h.state === "blocked" ? "needs permission" : undefined),
     source: "hook",
     state: h.state,

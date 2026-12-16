@@ -45,6 +45,8 @@ export interface ServeDeps {
   update?(): ServeUpdate | null;
   /** Other local web apps (config "tools"): which are up, and where the pass-through for remote ones answers. */
   tools?: { config: ToolsConfig; list(): ToolInfo[]; proxyOrigin?: string };
+  /** Minutes without activity before a non-waiting agent folds into "quiet" (config serve.quietAfterMinutes). */
+  quietAfterMinutes?: number;
   webDir: string;
   assetsDir: string;
   /** The page's files as read when the server started (see loadStatic), so page and API are always the same version. */
@@ -98,8 +100,8 @@ export function isShellShortcut(text: string): boolean {
   return text.trimStart().startsWith("!");
 }
 
-/** After this long without a state change, a non-waiting agent folds into "quiet". */
-export const QUIET_AFTER_MS = 60 * 60_000;
+/** After this many minutes without a state change, a non-waiting agent folds into "quiet", unless the config says otherwise. */
+export const QUIET_AFTER_MINUTES = 60;
 
 export interface AgentGroups {
   /** Waiting on you, longest wait first: a queue, so a fresh question can't bump an old one. */
@@ -111,14 +113,14 @@ export interface AgentGroups {
 }
 
 /** The dashboard's agent list, as session ids. Only agents the hook knows, plus any cmux says are waiting. */
-export function groupAgents(sessions: Session[], now = Date.now()): AgentGroups {
+export function groupAgents(sessions: Session[], now = Date.now(), quietAfterMinutes = QUIET_AFTER_MINUTES): AgentGroups {
   const at = (s: Session) => (s.updatedAt ? Date.parse(s.updatedAt) : Number.NaN);
   const oldestFirst = (a: Session, b: Session) => (at(a) || Infinity) - (at(b) || Infinity);
   const newestFirst = (a: Session, b: Session) => (at(b) || 0) - (at(a) || 0);
   const agents = sessions.filter((s) => s.source === "hook" || s.waiting);
   const waiting = agents.filter((s) => s.waiting).sort(oldestFirst);
   const rest = agents.filter((s) => !s.waiting);
-  const isQuiet = (s: Session) => !(now - at(s) < QUIET_AFTER_MS);
+  const isQuiet = (s: Session) => !(now - at(s) < quietAfterMinutes * 60_000);
   return {
     waiting: waiting.map(sessionId),
     active: rest.filter((s) => !isQuiet(s)).sort(newestFirst).map(sessionId),
@@ -127,12 +129,14 @@ export function groupAgents(sessions: Session[], now = Date.now()): AgentGroups 
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "tools">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "tools" | "quietAfterMinutes">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
+  const quietAfterMinutes = deps.quietAfterMinutes ?? QUIET_AFTER_MINUTES;
   return {
     snapshot,
-    agents: groupAgents(snapshot.sessions),
+    agents: groupAgents(snapshot.sessions, Date.now(), quietAfterMinutes),
+    quietAfterMinutes,
     playbookKinds: deps.playbookKinds,
     can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr },
     update: deps.update?.() ?? null,

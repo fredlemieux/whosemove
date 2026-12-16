@@ -58,6 +58,26 @@ describe("parseConfig", () => {
   });
 });
 
+describe("parseConfig serve.quietAfterMinutes", () => {
+  describe("when it's not set", () => {
+    test("is an hour", () => {
+      expect(parseConfig({}).serve.quietAfterMinutes).toBe(60);
+    });
+  });
+
+  describe("when it's set", () => {
+    test("is kept", () => {
+      expect(parseConfig({ serve: { quietAfterMinutes: 240 } }).serve.quietAfterMinutes).toBe(240);
+    });
+  });
+
+  describe("when it's not a positive number", () => {
+    test("is refused", () => {
+      expect(() => parseConfig({ serve: { quietAfterMinutes: 0 } })).toThrow("serve.quietAfterMinutes");
+    });
+  });
+});
+
 describe("buildAdapter", () => {
   describe("with an unknown adapter", () => {
     test("lists the available ones", () => {
