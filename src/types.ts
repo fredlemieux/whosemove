@@ -171,7 +171,7 @@ export interface FeatureGraph {
 export type LineState = "done" | "needs-you" | "in-review" | "building" | "ready" | "blocked";
 
 export interface FeatureCard extends FeatureTicket {
-  /** 1 for a ticket nothing blocks; otherwise one more than its latest blocker's wave. */
+  /** 1 for a ticket nothing in the feature blocks; otherwise one more than its latest blocker's wave. */
   wave: number;
   state: LineState;
   blockedBy: string[];
