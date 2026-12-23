@@ -285,6 +285,8 @@ A feature is a set of tickets that block one another, such as an epic built over
 ]
 ```
 
+<p align="center"><img src="assets/feature-view.png" width="800" alt="A feature's tab: 40 tickets in seven wave columns, each card with its state, one card tapped to light up what it waits on and what waits on it, the critical path outlined"></p>
+
 - **Waves.** Every ticket gets a column: wave 1 holds what nothing in the feature blocks, and each other ticket sits one wave after its latest blocker. Nothing is stored: the waves come from the links each time, so they follow the tracker as links change.
 - **State.** Each card says where its ticket is, from what `work` already knows about its key: done in the tracker, needs you (a need on it, or its agent waiting), in review (an open PR of yours), building (a worktree or an agent), ready (nothing left to wait on) or blocked. Its PR chips carry their CI state, and its agents carry your tools' links.
 - **What depends on what.** Tap a card to light up everything it waits on and everything waiting on it. The longest chain still to finish is outlined as the critical path.
