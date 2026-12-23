@@ -7,7 +7,7 @@ import type { SessionSource } from "../../src/adapters/types";
 import { buildSnapshot } from "../../src/engine";
 import { buildFeatures } from "../../src/features";
 import { handle, type ServeDeps, state } from "../../src/serve/app";
-import type { FeatureGraph, FeatureTicket, PullRequest, Snapshot } from "../../src/types";
+import { type FeatureGraph, type FeatureTicket, type PullRequest, SCHEMA_VERSION, type Snapshot } from "../../src/types";
 
 const ROOT = join(import.meta.dir, "../..");
 const TOKEN = "ui-test-token";
@@ -30,6 +30,8 @@ const FEATURE: FeatureGraph = {
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve> | undefined;
 let page: Page;
+/** Sends the dashboard the state again, as a refresh would. */
+let push: () => void;
 
 beforeAll(async () => {
   browser = await chromium.launch();
@@ -51,7 +53,7 @@ async function open(features: FeatureGraph[]) {
     worktrees: [], myPrs: [PR], reviewRequests: [], tickets: [], sessions: [], keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000,
   });
   const snapshot: Snapshot = {
-    schemaVersion: 3, generatedAt: new Date(NOW).toISOString(), items, reviewRequests: [], needs, myPrs, sessions: [], errors: [],
+    schemaVersion: SCHEMA_VERSION, generatedAt: new Date(NOW).toISOString(), items, reviewRequests: [], needs, myPrs, sessions: [], errors: [],
     features: buildFeatures(features, items, needs),
   };
   const adapter: SessionSource = { collect: async () => [] };
@@ -70,7 +72,13 @@ async function open(features: FeatureGraph[]) {
     port: 0,
     hostname: "127.0.0.1",
     fetch: (req, srv) => (new URL(req.url).pathname === "/ws" ? (srv.upgrade(req, { data: undefined }) ? undefined : new Response("no", { status: 400 })) : handle(req, deps)),
-    websocket: { open: (ws) => void ws.send(JSON.stringify({ type: "state", ...state(deps) })), message: () => {} },
+    websocket: {
+      open: (ws) => {
+        push = () => ws.send(JSON.stringify({ type: "state", ...state(deps) }));
+        push();
+      },
+      message: () => {},
+    },
   });
   page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${server.port}/#token=${TOKEN}`);
@@ -187,5 +195,21 @@ describe("tapping a card", () => {
     test("clears the selection", async () => {
       expect(await page.locator(".fcard.dim").count()).toBe(0);
     });
+  });
+});
+
+describe("a live update while the board is scrolled", () => {
+  beforeEach(async () => {
+    await open([FEATURE]);
+    await page.setViewportSize({ width: 320, height: 600 });
+    await openFeature();
+    await page.locator(".waves").evaluate((el) => { el.scrollLeft = 150; });
+    const before = await page.locator(".waves").elementHandle();
+    push();
+    await page.waitForFunction((old) => !old?.isConnected, before);
+  });
+
+  test("keeps the board where it was scrolled to", async () => {
+    expect(await page.locator(".waves").evaluate((el) => el.scrollLeft)).toBe(150);
   });
 });

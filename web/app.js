@@ -641,7 +641,10 @@ function renderFeature() {
     col.append(h, ...cards.map((c) => featureCard(c, groups, rel)));
     board.append(col);
   }
+  // A live update rebuilds the board: keep the reader where they had scrolled to.
+  const { scrollLeft = 0, scrollTop = 0 } = $("feature-view").querySelector(".waves") ?? {};
   $("feature-view").replaceChildren(head, warn, board);
+  Object.assign(board, { scrollLeft, scrollTop });
 }
 
 function render() {
