@@ -542,6 +542,7 @@ function showFeature(name) {
   toolView = null;
   featureView = name;
   selectedCard = null;
+  $("feature-view").replaceChildren(); // a different board starts at its first wave
   $("tool-view").hidden = true;
   document.querySelector("main").hidden = true;
   $("feature-view").hidden = false;

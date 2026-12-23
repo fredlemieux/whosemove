@@ -224,3 +224,19 @@ describe("a feature whose tickets share one group", () => {
     expect(await page.locator(".feature-legend .legend").allTextContents()).toEqual(["Webhooks"]);
   });
 });
+
+describe("opening another feature after scrolling one", () => {
+  beforeEach(async () => {
+    await open([FEATURE, { ...FEATURE, name: "Pull" }]);
+    await page.setViewportSize({ width: 320, height: 600 });
+    await tab().first().click();
+    await card("ABC-1").waitFor();
+    await page.locator(".waves").evaluate((el) => { el.scrollLeft = 150; });
+    await tab().nth(1).click();
+    await page.locator(".feature-head", { hasText: "Pull" }).waitFor();
+  });
+
+  test("starts the other board at its first wave", async () => {
+    expect(await page.locator(".waves").evaluate((el) => el.scrollLeft)).toBe(0);
+  });
+});
