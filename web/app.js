@@ -622,7 +622,7 @@ function renderFeature() {
   if (f.criticalPath.length) counts.append(el("span", "count critical", `critical path: ${f.criticalPath.join(" → ")}`));
   head.append(el("h2", null, f.name), el("div", "feature-done", `${f.counts.done} of ${total} done`), bar, counts);
   const groups = [...new Set(f.cards.map((c) => c.group).filter(Boolean))].sort();
-  if (groups.length > 1) {
+  if (groups.length) {
     const legend = el("div", "feature-legend");
     groups.forEach((g, i) => legend.append(el("span", `legend g${i % 4}`, g)));
     head.append(legend);

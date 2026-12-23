@@ -213,3 +213,14 @@ describe("a live update while the board is scrolled", () => {
     expect(await page.locator(".waves").evaluate((el) => el.scrollLeft)).toBe(150);
   });
 });
+
+describe("a feature whose tickets share one group", () => {
+  beforeEach(async () => {
+    await open([{ ...FEATURE, tickets: FEATURE.tickets.map((t) => ({ ...t, group: "Webhooks" })) }]);
+    await openFeature();
+  });
+
+  test("names the group in a legend", async () => {
+    expect(await page.locator(".feature-legend .legend").allTextContents()).toEqual(["Webhooks"]);
+  });
+});
