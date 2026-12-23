@@ -31,6 +31,8 @@ let toolView = null; // id of the tool shown under the header, or null for the d
 let openSession = null; // id of the session shown in the inbox
 let screenTimer = null;
 let filter = null; // the counter tapped: { label, kinds } narrows Needs, { label, prs } narrows Your PRs
+let featureView = null; // name of the feature shown under the header, or null
+let selectedCard = null; // key of the feature card tapped: its blockers and dependants light up
 
 async function api(path, body) {
   const res = await fetch(path, {
@@ -164,6 +166,8 @@ function showTool(id, src) {
   const f = $("tool-frame");
   if (src && f.src !== src) f.src = src;
   toolView = id;
+  featureView = null;
+  $("feature-view").hidden = true;
   $("tool-view").hidden = false;
   document.querySelector("main").hidden = true;
   renderTools();
@@ -172,21 +176,28 @@ function showTool(id, src) {
 // The tool stays loaded behind the dashboard, so going back to it is instant.
 function showDashboard() {
   toolView = null;
+  featureView = null;
   $("tool-view").hidden = true;
+  $("feature-view").hidden = true;
   document.querySelector("main").hidden = false;
   renderTools();
 }
 
 function renderTools() {
+  const features = (state?.snapshot.features ?? []).map((f) => {
+    const b = el("button", `tool-tab feature${featureView === f.name ? " active" : ""}`, f.name);
+    b.onclick = () => (featureView === f.name ? showDashboard() : showFeature(f.name));
+    return b;
+  });
   const tabs = upTools().map((t) => {
     const b = el("button", `tool-tab${t.show === "tab" ? "" : " external"}${toolView === t.id ? " active" : ""}`, t.show === "tab" ? t.name : `${t.name} ↗`);
     b.onclick = () => (toolView === t.id ? showDashboard() : openTool(t));
     return b;
   });
   if (toolView && !tabs.length) showDashboard();
-  $("tools").replaceChildren(...tabs);
-  $("tools").hidden = !tabs.length;
-  $("home").classList.toggle("away", !!toolView);
+  $("tools").replaceChildren(...features, ...tabs);
+  $("tools").hidden = !features.length && !tabs.length;
+  $("home").classList.toggle("away", !!toolView || !!featureView);
 }
 
 function toolChips(link, target) {
@@ -524,6 +535,115 @@ function renderPrs(snap) {
   $("prs").replaceChildren(...(rows.length ? rows : [el("div", "empty", "No open PRs.")]));
 }
 
+// ── a feature: its tickets in waves, each card coloured by where its work is
+const LINE_LABEL = { done: "Done", "needs-you": "Needs you", "in-review": "In review", building: "Building", ready: "Ready", blocked: "Blocked" };
+
+function showFeature(name) {
+  toolView = null;
+  featureView = name;
+  selectedCard = null;
+  $("tool-view").hidden = true;
+  document.querySelector("main").hidden = true;
+  $("feature-view").hidden = false;
+  renderFeature();
+  renderTools();
+}
+
+// Every ticket a card waits on, however far back, and every ticket waiting on it.
+function relatedCards(f, key) {
+  const byKey = new Map(f.cards.map((c) => [c.key, c]));
+  const walk = (start, next) => {
+    const seen = new Set();
+    const visit = (k) => {
+      for (const n of next(byKey.get(k)) ?? []) {
+        if (seen.has(n)) continue;
+        seen.add(n);
+        visit(n);
+      }
+    };
+    visit(start);
+    return seen;
+  };
+  return { up: walk(key, (c) => c?.blockedBy), down: walk(key, (c) => c?.blocks) };
+}
+
+function linkChip(cls, text, url) {
+  const a = el("a", cls, text);
+  if (url) Object.assign(a, { href: url, target: "_blank", rel: "noopener" });
+  a.onclick = (e) => e.stopPropagation();
+  return a;
+}
+
+function featureCard(c, groups, rel) {
+  const cls = ["fcard", `s-${c.state}`];
+  if (c.critical) cls.push("critical");
+  if (rel) cls.push(c.key === selectedCard ? "selected" : rel.up.has(c.key) ? "upstream" : rel.down.has(c.key) ? "downstream" : "dim");
+  const g = groups.indexOf(c.group);
+  if (g >= 0) cls.push(`g${g % 4}`);
+  const card = el("div", cls.join(" "));
+  card.dataset.key = c.key;
+  const top = el("div", "fcard-top");
+  top.append(linkChip("fkey", c.key, c.url), el("span", "fstate", LINE_LABEL[c.state]));
+  card.append(top, el("div", "ftitle", c.title));
+  if (c.waitingOn.length && c.state !== "done") card.append(el("div", "fwait", `waits on ${c.waitingOn.join(", ")}`));
+  const chips = el("div", "fchips");
+  for (const p of c.prs) chips.append(linkChip(`row-chip pr ci-${String(p.ci ?? "none").toLowerCase()}`, `#${p.number}`, p.url));
+  for (const s of c.sessions) {
+    const a = el("span", `row-chip${s.waiting ? " waiting" : ""}`, s.waiting ? "Agent waiting" : "Agent");
+    a.onclick = (e) => {
+      e.stopPropagation();
+      openAgent(s);
+    };
+    chips.append(a, ...toolChips("agent", { agent: sessionId(s) }));
+  }
+  if (chips.childElementCount) card.append(chips);
+  card.onclick = () => {
+    selectedCard = selectedCard === c.key ? null : c.key;
+    renderFeature();
+  };
+  return card;
+}
+
+function renderFeature() {
+  if (!featureView) return;
+  const f = (state.snapshot.features ?? []).find((x) => x.name === featureView);
+  if (!f) return showDashboard();
+  if (selectedCard && !f.cards.some((c) => c.key === selectedCard)) selectedCard = null;
+  const total = f.cards.length;
+  const head = el("div", "feature-head");
+  const bar = el("div", "progress");
+  const fill = el("span");
+  fill.style.width = `${total ? Math.round((100 * f.counts.done) / total) : 0}%`;
+  bar.append(fill);
+  const counts = el("div", "feature-counts");
+  for (const s of ["needs-you", "in-review", "building", "ready", "blocked"]) {
+    if (f.counts[s]) counts.append(el("span", `count s-${s}`, `${f.counts[s]} ${LINE_LABEL[s].toLowerCase()}`));
+  }
+  if (f.criticalPath.length) counts.append(el("span", "count critical", `critical path: ${f.criticalPath.join(" → ")}`));
+  head.append(el("h2", null, f.name), el("div", "feature-done", `${f.counts.done} of ${total} done`), bar, counts);
+  const groups = [...new Set(f.cards.map((c) => c.group).filter(Boolean))].sort();
+  if (groups.length > 1) {
+    const legend = el("div", "feature-legend");
+    groups.forEach((g, i) => legend.append(el("span", `legend g${i % 4}`, g)));
+    head.append(legend);
+  }
+  const warn = el("ul", "feature-warn");
+  for (const w of f.warnings) warn.append(el("li", null, w));
+  warn.hidden = !f.warnings.length;
+  const rel = selectedCard ? relatedCards(f, selectedCard) : null;
+  const board = el("div", "waves");
+  const last = Math.max(0, ...f.cards.map((c) => c.wave));
+  for (let w = 1; w <= last; w++) {
+    const cards = f.cards.filter((c) => c.wave === w);
+    const h = el("h3", null, `Wave ${w}`);
+    h.append(el("span", null, `${cards.filter((c) => c.state === "done").length}/${cards.length}`));
+    const col = el("section", "wave");
+    col.append(h, ...cards.map((c) => featureCard(c, groups, rel)));
+    board.append(col);
+  }
+  $("feature-view").replaceChildren(head, warn, board);
+}
+
 function render() {
   if (!state) return;
   const snap = state.snapshot;
@@ -531,6 +651,7 @@ function render() {
   renderAgents(snap);
   renderNeeds(snap);
   renderPrs(snap);
+  renderFeature();
   renderUpdate(state.update);
   renderTools();
   $("updated").textContent = new Date(snap.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
