@@ -29,7 +29,7 @@ export function buildAdapter<P extends PortName>(port: P, opts: AdapterOptions):
   return factory(opts) as Ports[P];
 }
 
-export const FEATURE_ADAPTERS: Record<string, (opts: AdapterOptions) => FeatureSource> = { jira: jiraFeature, command: commandFeature };
+const FEATURE_ADAPTERS: Record<string, (opts: AdapterOptions) => FeatureSource> = { jira: jiraFeature, command: commandFeature };
 
 export function buildFeatureSource(opts: AdapterOptions): FeatureSource {
   const factory = FEATURE_ADAPTERS[opts.adapter];

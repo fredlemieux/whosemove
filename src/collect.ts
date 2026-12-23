@@ -77,16 +77,16 @@ async function collectFeatures(cfg: Config, now: number, prev: FeatureGraph[], e
 export async function collectInputs(cfg: Config, sources: Source[] = ALL_SOURCES, prev: Inputs = EMPTY): Promise<Inputs> {
   const now = Date.now();
   const next: Inputs = { ...prev, errors: { ...prev.errors } };
-  await Promise.all(sources.map(async (port) => {
+  await Promise.all(sources.map(async (source) => {
     const errors: string[] = [];
-    if (port === "features") {
+    if (source === "features") {
       next.features = await collectFeatures(cfg, now, prev.features, errors);
       next.errors.features = errors;
       return;
     }
-    const w = tryWire(port, cfg, now, errors);
+    const w = tryWire(source, cfg, now, errors);
     if (w) {
-      switch (port) {
+      switch (source) {
         case "worktrees": next.worktrees = await attempt(w.label, errors, () => (w as Wired<"worktrees">).adapter.collect(w.ctx), []); break;
         case "codeHost": next.prs = await attempt(w.label, errors, () => (w as Wired<"codeHost">).adapter.collect(w.ctx), EMPTY.prs); break;
         case "tickets": {
@@ -102,7 +102,7 @@ export async function collectInputs(cfg: Config, sources: Source[] = ALL_SOURCES
         }
       }
     }
-    next.errors[port] = errors;
+    next.errors[source] = errors;
   }));
   return next;
 }

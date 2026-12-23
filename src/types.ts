@@ -167,7 +167,7 @@ export interface FeatureGraph {
   links: { blocker: string; blocked: string }[];
 }
 
-/** Where a ticket is, worst news first: finished, waiting on me, in review, being built, free to start, or held up. */
+/** Where a ticket is on the line: finished, waiting on me, in review, being built, free to start, or held up. */
 export type LineState = "done" | "needs-you" | "in-review" | "building" | "ready" | "blocked";
 
 export interface FeatureCard extends FeatureTicket {
