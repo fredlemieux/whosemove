@@ -142,7 +142,59 @@ export interface Snapshot {
   myPrs: MyPrStatus[];
   /** Every session seen, owned or not. */
   sessions: Session[];
+  /** One per configured feature: its tickets laid out in waves. Absent from snapshots older than features. */
+  features?: FeatureView[];
   errors: string[];
+}
+
+/** One ticket of a feature, as its source gives it. */
+export interface FeatureTicket {
+  key: string;
+  title: string;
+  status: string;
+  statusCategory: "new" | "indeterminate" | "done" | string;
+  url: string;
+  /** What the view colours it by, e.g. its parent epic. */
+  group?: string;
+  /** A blocker the feature's own query didn't return: it can hold tickets up, but has no wave of its own. */
+  outside?: boolean;
+}
+
+/** A feature as its source gives it: its tickets, and which ticket blocks which. */
+export interface FeatureGraph {
+  name: string;
+  tickets: FeatureTicket[];
+  links: { blocker: string; blocked: string }[];
+}
+
+/** Where a ticket is, worst news first: finished, waiting on me, in review, being built, free to start, or held up. */
+export type LineState = "done" | "needs-you" | "in-review" | "building" | "ready" | "blocked";
+
+export interface FeatureCard extends FeatureTicket {
+  /** 1 for a ticket nothing blocks; otherwise one more than its latest blocker's wave. */
+  wave: number;
+  state: LineState;
+  blockedBy: string[];
+  blocks: string[];
+  /** Its blockers that aren't done yet, outside ones included. */
+  waitingOn: string[];
+  /** On the longest chain of tickets not done yet. */
+  critical: boolean;
+  prs: PullRequest[];
+  sessions: Session[];
+}
+
+export interface FeatureView {
+  name: string;
+  /** The feature's own tickets, by wave then key. */
+  cards: FeatureCard[];
+  /** Blockers outside the feature. */
+  outside: FeatureTicket[];
+  /** The longest chain of tickets not done yet, first to last. */
+  criticalPath: string[];
+  counts: Record<LineState, number>;
+  /** Things that make the waves wrong or a ticket stuck, e.g. a cycle in the links. */
+  warnings: string[];
 }
 
 export interface RawInputs {

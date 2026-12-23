@@ -1,4 +1,4 @@
-import type { CiState, PullRequest, Session, Ticket, Worktree } from "../types";
+import type { CiState, FeatureGraph, PullRequest, Session, Ticket, Worktree } from "../types";
 
 /**
  * Options for one port, straight from config.json. `adapter` picks the implementation;
@@ -71,6 +71,14 @@ export interface OpenOptions {
 export interface SessionHandle {
   ref?: string;
   id?: string;
+}
+
+/**
+ * One feature's tickets and links. Unlike the ports, features are a list in config: each entry names the
+ * feature and picks its own adapter.
+ */
+export interface FeatureSource {
+  collect(ctx: AdapterContext): Promise<FeatureGraph>;
 }
 
 export interface Ports {
