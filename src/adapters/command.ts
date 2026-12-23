@@ -1,6 +1,6 @@
-import type { PullRequest, Session, Ticket, Worktree } from "../types";
+import type { FeatureGraph, PullRequest, Session, Ticket, Worktree } from "../types";
 import { fillTemplate, sh } from "./exec";
-import type { AdapterContext, AdapterOptions, CodeHost, SessionSource, TicketSource, WorktreeSource } from "./types";
+import type { AdapterContext, AdapterOptions, CodeHost, FeatureSource, SessionSource, TicketSource, WorktreeSource } from "./types";
 
 type Shape = Record<string, "string" | "number" | "boolean">;
 
@@ -78,6 +78,27 @@ export function toSessions(value: unknown): Session[] {
   });
 }
 
+/** A feature from a command: { tickets: [{ key, title, … }], links: [{ blocker, blocked }] }. */
+export function toFeature(name: string, value: unknown): FeatureGraph {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`command (features): expected a JSON object { tickets, links }`);
+  }
+  const v = value as Record<string, unknown>;
+  const tickets = list("features.tickets", v.tickets ?? []).map((x, i) => {
+    const t = check("features.tickets", x, i, { key: "string", title: "string" });
+    return {
+      key: t.key, title: t.title, status: t.status ?? "", statusCategory: t.statusCategory ?? "", url: t.url ?? "",
+      ...(typeof t.group === "string" ? { group: t.group } : {}),
+      ...(t.outside === true ? { outside: true } : {}),
+    };
+  });
+  const links = list("features.links", v.links ?? []).map((x, i) => {
+    const l = check("features.links", x, i, { blocker: "string", blocked: "string" });
+    return { blocker: l.blocker, blocked: l.blocked };
+  });
+  return { name, tickets, links };
+}
+
 function runOption(opts: AdapterOptions): string {
   if (typeof opts.run !== "string" || !opts.run.trim()) throw new Error(`command adapter needs a "run" command line`);
   return opts.run;
@@ -114,6 +135,11 @@ export const commandTickets = (o: AdapterOptions): TicketSource => {
     browseUrl: typeof o.browseUrl === "string" ? o.browseUrl : undefined,
     collect: async (ctx) => toTickets(await runJson(line, ctx)),
   };
+};
+
+export const commandFeature = (o: AdapterOptions): FeatureSource => {
+  const line = runOption(o);
+  return { collect: async (ctx) => toFeature(String(o.name), await runJson(line, ctx)) };
 };
 
 export const commandSessions = (o: AdapterOptions): SessionSource => {

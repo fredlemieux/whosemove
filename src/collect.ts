@@ -3,11 +3,12 @@ import { dirname } from "node:path";
 import { approvalsFor, CACHE_PATH, type Config } from "./config";
 import { adapterEnv } from "./adapters/env";
 import { appsFor, withApps } from "./adapters/apps";
-import { buildAdapter } from "./adapters/registry";
+import { buildAdapter, buildFeatureSource } from "./adapters/registry";
 import type { AdapterContext, AdapterOptions, PortName, Ports } from "./adapters/types";
 import { buildSnapshot } from "./engine";
+import { buildFeatures } from "./features";
 import { linkSessions, readLedger } from "./launch/ledger";
-import { type PullRequest, SCHEMA_VERSION, type Session, type Snapshot, type Ticket, type Worktree } from "./types";
+import { type FeatureGraph, type PullRequest, SCHEMA_VERSION, type Session, type Snapshot, type Ticket, type Worktree } from "./types";
 
 async function attempt<T>(label: string, errors: string[], fn: () => Promise<T>, fallback: T): Promise<T> {
   try {
@@ -45,20 +46,44 @@ export interface Inputs {
   prs: { myPrs: PullRequest[]; reviewRequests: PullRequest[]; viewer?: string };
   tickets: Ticket[];
   sessions: Session[];
+  features: FeatureGraph[];
   browseUrl?: string;
-  /** Collection errors by port, so a partial refresh replaces only its own. */
-  errors: Partial<Record<PortName, string[]>>;
+  /** Collection errors by source, so a partial refresh replaces only its own. */
+  errors: Partial<Record<Source, string[]>>;
 }
 
-const ALL_PORTS: PortName[] = ["worktrees", "codeHost", "tickets", "sessions"];
-const EMPTY: Inputs = { worktrees: [], prs: { myPrs: [], reviewRequests: [] }, tickets: [], sessions: [], errors: {} };
+/** What one refresh can collect: a port, or every configured feature. */
+export type Source = PortName | "features";
 
-/** Collects the given ports (all by default), keeping `prev` for the rest. */
-export async function collectInputs(cfg: Config, ports: PortName[] = ALL_PORTS, prev: Inputs = EMPTY): Promise<Inputs> {
+const ALL_SOURCES: Source[] = ["worktrees", "codeHost", "tickets", "sessions", "features"];
+const EMPTY: Inputs = { worktrees: [], prs: { myPrs: [], reviewRequests: [] }, tickets: [], sessions: [], features: [], errors: {} };
+
+/** Collects every feature. One that fails keeps what it last collected, so a flaky tracker doesn't blank its view. */
+async function collectFeatures(cfg: Config, now: number, prev: FeatureGraph[], errors: string[]): Promise<FeatureGraph[]> {
+  const graphs = await Promise.all(cfg.features.map(async (f) => {
+    const label = `features (${f.name}: ${f.adapter})`;
+    const last = prev.find((g) => g.name === f.name);
+    try {
+      return await buildFeatureSource(f).collect({ now, env: adapterEnv(f) });
+    } catch (e) {
+      errors.push(`${label}: ${(e as Error).message}`);
+      return last;
+    }
+  }));
+  return graphs.filter((g): g is FeatureGraph => !!g);
+}
+
+/** Collects the given sources (all by default), keeping `prev` for the rest. */
+export async function collectInputs(cfg: Config, sources: Source[] = ALL_SOURCES, prev: Inputs = EMPTY): Promise<Inputs> {
   const now = Date.now();
   const next: Inputs = { ...prev, errors: { ...prev.errors } };
-  await Promise.all(ports.map(async (port) => {
+  await Promise.all(sources.map(async (port) => {
     const errors: string[] = [];
+    if (port === "features") {
+      next.features = await collectFeatures(cfg, now, prev.features, errors);
+      next.errors.features = errors;
+      return;
+    }
     const w = tryWire(port, cfg, now, errors);
     if (w) {
       switch (port) {
@@ -97,7 +122,8 @@ export function assemble(cfg: Config, inputs: Inputs, now = Date.now()): Snapsho
   return {
     schemaVersion: SCHEMA_VERSION, generatedAt: new Date(now).toISOString(),
     items, reviewRequests: inputs.prs.reviewRequests, needs, myPrs: myPrStatuses, sessions,
-    errors: ALL_PORTS.flatMap((p) => inputs.errors[p] ?? []),
+    features: buildFeatures(inputs.features, items, needs),
+    errors: ALL_SOURCES.flatMap((p) => inputs.errors[p] ?? []),
   };
 }
 

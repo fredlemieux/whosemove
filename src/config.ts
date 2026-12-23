@@ -61,6 +61,8 @@ export interface Config {
   codeHost: AdapterOptions;
   tickets: AdapterOptions;
   sessions: AdapterOptions;
+  /** Features to lay out in waves on the dashboard, each from its own adapter. */
+  features: FeatureConfig[];
   agent: AgentConfig;
   checkout: CheckoutConfig;
   playbooks: Playbooks;
@@ -72,6 +74,27 @@ export interface Config {
   serve: ServeConfig;
   /** Other local web apps the dashboard links to or shows, by id (see src/serve/tools.ts). */
   tools: ToolsConfig;
+}
+
+/** One feature: its name, its adapter, and that adapter's options. */
+export type FeatureConfig = AdapterOptions & { name: string };
+
+/** Options a feature takes from the tickets port when both use the same adapter, so the connection is set once. */
+const SHARED_CONNECTION = ["baseUrl", "envFile", "env"];
+
+/** Checks the features list and fills each one's connection from the tickets port when they share an adapter. */
+export function parseFeatures(raw: unknown, tickets: AdapterOptions): FeatureConfig[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error(`Config "features" must be a list`);
+  const names = new Set<string>();
+  return raw.map((f, i) => {
+    if (typeof f?.name !== "string" || !f.name.trim()) throw new Error(`Feature ${i + 1} needs a "name"`);
+    if (typeof f.adapter !== "string") throw new Error(`Feature "${f.name}" needs an "adapter" name`);
+    if (names.has(f.name)) throw new Error(`Two features are named "${f.name}"`);
+    names.add(f.name);
+    const shared = f.adapter === tickets.adapter ? Object.fromEntries(SHARED_CONNECTION.filter((k) => k in tickets).map((k) => [k, tickets[k]])) : {};
+    return { ...shared, ...f } as FeatureConfig;
+  });
 }
 
 export interface ServeConfig {
@@ -113,6 +136,7 @@ const DEFAULTS: Config = {
   codeHost: { adapter: "github" },
   tickets: { adapter: "none" },
   sessions: { adapter: "none" },
+  features: [],
   agent: { command: "claude {prompt}" },
   checkout: { strategy: "none" },
   playbooks: DEFAULT_PLAYBOOKS,
@@ -143,6 +167,7 @@ export function parseConfig(raw: Record<string, unknown>): Config {
   cfg.playbooks = { ...DEFAULT_PLAYBOOKS, ...(raw.playbooks as object | undefined) };
   cfg.serve = { ...DEFAULTS.serve, ...(raw.serve as object | undefined) };
   cfg.tools = parseTools(raw.tools);
+  cfg.features = parseFeatures(raw.features, cfg.tickets);
   const quiet = cfg.serve.quietAfterMinutes;
   if (typeof quiet !== "number" || !(quiet > 0)) throw new Error(`serve.quietAfterMinutes must be a number of minutes above 0 (got ${JSON.stringify(quiet)})`);
   if (!["none", "worktree", "command"].includes(cfg.checkout.strategy)) {

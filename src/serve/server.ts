@@ -6,10 +6,9 @@ import { dirname, join } from "node:path";
 import { runGo } from "../actions";
 import { openLink } from "../adapters/browser";
 import { run } from "../adapters/exec";
-import { assemble, collectInputs, type Inputs, wire } from "../collect";
+import { assemble, collectInputs, type Inputs, type Source, wire } from "../collect";
 import { mergeBlocker } from "../engine";
 import type { Config } from "../config";
-import type { PortName } from "../adapters/types";
 import { SESSIONS_DIR } from "../session-state";
 import type { PullRequest, Snapshot } from "../types";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
@@ -270,7 +269,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
 
   // One refresh at a time; each publishes only when something changed.
   let queue = Promise.resolve();
-  const refresh = (ports?: PortName[]) => {
+  const refresh = (ports?: Source[]) => {
     queue = queue.then(async () => {
       inputs = await collectInputs(cfg, ports, inputs);
       const next = assemble(cfg, inputs);

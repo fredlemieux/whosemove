@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildAdapter } from "../src/adapters/registry";
-import { approvalsFor, parseConfig, promptSwallowedBy } from "../src/config";
+import { approvalsFor, parseConfig, parseFeatures, promptSwallowedBy } from "../src/config";
 
 describe("parseConfig", () => {
   describe("with an empty object", () => {
@@ -141,5 +141,57 @@ describe("promptSwallowedBy", () => {
 describe("parseConfig with a prompt-swallowing agent command", () => {
   test("throws with the fix", () => {
     expect(() => parseConfig({ agent: { command: "claude --add-dir {worktree} {prompt}" } })).toThrow('claude {prompt} --add-dir {worktree}');
+  });
+});
+
+describe("parseFeatures", () => {
+  const tickets = { adapter: "jira", baseUrl: "https://acme.atlassian.net", envFile: "~/.jira.env", jql: "assignee = me" };
+
+  describe("when none are configured", () => {
+    test("returns no features", () => {
+      expect(parseFeatures(undefined, tickets)).toEqual([]);
+    });
+  });
+
+  describe("for a feature on the same adapter as the tickets port", () => {
+    test("takes the tickets port's connection", () => {
+      expect(parseFeatures([{ name: "F", adapter: "jira", jql: "parent = A-1" }], tickets)[0]).toEqual({
+        name: "F", adapter: "jira", jql: "parent = A-1", baseUrl: "https://acme.atlassian.net", envFile: "~/.jira.env",
+      });
+    });
+
+    test("keeps its own connection over the tickets port's", () => {
+      expect(parseFeatures([{ name: "F", adapter: "jira", baseUrl: "https://other" }], tickets)[0]?.baseUrl).toBe("https://other");
+    });
+  });
+
+  describe("for a feature on another adapter", () => {
+    test("takes nothing from the tickets port", () => {
+      expect(parseFeatures([{ name: "F", adapter: "command", run: "x" }], tickets)[0]).toEqual({ name: "F", adapter: "command", run: "x" });
+    });
+  });
+
+  describe("when features isn't a list", () => {
+    test("rejects it", () => {
+      expect(() => parseFeatures({}, tickets)).toThrow('Config "features" must be a list');
+    });
+  });
+
+  describe("when a feature has no name", () => {
+    test("rejects it by position", () => {
+      expect(() => parseFeatures([{ adapter: "jira" }], tickets)).toThrow('Feature 1 needs a "name"');
+    });
+  });
+
+  describe("when a feature has no adapter", () => {
+    test("rejects it by name", () => {
+      expect(() => parseFeatures([{ name: "F" }], tickets)).toThrow('Feature "F" needs an "adapter" name');
+    });
+  });
+
+  describe("when two features share a name", () => {
+    test("rejects them", () => {
+      expect(() => parseFeatures([{ name: "F", adapter: "jira" }, { name: "F", adapter: "jira" }], tickets)).toThrow('Two features are named "F"');
+    });
   });
 });

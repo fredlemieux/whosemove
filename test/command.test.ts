@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { commandSessions, commandTickets, toCodeHost, toSessions, toTickets, toWorktrees } from "../src/adapters/command";
+import { commandFeature, commandSessions, commandTickets, toCodeHost, toFeature, toSessions, toTickets, toWorktrees } from "../src/adapters/command";
 import { fillTemplate } from "../src/adapters/exec";
 import type { AdapterContext } from "../src/adapters/types";
 
@@ -111,5 +111,44 @@ describe("command sessions adapter", () => {
     test("offers focus", () => {
       expect(commandSessions({ adapter: "command", run: "echo []", focus: "true {ref}" }).focus).toBeDefined();
     });
+  });
+});
+
+describe("toFeature", () => {
+  describe("with the required fields only", () => {
+    test("fills empty status and url", () => {
+      expect(toFeature("F", { tickets: [{ key: "A-1", title: "T" }] }).tickets[0]).toEqual({ key: "A-1", title: "T", status: "", statusCategory: "", url: "" });
+    });
+  });
+
+  describe("with a group and an outside ticket", () => {
+    test("keeps both", () => {
+      expect(toFeature("F", { tickets: [{ key: "A-1", title: "T", group: "G", outside: true }] }).tickets[0]).toMatchObject({ group: "G", outside: true });
+    });
+  });
+
+  describe("with links", () => {
+    test("keeps each blocker and what it blocks", () => {
+      expect(toFeature("F", { links: [{ blocker: "A-1", blocked: "A-2" }] }).links).toEqual([{ blocker: "A-1", blocked: "A-2" }]);
+    });
+  });
+
+  describe("when a link lacks its blocker", () => {
+    test("rejects naming the field", () => {
+      expect(() => toFeature("F", { links: [{ blocked: "A-2" }] })).toThrow('item 0 needs "blocker"');
+    });
+  });
+
+  describe("when the output is a list", () => {
+    test("rejects it", () => {
+      expect(() => toFeature("F", [])).toThrow("expected a JSON object { tickets, links }");
+    });
+  });
+});
+
+describe("commandFeature", () => {
+  test("names the feature from its config", async () => {
+    const source = commandFeature({ adapter: "command", name: "Push", run: `echo '{"tickets":[]}'` });
+    expect((await source.collect(ctx)).name).toBe("Push");
   });
 });
