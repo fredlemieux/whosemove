@@ -37,6 +37,14 @@ Ideas that came up while designing whosemove and are not built yet. Each one is 
 - **A notes or wiki page writer** that renders the board into a markdown page for a knowledge base.
 - **An orchestrator agent** that reads the snapshot on request and acts on it (reply to agents, start sessions for Ready items). The snapshot stays the single source of state; the agent does not poll.
 
+## Features
+
+- **Merged before the tracker moves.** A ticket counts as done only when its tracker says so, and the code host is asked only for open PRs. Asking it for each feature ticket's PRs in any state would show "merged, tracker not moved yet" instead of leaving the card in review.
+- **A stricter "ready".** Today a ticket is ready once every blocker is done. A pipeline that stacks work could start a ticket once its blockers are merely settled (CI green, reviews clear): a `startWhen` option, fed by a `command` source that knows what settled means.
+- **Blockers that aren't tickets.** Open questions, sign-offs and outside agreements hold tickets up too. A `command` source can already give them as outside tickets; the `jira` adapter could take a list of extra blockers per ticket from config.
+- **A graph view in another app** reading `features` from the snapshot, e.g. a session replayer drawing the tickets as a flow and opening each one's agent timeline.
+- **Ready tickets in `work next`**, so an orchestrator agent reading the snapshot can start sessions for them.
+
 ## Already shipped
 
 For reference, ideas from the same discussion that are done:
@@ -50,3 +58,4 @@ For reference, ideas from the same discussion that are done:
 - `Your PRs` status section
 - Bot reviewers get their own kind; team-only review requests rank below direct ones
 - Any tracker through the `command` adapter (Linear, GitLab, internal tools)
+- Features: a tab per feature with its tickets in waves, from Jira links or a `command`

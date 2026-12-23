@@ -21,6 +21,9 @@
   "sessions": {
     "adapter": "claude-hook"
   },
+  "features": [
+    { "name": "Checkout v2", "adapter": "jira", "jql": "parent in (ACME-100, ACME-101)", "groupBy": "parent" }
+  ],
   "requiredApprovals": {
     "*": 1,
     "my-org/critical-service": 2

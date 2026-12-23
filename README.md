@@ -275,6 +275,26 @@ Other web apps running on your computer, such as a session replayer or a diff re
 - A tool only appears while it answers, so a colleague without it never sees it.
 - **On a phone or tablet**, a tool's address on your computer means nothing, so by default its tab, button and links open it **on your computer** instead. Add **`"remote": true`** to use it on the tablet too: the server passes it through on a separate port (with `tailscale-https`, `https://<machine>.<tailnet>.ts.net:8443`), so its pages never share an origin with the dashboard's token. Every path there carries a key made from your token for that tool alone. The tool's page has to load what it needs by relative paths. Only set it for tools you'd let your tablet use: anyone with the dashboard's token can use them.
 
+### Features: one big piece of work, in waves
+
+A feature is a set of tickets that block one another, such as an epic built over weeks, often by several agents at once. List each one under `features` and the dashboard gets a tab for it:
+
+```json
+"features": [
+  { "name": "Checkout v2", "adapter": "jira", "jql": "parent in (ACME-100, ACME-101)", "groupBy": "parent" }
+]
+```
+
+- **Waves.** Every ticket gets a column: wave 1 holds what nothing blocks, and each other ticket sits one wave after its latest blocker. Nothing is stored: the waves come from the links each time, so they follow the tracker as links change.
+- **State.** Each card says where its ticket is, from what `work` already knows about its key: done in the tracker, needs you (a need on it, or its agent waiting), in review (an open PR of yours), building (a worktree or an agent), ready (nothing left to wait on) or blocked. Its PR chips carry their CI state, and its agents carry your tools' links.
+- **What depends on what.** Tap a card to light up everything it waits on and everything waiting on it. The longest chain still to finish is outlined as the critical path.
+- **Warnings** name a loop in the links, a blocker from outside the feature that isn't done, and a link to a ticket the source didn't give.
+
+Each feature picks its own adapter:
+
+- **`jira`**: `jql` finds the feature's tickets; links of type `linkType` (default `"Blocks"`) are the dependencies. A blocker the query doesn't find is still shown, as an outside blocker. `groupBy` colours the cards by a field, e.g. `"parent"` or `"issuetype"`. It uses the `tickets` port's `baseUrl`, `envFile` and `env` when that port is `jira` too, unless the feature sets its own.
+- **`command`**: any program that prints `{ tickets, links }` (see the table below), e.g. one reading a plan file before the tickets exist.
+
 ### `command`: plug in anything
 
 Every port has a `command` adapter. It runs a shell command line and reads JSON from its stdout, so you can connect Linear, GitLab, tmux, an internal tracker or anything else in whatever language you like, without touching this repo. Missing optional fields get sensible defaults; a missing required field is reported by name.
@@ -295,6 +315,7 @@ Output shapes (**bold** = required):
 | `tickets` | `[{ **key**, **title**, status, statusCategory ("new" \| "indeterminate" \| "done"), url }]` |
 | `codeHost` | `{ myPrs: [PR], reviewRequests: [PR] }`, PR = `{ **repo** ("owner/name"), **number**, **title**, **url**, **branch**, base (the branch it merges into; groups stacked PRs), draft, reviewDecision ("APPROVED" \| "CHANGES_REQUESTED" \| "REVIEW_REQUIRED"), ci ("SUCCESS" \| "FAILURE" \| "ERROR" \| "PENDING"), author, reviews: [{ author, state, submittedAt }], lastCommitAt (ISO), requestedReviewers: [login] }` |
 | `sessions` | `[{ **cwd**, title, waiting (bool), question, workspaceRef }]` |
+| a feature | `{ tickets: [{ **key**, **title**, status, statusCategory, url, group, outside (bool: a blocker from outside the feature) }], links: [{ **blocker**, **blocked** }] }` |
 
 A `sessions` command adapter can also make `work go` jump, with `{ref}` (and `{surface}`, the tab, when known), `{path}` and `{name}` filled in shell-quoted:
 
@@ -338,6 +359,7 @@ The hook never blocks and prints nothing. `PostToolUse` runs for every tool so t
 | `staleAfterHours` | `48` | an In Progress item with no commits for this long is stale |
 | `cacheTtlSeconds` | `60` | how long a snapshot is reused |
 | `worktrees` / `codeHost` / `tickets` / `sessions` | `git` / `github` / `none` / `none` | adapter per port |
+| `features` | `[]` | features shown as tabs of tickets in waves, each `{ name, adapter, ... }`, see [Features](#features-one-big-piece-of-work-in-waves) |
 | `sessions.apps` | every app (`["conductor"]`) | desktop apps whose agents open in the app, see [Session apps](#session-apps) |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see above |
 | `updateCheck` | `true` | daily background check for a new version |
