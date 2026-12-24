@@ -62,12 +62,14 @@ function sectorsOf(view, radius) {
   };
   const weights = groups.map(crowd);
   const total = weights.reduce((sum, w) => sum + w, 0);
-  const room = 360 - SEAM.width - SEAM.between * (groups.length - 1);
+  // The gaps between sectors never take more than a quarter of the turn, however many groups there are.
+  const between = Math.min(SEAM.between, ((360 - SEAM.width) * 0.25) / groups.length);
+  const room = 360 - SEAM.width - between * (groups.length - 1);
   let from = SEAM.at + SEAM.width / 2;
   return groups.map((group, i) => {
     const span = (room * weights[i]) / total;
     const sector = { group, from, to: from + span, mid: from + span / 2, count: view.cards.filter((c) => (c.group ?? "") === group).length };
-    from += span + SEAM.between;
+    from += span + between;
     return sector;
   });
 }
