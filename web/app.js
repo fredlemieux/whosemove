@@ -8,10 +8,12 @@ const BADGE = {
 };
 
 // ── token: arrives once in the URL fragment (never sent to the server), then lives in localStorage
+// Only the token is taken out of the address: a link can pair and open a factory at once (#token=…&factory=…).
 const hashToken = new URLSearchParams(location.hash.slice(1)).get("token");
 if (hashToken) {
   localStorage.setItem("work-token", hashToken);
-  history.replaceState(null, "", location.pathname);
+  const rest = location.hash.slice(1).split("&").filter((p) => !p.startsWith("token=")).join("&");
+  history.replaceState(null, "", location.pathname + (rest ? `#${rest}` : ""));
 }
 const token = localStorage.getItem("work-token");
 
@@ -32,7 +34,19 @@ let openSession = null; // id of the session shown in the inbox
 let screenTimer = null;
 let filter = null; // the counter tapped: { label, kinds } narrows Needs, { label, prs } narrows Your PRs
 
-async function api(path, body) {
+// ── addresses: #factory is the overview, #factory=<name> one factory, &ticket=<KEY> one of its cards. No hash is Your moves.
+function readRoute() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  return p.has("factory") ? { factory: p.get("factory"), ticket: p.get("ticket") } : { factory: null, ticket: null };
+}
+const factoryHash = (name, ticket) => `#factory${name ? `=${encodeURIComponent(name)}` : ""}${name && ticket ? `&ticket=${encodeURIComponent(ticket)}` : ""}`;
+let route = readRoute();
+const factories = () => state?.snapshot.features ?? [];
+// Factory mode needs a factory: with none configured the address is ignored and the page is Your moves.
+const inFactory = () => route.factory !== null && factories().length > 0;
+
+// The server's reply and its HTTP status, for a caller that treats one kind of failure differently.
+async function request(path, body) {
   const res = await fetch(path, {
     method: body ? "POST" : "GET",
     headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
@@ -40,8 +54,10 @@ async function api(path, body) {
   });
   if (res.status === 401) showPair();
   const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
-  return data;
+  return { status: res.status, data };
 }
+
+const api = async (path, body) => (await request(path, body)).data;
 
 let toastTimer;
 function toast(text, bad = false) {
@@ -164,17 +180,22 @@ function showTool(id, src) {
   const f = $("tool-frame");
   if (src && f.src !== src) f.src = src;
   toolView = id;
-  $("tool-view").hidden = false;
-  document.querySelector("main").hidden = true;
+  showPanes();
   renderTools();
 }
 
 // The tool stays loaded behind the dashboard, so going back to it is instant.
 function showDashboard() {
   toolView = null;
-  $("tool-view").hidden = true;
-  document.querySelector("main").hidden = false;
+  showPanes();
   renderTools();
+}
+
+// One of three fills the page under the header: a tool, Factory mode, or Your moves.
+function showPanes() {
+  $("tool-view").hidden = !toolView;
+  $("factory-view").hidden = !!toolView || !inFactory();
+  document.querySelector("main").hidden = !!toolView || inFactory();
 }
 
 function renderTools() {
@@ -209,7 +230,7 @@ function counter(label, n, { tone, onTap, hot = false }) {
   c.append(el("b", null, String(n)), el("span", null, label));
   c.disabled = !n && !active;
   c.onclick = () => {
-    if (toolView) showDashboard();
+    if (toolView || inFactory()) navigate("");
     onTap();
   };
   return c;
@@ -345,6 +366,16 @@ function needTile(n) {
   const target = prNumber(n.links?.pr) ? `pr:${prNumber(n.links.pr)}` : n.itemKey;
   t.onclick = () => go(target);
   const chips = el("div", "chips");
+  // A ticket on a factory's line: its chip opens that factory at this ticket.
+  const factory = factories().find((f) => f.cards.some((c) => c.key === n.itemKey));
+  if (factory) {
+    const chip = el("span", "chip factory", `${factory.name} ›`);
+    chip.onclick = (e) => {
+      e.stopPropagation();
+      navigate(factoryHash(factory.name, n.itemKey));
+    };
+    chips.append(chip);
+  }
   if (pr) {
     // The PR opens on its own, whatever the tile itself goes to, reusing a tab that already shows it.
     const chip = el("span", "chip pr", "PR");
@@ -548,6 +579,282 @@ function renderPrs(snap) {
   $("prs").replaceChildren(...(rows.length ? rows : [el("div", "empty", "No open PRs.")]));
 }
 
+// ── Factory mode: every configured factory, then one factory's tickets in waves
+// The line's states in the order a bar stacks them, and what each is called.
+// test/web-lists.test.ts reads these three out of this file to hold them to the engine's: keep each on one line.
+const LINE_STATES = ["done", "needs-you", "in-review", "building", "ready", "held", "blocked"];
+const LINE_LABEL = { done: "Done", "needs-you": "Needs you", "in-review": "In review", building: "Building", ready: "Ready", held: "Held", blocked: "Blocked" };
+const MOVE_WHO = { you: "You", person: "A person", reviewers: "Reviewers", agent: "An agent", factory: "The factory", upstream: "Upstream", outside: "Outside" };
+
+let readFor = null; // the factory read on being opened, so it's read once per opening
+let shownTicket = null; // the address's ticket once it has been scrolled to, so a re-render leaves the page where it is
+const reading = new Set(); // factories being read now
+const readErrors = new Map(); // factory → why its read on opening never reached its source, which no snapshot can say
+const openWarnings = new Set(); // overview rows whose warnings are unfolded
+
+// Goes to an address, "" being Your moves, leaving the last one a Back away. Asking for the address already shown
+// still closes a tool, as the home button always has.
+function navigate(hash) {
+  toolView = null;
+  if (hash !== location.hash) history.pushState(null, "", hash || location.pathname + location.search);
+  applyRoute();
+}
+
+// The address changed: by a tap here, a link, Back or Forward. Going anywhere else closes a tool on show.
+function applyRoute() {
+  const next = readRoute();
+  const factoryChanged = next.factory !== route.factory;
+  const changed = factoryChanged || next.ticket !== route.ticket;
+  if (factoryChanged) {
+    readFor = null; // opening a factory again reads it again
+    $("factory-view").replaceChildren(); // a different board starts at its first wave
+  }
+  if (changed) {
+    toolView = null;
+    shownTicket = null;
+  }
+  route = next;
+  readOpened();
+  render();
+}
+
+// Reads the factory the address names, once per opening: when the address changes, and when the first state says
+// which factories there are.
+function readOpened() {
+  const name = route.factory;
+  if (!name || readFor === name || !state?.can?.refresh || !factories().some((f) => f.name === name)) return;
+  readFor = name;
+  readFactory(name);
+}
+
+// Reads a factory now rather than at its next timed read. The new state arrives on its own. One read at a time: a
+// factory reopened while it's being read waits for that read.
+async function readFactory(name) {
+  if (reading.has(name)) return;
+  reading.add(name);
+  readErrors.delete(name);
+  let error;
+  try {
+    const { status, data } = await request("/api/refresh", { feature: name });
+    // A 502 is the source failing: the server puts that in the factory's own warnings, which arrive with the state
+    // and go when a later read works. Anything else only this page knows.
+    if (!data.ok && status !== 502) error = `Couldn't read it: ${data.error ?? `HTTP ${status}`}`;
+  } catch {
+    error = "Couldn't reach the server";
+  }
+  reading.delete(name);
+  if (error) readErrors.set(name, error);
+  render();
+}
+
+function renderMode() {
+  const n = factories().length;
+  $("mode").hidden = !n;
+  $("mode-count").textContent = String(n);
+  const factory = inFactory();
+  $("mode-moves").classList.toggle("on", !factory);
+  $("mode-factory").classList.toggle("on", factory);
+  $("mode-moves").setAttribute("aria-pressed", String(!factory));
+  $("mode-factory").setAttribute("aria-pressed", String(factory));
+}
+
+const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+// A factory's tickets as one bar, a segment per state, as wide as its share.
+function stateBar(f) {
+  const bar = el("div", "fbar");
+  for (const s of LINE_STATES) {
+    if (!f.counts[s]) continue;
+    const seg = el("i", `s-${s}`);
+    seg.style.flex = String(f.counts[s]);
+    bar.append(seg);
+  }
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", LINE_STATES.filter((s) => f.counts[s]).map((s) => `${f.counts[s]} ${LINE_LABEL[s].toLowerCase()}`).join(", "));
+  return bar;
+}
+
+function stateChips(f) {
+  const chips = el("div", "fstates");
+  for (const s of LINE_STATES) {
+    if (!f.counts[s]) continue;
+    const c = el("span", `fcount s-${s}`);
+    c.append(el("b", null, String(f.counts[s])), LINE_LABEL[s]);
+    chips.append(c);
+  }
+  return chips;
+}
+
+function fact(cls, value, label) {
+  const k = el("span", `fact ${cls}`);
+  k.append(el("b", null, value), el("span", null, label));
+  return k;
+}
+
+const waveCount = (f) => Math.max(0, ...f.cards.map((c) => c.wave));
+
+// What a factory is made of: its bar and chips, then done of total, how many waves, and how long the critical path is.
+function factorySummary(f) {
+  const states = el("div", "frow-states");
+  states.append(stateBar(f), stateChips(f));
+  const waves = waveCount(f);
+  const facts = el("div", "frow-facts");
+  facts.append(
+    fact("fact-done", `${f.counts.done}/${f.cards.length}`, "done"),
+    fact("fact-waves", String(waves), waves === 1 ? "wave" : "waves"),
+    fact("fact-critical", String(f.criticalPath.length), "critical path"),
+  );
+  return { states, facts };
+}
+
+function warningList(warnings) {
+  const list = el("ul", "fwarn");
+  list.append(...warnings.map((w) => el("li", null, w)));
+  return list;
+}
+
+// A factory's warning count on the overview: a tap unfolds the warnings under its row, and another folds them away.
+function warningsToggle(f) {
+  const n = f.warnings.length;
+  const warn = el("button", `fact warn${n ? "" : " none"}`);
+  warn.append(el("b", null, `⚠ ${n}`), el("span", null, n === 1 ? "warning" : "warnings"));
+  warn.disabled = !n;
+  warn.setAttribute("aria-expanded", String(n > 0 && openWarnings.has(f.name)));
+  warn.onclick = () => {
+    if (!openWarnings.delete(f.name)) openWarnings.add(f.name);
+    render();
+  };
+  return warn;
+}
+
+// One factory on the overview. Not read yet, or its read failed: the row stays, and says why in place of its bar.
+function factoryRow(f) {
+  const unread = !f.cards.length;
+  const row = el("article", `frow${unread ? " unread" : ""}`);
+  row.dataset.factory = f.name;
+  const open = el("a", "frow-open");
+  open.href = factoryHash(f.name);
+  open.append(el("b", null, f.name));
+  const name = el("div", "frow-name");
+  name.append(open, el("span", "frow-sub", unread ? "nothing read" : plural(f.cards.length, "ticket")));
+  row.append(name);
+  if (unread) {
+    row.append(el("div", "frow-note", f.warnings.join(" · ") || "Not read yet"));
+  } else {
+    const { states, facts } = factorySummary(f);
+    facts.append(warningsToggle(f));
+    row.append(states, facts);
+    if (f.warnings.length && openWarnings.has(f.name)) row.append(warningList(f.warnings));
+  }
+  row.append(el("span", "frow-go", "›"));
+  return row;
+}
+
+function factoryOverview(fs) {
+  const head = el("div", "fov-head");
+  head.append(el("b", null, "Factories"), el("span", null, `${fs.length} configured`));
+  return [head, ...fs.map(factoryRow)];
+}
+
+function newTabLink(cls, text, url) {
+  const a = el("a", cls, text);
+  Object.assign(a, { href: url, target: "_blank", rel: "noopener" });
+  return a;
+}
+
+// One ticket on the board. A tap anywhere on it opens its PR, or its ticket when it has none; its key always opens the ticket.
+function waveCard(c, target) {
+  const card = el("article", `fcard s-${c.state}${c.critical ? " critical" : ""}${c.key === target ? " target" : ""}`);
+  card.dataset.key = c.key;
+  const pr = c.prs[0];
+  const top = el("div", "fcard-top");
+  top.append(newTabLink("fkey", c.key, c.url), el("span", "fstate", LINE_LABEL[c.state]));
+  card.append(top, newTabLink("ftitle", c.title, pr?.url ?? c.url));
+  if (c.move) {
+    const move = el("div", "fmove");
+    move.append(el("b", null, c.move.who === "person" && c.move.name ? c.move.name : MOVE_WHO[c.move.who]), el("span", null, c.move.why));
+    card.append(move);
+  }
+  const meta = el("div", "fmeta");
+  if (c.critical) meta.append(el("span", "fcrit", "◆ critical"));
+  if (c.station) meta.append(el("span", "fstation", `at ${c.station}`));
+  if (c.frees) meta.append(el("span", "ffrees", `frees ${c.frees}`));
+  meta.append(el("span", "fdest", pr ? `→ PR #${pr.number}` : "→ ticket"));
+  card.append(meta);
+  if (c.sessions.length) {
+    const chips = el("div", "fchips");
+    for (const s of c.sessions) {
+      const a = el("button", `row-chip${s.waiting ? " waiting" : ""}`, s.waiting ? "Agent waiting" : "Agent");
+      a.onclick = () => openAgent(s);
+      chips.append(a);
+    }
+    card.append(chips);
+  }
+  return card;
+}
+
+// A factory's tickets as a board: a column per wave, each card railed in its state's colour. It needs nothing but the
+// view it's given, so it can stand in wherever a wider picture doesn't fit. `target` is the key of a card to mark.
+function waveBoard(f, target) {
+  const board = el("div", "waves");
+  for (let w = 1; w <= waveCount(f); w++) {
+    const cards = f.cards.filter((c) => c.wave === w);
+    const h = el("h3", null, `Wave ${w}`);
+    h.append(el("span", null, `${cards.filter((c) => c.state === "done").length}/${cards.length}`));
+    const col = el("section", "wave");
+    col.append(h, ...cards.map((c) => waveCard(c, target)));
+    board.append(col);
+  }
+  return board;
+}
+
+// One factory: where it is, what it's made of, then its board. `f` is missing when the address names no factory here.
+function factoryPage(name, f) {
+  const back = el("a", "fback", "‹");
+  back.href = factoryHash();
+  back.setAttribute("aria-label", "All factories");
+  const all = el("a", null, "Factory");
+  all.href = factoryHash();
+  const crumb = el("div", "fcrumb");
+  crumb.append(all, el("i", null, "›"), el("b", null, name));
+  const bar = el("div", "fhead");
+  bar.append(back, crumb);
+  if (reading.has(name)) {
+    const status = el("span", "freading", "reading…");
+    status.setAttribute("role", "status");
+    bar.append(status);
+  }
+  if (!f) return [bar, el("div", "empty", `No factory called “${name}” is configured.`)];
+  const parts = [bar];
+  if (readErrors.has(name)) parts.push(el("div", "ferror", readErrors.get(name)));
+  if (f.cards.length) {
+    const { states, facts } = factorySummary(f);
+    const sum = el("div", "fsum");
+    sum.append(states, facts);
+    parts.push(sum);
+  }
+  if (f.warnings.length) parts.push(warningList(f.warnings));
+  parts.push(f.cards.length ? waveBoard(f, route.ticket) : el("div", "empty", reading.has(name) ? "Reading it for the first time…" : "Nothing read yet."));
+  return parts;
+}
+
+function renderFactory() {
+  if (!inFactory()) return;
+  const view = $("factory-view");
+  if (!route.factory) return view.replaceChildren(...factoryOverview(factories()));
+  const f = factories().find((x) => x.name === route.factory);
+  // A live update rebuilds the board: keep the reader where they had scrolled to.
+  const { scrollLeft = 0 } = view.querySelector(".waves") ?? {};
+  view.replaceChildren(...factoryPage(route.factory, f));
+  const board = view.querySelector(".waves");
+  if (board) board.scrollLeft = scrollLeft;
+  const target = route.ticket && view.querySelector(".fcard.target");
+  if (target && shownTicket !== route.ticket) {
+    shownTicket = route.ticket;
+    target.scrollIntoView({ block: "nearest", inline: "center" });
+  }
+}
+
 function render() {
   if (!state) return;
   const snap = state.snapshot;
@@ -555,6 +862,9 @@ function render() {
   renderAgents(snap);
   renderNeeds(snap);
   renderPrs(snap);
+  renderMode();
+  showPanes();
+  renderFactory();
   renderUpdate(state.update);
   renderTools();
   showReadAt(snap.generatedAt);
@@ -682,6 +992,7 @@ function connect() {
     const msg = JSON.parse(e.data);
     if (msg.type === "state") {
       state = msg;
+      readOpened();
       render();
     }
   };
@@ -694,7 +1005,10 @@ function connect() {
 
 if (!token) showPair();
 else connect();
-$("home").onclick = showDashboard;
+$("home").onclick = () => navigate("");
+$("mode-moves").onclick = () => navigate("");
+$("mode-factory").onclick = () => navigate(factoryHash());
+window.addEventListener("hashchange", applyRoute); // a link, a typed address, Back and Forward
 $("refresh").onclick = refreshNow;
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
