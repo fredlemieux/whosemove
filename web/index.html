@@ -31,6 +31,7 @@
 <body>
   <header>
     <button id="home" class="brand" title="Back to whosemove"><img src="/icon-256.png" alt=""><span>whosemove</span></button>
+    <nav id="mode" class="mode" aria-label="View" hidden><button id="mode-moves">Your moves</button><button id="mode-factory">Factory <i id="mode-count"></i></button></nav>
     <nav id="tools" class="tools" hidden></nav>
     <div id="counters" class="counters"></div>
     <div class="conn"><button id="update" class="update" hidden></button><button id="refresh" class="refresh" title="Read everything again now" aria-label="Refresh now" hidden><span>↻</span><b>Refresh now</b></button><span id="awake" class="awake"></span><span id="dot" class="dot"></span><span class="stamp"><span class="stamp-label">read</span> <span id="updated"></span></span><button id="theme" class="theme" aria-label="Theme: system"><svg viewBox="0 0 16 16" aria-hidden="true"><g class="i-system"><circle cx="8" cy="8" r="5.25"/><path class="half" d="M8 2.75a5.25 5.25 0 0 1 0 10.5z"/></g><g class="i-light"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></g><g class="i-dark"><path d="M13.2 9.7A5.6 5.6 0 0 1 6.3 2.8a5.6 5.6 0 1 0 6.9 6.9z"/></g></svg></button></div>
@@ -48,6 +49,8 @@
       <div id="prs" class="list compact"></div>
     </section>
   </main>
+
+  <div id="factory-view" class="factory-view" hidden></div>
 
   <div id="tool-view" class="tool-view" hidden>
     <iframe id="tool-frame" title="Tool" allow="clipboard-write; fullscreen"></iframe>
