@@ -732,12 +732,14 @@ function mount(container, name) {
 
   container.replaceChildren(head, notes, hud, plate, line, legend, ticketView);
   wire(container);
+  S?.resizing.disconnect(); // the stage it watched has just been replaced
+  const resizing = new ResizeObserver(() => S && S.stage === stage && !plate.hidden && fit());
   S = {
     container, name, head, back, crumb, reading, toolbar, find, findCount, cardsSwitch, notes, hud, plate, stage, sizer, world, decor, svg, edgeLayer, panel, dock, line, legend, ticketView,
-    main: [hud, plate, line, legend],
+    main: [hud, plate, line, legend], resizing,
     nodes: new Map(), edges: new Map(), titles: readTitles(), sel: null, hover: null, region: null, ticket: null, scale: 1, laid: null, drawn: "", camera: null,
   };
-  new ResizeObserver(() => S && S.stage === stage && !plate.hidden && fit()).observe(stage);
+  resizing.observe(stage);
 }
 
 /** Lays the factory out again and redraws the stage, keeping every ticket's own element. */
