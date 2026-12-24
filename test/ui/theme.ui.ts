@@ -55,7 +55,7 @@ const ONE_OF_EACH = [
 /** Serves the dashboard, empty unless given PRs, and opens it on a device whose system theme is `system`. */
 async function open(system: Scheme, viewport = DESKTOP, prs: PullRequest[] = []) {
   const built = buildSnapshot({ worktrees: [], myPrs: prs, reviewRequests: [], tickets: [], sessions: [], keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000 });
-  const snapshot: Snapshot = { schemaVersion: 3, generatedAt: READ, ...built, reviewRequests: [], sessions: [], errors: [] };
+  const snapshot: Snapshot = { schemaVersion: 4, generatedAt: READ, ...built, reviewRequests: [], sessions: [], features: [], errors: [] };
   const adapter: SessionSource = { collect: async () => [] };
   const deps: ServeDeps = {
     token: TOKEN,
