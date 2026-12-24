@@ -326,8 +326,12 @@ describe("walking a factory's links", () => {
       view = buildFeature({ name: "Loop", tickets: [ticket("CHK-1"), ticket("CHK-2")], links: [link("CHK-1", "CHK-2"), link("CHK-2", "CHK-1")] }, [], []);
     });
 
-    test("stops, and leaves the ticket itself out", () => {
-      expect([...walk(view, "CHK-1").up]).toEqual(["CHK-2"]);
+    test("stops", () => {
+      expect(walk(view, "CHK-1").up.size).toBe(1);
+    });
+
+    test("leaves the ticket itself out", () => {
+      expect(walk(view, "CHK-1").up.has("CHK-1")).toBe(false);
     });
   });
 });
@@ -338,9 +342,14 @@ describe("framing part of the picture", () => {
     laid = layout(view);
   });
 
-  test("surrounds the tickets asked for", () => {
-    const box = frame(laid, ["CHK-2", "CHK-3"])!;
-    expect(["CHK-2", "CHK-3"].every((k) => laid.nodes[k]!.x >= box.x && laid.nodes[k]!.x + laid.nodes[k]!.w <= box.x + box.w)).toBe(true);
+  test("surrounds the tickets asked for, side to side", () => {
+    const box = frame(laid, ["CHK-2", "CHK-5"])!;
+    expect(["CHK-2", "CHK-5"].every((k) => laid.nodes[k]!.x >= box.x && laid.nodes[k]!.x + laid.nodes[k]!.w <= box.x + box.w)).toBe(true);
+  });
+
+  test("surrounds the tickets asked for, top to bottom", () => {
+    const box = frame(laid, ["CHK-2", "CHK-5"])!;
+    expect(["CHK-2", "CHK-5"].every((k) => laid.nodes[k]!.y >= box.y && laid.nodes[k]!.y + laid.nodes[k]!.h <= box.y + box.h)).toBe(true);
   });
 
   test("is nothing for no tickets", () => {
