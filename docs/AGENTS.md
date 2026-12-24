@@ -81,7 +81,7 @@ For Claude Code, add the code with `--add-dir`, **after** the prompt: `"claude {
 | Strategy | What it does |
 |---|---|
 | `none` (default) | work in the repo as it is |
-| `worktree` | a git worktree per PR, at `checkout.path` |
+| `worktree` | a git worktree per PR, at `checkout.path` (default `~/dev/worktrees/{repoName}/{branch}`; `{number}` works too) |
 | `command` | `checkout.run` is your own script; it prints the directory to use |
 
 **With `worktree`:**
@@ -91,10 +91,6 @@ For Claude Code, add the code with `--add-dir`, **after** the prompt: `"claude {
 - **Your own branch** tracks origin, and an existing local branch is never reset.
 
 `checkout.repos` maps `owner/name` to a local clone when the repo name alone doesn't match `worktrees.repos`.
-
-### `tools`
-
-Other local web apps shown as a tab or opened from a button, with links from agents and PRs. See [Tools](ADAPTERS.md#tools-other-local-apps-one-tap-away).
 
 ## Where the session opens
 

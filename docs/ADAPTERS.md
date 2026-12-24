@@ -172,14 +172,17 @@ A codeHost `PR` is:
 | `lastCommitAt` | ISO |
 | `requestedReviewers` | `[login]` |
 
-A `sessions` command adapter can also make `work go` jump, with `{ref}` (and `{surface}`, the tab, when known), `{path}` and `{name}` filled in shell-quoted:
+A `sessions` command adapter can also make `work go` jump and open new sessions, with placeholders filled in shell-quoted:
+
+- **`focus`** gets `{ref}`, and `{surface}` (the tab) when known.
+- **`open`** gets `{path}`, `{name}`, `{command}` (the agent command to run) and `{description}`. Whatever it prints last is kept as the new session's ref, so `work` can focus it later.
 
 ```json
 "sessions": {
   "adapter": "command",
   "run": "~/bin/my-sessions --json",
   "focus": "tmux switch-client -t {ref}",
-  "open": "tmux new-window -c {path} -n {name}"
+  "open": "tmux new-window -P -c {path} -n {name} {command}"
 }
 ```
 
@@ -195,7 +198,23 @@ A **factory** is a feature whose tickets whosemove lays out in waves, showing wh
 
 - **Shared settings.** A factory on the same adapter as the `tickets` port uses that port's `baseUrl`, `envFile` and `env`.
 - **When it's read.** `work serve` reads each factory every `refreshSeconds` (default 300, at least 30) while a dashboard is open. `work status --json` reads them too, but `work next` and `work board` don't.
-- **`stations`** optionally lists the steps its tickets pass through.
+- **`stations`** optionally lists the steps its tickets pass through, in order. Without it, a factory uses the three whosemove can see for itself:
+
+```json
+"stations": [
+  { "name": "Build",  "signals": ["worktree"] },
+  { "name": "Review", "signals": ["pr", "review"] },
+  { "name": "Merge",  "signals": ["approved"] }
+]
+```
+
+| Station field | Meaning |
+|---|---|
+| **`name`** | required, and unique within the factory |
+| `signals` | what puts a ticket there: `worktree` (work has started), `pr` (its PR is in review, has changes asked or is approved), `review` (in review with a ready PR whose CI is green), `approved` |
+| `gate` | `true` for a human gate: a ticket there is in review, and its move is its owner's |
+
+A ticket whose source names its station (a `command` adapter's `station`) is at that one, whatever the signals say. A station name that isn't in the list is a warning.
 
 ### `jira`
 
