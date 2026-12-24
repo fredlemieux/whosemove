@@ -213,12 +213,24 @@ describe("The Refresh button during a timed read", () => {
   describe("of a factory, on Your moves", () => {
     beforeEach(async () => {
       await open(true, { clock: clockOf() });
-      sendClock(clockOf({ reading: { ports: false, features: [CHECKOUT] } }));
-      await page.locator("#updated").waitFor();
+      sendClock(clockOf({ reading: { ports: false, features: [CHECKOUT] } }), REREAD);
+      await page.locator("#updated", { hasText: "12:07" }).waitFor();
     });
 
     test("leaves the button alone: it stands for the ports here", async () => {
       expect(await page.locator("#refresh").isEnabled()).toBe(true);
+    });
+  });
+
+  describe("of a factory, on that factory's page", () => {
+    beforeEach(async () => {
+      await open(true, { clock: clockOf(), hash: "&factory=Checkout%20v2" });
+      sendClock(clockOf({ reading: { ports: false, features: [CHECKOUT] } }));
+      await page.locator("#refresh.busy").waitFor();
+    });
+
+    test("can't be pressed", async () => {
+      expect(await page.locator("#refresh").isEnabled()).toBe(false);
     });
   });
 });

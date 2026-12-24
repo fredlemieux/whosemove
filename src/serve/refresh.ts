@@ -57,7 +57,12 @@ export interface ReadSchedules<R> {
   /** Reads `scope` now, and restarts the clock of everything it covers: the ports' when it reads every port, and each feature's it reads. */
   read(scope: ReadScope): R;
   /** The ports' clock and each feature's. */
-  clocks(): { ports: Clock; features: Record<string, Clock> };
+  clocks(): Clocks;
+}
+
+export interface Clocks {
+  ports: Clock;
+  features: Record<string, Clock>;
 }
 
 export interface SchedulesOptions<R> {
@@ -95,14 +100,12 @@ export function readSchedules<R>(o: SchedulesOptions<R>): ReadSchedules<R> {
 }
 
 /** The timed reads, for the Refresh button: the ports' clock, each feature's, and which of them is being read right now. */
-export interface ReadClock {
-  ports: Clock;
-  features: Record<string, Clock>;
+export interface ReadClock extends Clocks {
   reading: { ports: boolean; features: string[] };
 }
 
 /** Every clock, with what the reads queued or running cover: the ports when one reads every port, and each feature one reads. */
-export function readClock(clocks: ReturnType<ReadSchedules<unknown>["clocks"]>, reading: readonly ReadScope[]): ReadClock {
+export function readClock(clocks: Clocks, reading: readonly ReadScope[]): ReadClock {
   const names = Object.keys(clocks.features);
   return {
     ...clocks,
@@ -110,5 +113,30 @@ export function readClock(clocks: ReturnType<ReadSchedules<unknown>["clocks"]>, 
       ports: reading.some(readsEveryPort),
       features: names.filter((name) => reading.some((scope) => featuresIn(scope, names).includes(name))),
     },
+  };
+}
+
+/** The reads the Refresh button stands for, from when they're queued until they end, whether they worked or not. */
+export interface ReadsInFlight {
+  /** Notes `read` until it settles, and calls `changed` as it's noted and as it ends. A read of no feature and not every port isn't noted. */
+  track<T>(scope: ReadScope, read: Promise<T>): Promise<T>;
+  /** Every clock, with what the noted reads cover. */
+  clock(clocks: Clocks): ReadClock;
+}
+
+export function readsInFlight(features: readonly string[], changed: () => void): ReadsInFlight {
+  const reading: ReadScope[] = [];
+  const shown = (scope: ReadScope) => readsEveryPort(scope) || featuresIn(scope, features).length > 0;
+  return {
+    track: (scope, read) => {
+      if (!shown(scope)) return read;
+      reading.push(scope);
+      changed();
+      return read.finally(() => {
+        reading.splice(reading.indexOf(scope), 1);
+        changed();
+      });
+    },
+    clock: (clocks) => readClock(clocks, reading),
   };
 }

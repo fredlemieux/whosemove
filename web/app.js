@@ -902,7 +902,13 @@ function showReadAt(iso) {
 const DRAIN_MIN_MS = 20_000; // under this the drain would just flicker
 let pressed = false; // Refresh now asked for and not yet answered
 let clockAt = 0; // when the clock arrived: its dueInMs counts from then
-let drainKey = null; // the read the drain runs toward, so a render doesn't restart it
+let drain = null; // the read the drain runs toward, so a render doesn't restart it
+const DRAIN_JITTER_MS = 1_000; // the same read, seen again a little later over the network
+
+function receiveState(s) {
+  state = s;
+  clockAt = Date.now();
+}
 
 function setClock(clock) {
   state.clock = clock;
@@ -929,13 +935,13 @@ function renderRefresh() {
   const clock = shown?.clock;
   if (busy || !clock || clock.dueInMs === null || clock.intervalMs < DRAIN_MIN_MS) {
     b.classList.remove("draining");
-    drainKey = null;
+    drain = null;
     return;
   }
   const dueAt = clockAt + clock.dueInMs;
-  const key = `${route.factory}|${dueAt}`;
-  if (key === drainKey) return;
-  drainKey = key;
+  const factory = route.factory ?? null;
+  if (drain && drain.factory === factory && Math.abs(drain.dueAt - dueAt) < DRAIN_JITTER_MS) return;
+  drain = { factory, dueAt };
   b.style.setProperty("--drain-ms", `${clock.intervalMs}ms`);
   b.style.setProperty("--drain-delay", `${Math.min(0, dueAt - Date.now() - clock.intervalMs)}ms`); // already part drained
   b.classList.remove("draining");
@@ -1055,8 +1061,7 @@ function connect() {
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === "state") {
-      state = msg;
-      clockAt = Date.now();
+      receiveState(msg);
       readOpened();
       render();
     }
@@ -1116,7 +1121,7 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", showTheme
 showTheme();
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && ((state = s), render()));
+  if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && (receiveState(s), render()));
 });
 
 // ── keep the screen on while the dashboard is open (needs HTTPS: work serve --host tailscale-https).

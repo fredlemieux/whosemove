@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { EVERYTHING, PORTS_ONLY, type ReadScope } from "../src/collect";
-import { type ReadSchedule, type ReadSchedules, readClock, readSchedule, readSchedules } from "../src/serve/refresh";
+import { type ReadSchedule, type ReadSchedules, readClock, readSchedule, readSchedules, type ReadsInFlight, readsInFlight } from "../src/serve/refresh";
 
 const MINUTE = 60_000;
 
@@ -349,6 +349,116 @@ describe("what the dashboard is told is being read", () => {
   describe("with nothing queued", () => {
     test("is nothing", () => {
       expect(readClock(clocks, []).reading).toEqual({ ports: false, features: [] });
+    });
+  });
+});
+
+describe("the reads the Refresh button stands for", () => {
+  const CHECKOUT = "Checkout v2";
+  const clock = { intervalMs: MINUTE, dueInMs: MINUTE };
+  const clocks = { ports: clock, features: { [CHECKOUT]: clock } };
+  const SESSIONS: ReadScope = { ports: ["sessions"], features: "none" };
+  let reads: ReadsInFlight;
+  let changes: number;
+  let finish: (ok: boolean) => void;
+  let fail: (e: Error) => void;
+  let read: Promise<boolean>;
+
+  beforeEach(() => {
+    changes = 0;
+    reads = readsInFlight([CHECKOUT], () => changes++);
+    read = new Promise<boolean>((resolve, reject) => {
+      finish = resolve;
+      fail = reject;
+    });
+  });
+
+  const reading = () => reads.clock(clocks).reading;
+
+  describe("a read of every port, while it runs", () => {
+    beforeEach(() => {
+      void reads.track(PORTS_ONLY, read);
+    });
+
+    test("is the ports being read", () => {
+      expect(reading().ports).toBe(true);
+    });
+
+    test("tells the dashboard it started", () => {
+      expect(changes).toBe(1);
+    });
+  });
+
+  describe("a read of every port, once it ends", () => {
+    beforeEach(async () => {
+      const tracked = reads.track(PORTS_ONLY, read);
+      finish(true);
+      await tracked;
+    });
+
+    test("is no longer being read", () => {
+      expect(reading().ports).toBe(false);
+    });
+
+    test("tells the dashboard it ended", () => {
+      expect(changes).toBe(2);
+    });
+  });
+
+  describe("a read that fails", () => {
+    beforeEach(async () => {
+      const tracked = reads.track(PORTS_ONLY, read);
+      fail(new Error("the code host didn't answer"));
+      await tracked.catch(() => {});
+    });
+
+    test("is no longer being read", () => {
+      expect(reading().ports).toBe(false);
+    });
+  });
+
+  describe("a read that fails, to whoever waits on it", () => {
+    test("still fails", async () => {
+      const tracked = reads.track(PORTS_ONLY, read);
+      fail(new Error("the code host didn't answer"));
+      await expect(tracked).rejects.toThrow("the code host didn't answer");
+    });
+  });
+
+  describe("a read of one feature, while it runs", () => {
+    beforeEach(() => {
+      void reads.track({ ports: [], features: [CHECKOUT] }, read);
+    });
+
+    test("is that feature being read", () => {
+      expect(reading().features).toEqual([CHECKOUT]);
+    });
+  });
+
+  describe("the same read queued twice, once the first ends", () => {
+    beforeEach(async () => {
+      const first = reads.track(PORTS_ONLY, read);
+      void reads.track(PORTS_ONLY, new Promise<boolean>(() => {}));
+      finish(true);
+      await first;
+    });
+
+    test("is still being read", () => {
+      expect(reading().ports).toBe(true);
+    });
+  });
+
+  describe("a read of the sessions alone", () => {
+    beforeEach(() => {
+      void reads.track(SESSIONS, read);
+    });
+
+    test("isn't noted", () => {
+      expect(reading()).toEqual({ ports: false, features: [] });
+    });
+
+    test("doesn't tell the dashboard", () => {
+      expect(changes).toBe(0);
     });
   });
 });
