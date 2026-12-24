@@ -628,7 +628,7 @@ function onClick(e) {
   if (!S || !S.head.isConnected) return;
   const at = (selector) => e.target.closest?.(selector);
   let x;
-  if (at(".ge-key")) return; // a real link: the key chip always opens the ticket
+  if (at("a.ge-key")) return; // a real link: the key chip always opens the ticket
   if (at(".fback") && !(S.ticket && card(S.ticket)) && S.region) {
     e.preventDefault();
     return setRegion(null);

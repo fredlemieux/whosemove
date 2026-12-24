@@ -95,6 +95,20 @@ describe("clicking a node with a mouse", () => {
     });
   });
 
+  describe("on its key, when the ticket's address isn't a web one", () => {
+    beforeEach(async () => {
+      await update(() => {
+        served("CHK-2").url = "ftp://tracker.test/CHK-2";
+      });
+      await node("CHK-2").locator(".ge-key").click();
+      await page.locator("#toast:not([hidden])").filter({ hasText: "#12" }).waitFor();
+    });
+
+    test("does what a click on the card does", () => {
+      expect(openedOnMac).toEqual([PR_12]);
+    });
+  });
+
   describe("on its ›", () => {
     beforeEach(() => openTicketView("CHK-3"));
 
