@@ -1,0 +1,799 @@
+// God's-eye: one factory drawn whole. Waves run left to right, groups are lanes, links are lines, and the gold line
+// is the critical path. app.js hands it a FeatureView and the things only the app can do (open a PR, go to an
+// address); it draws once, then changes only what a live update changed, so the camera and the selection stay put.
+// All data is inserted with textContent: titles and reasons come from other people's tickets.
+import { frame, layout, walk } from "./factory-layout.js";
+
+const CARDS_KEY = "whosemove.cards"; // "keys" or "titles", remembered on this device
+const MIN_SCALE = 0.7; // smaller than this the titles can't be read: the stage scrolls sideways instead
+const MAX_SCALE = 1.1;
+const PANEL = 320; // the room the region panel takes on the stage's right
+const SVG = "http://www.w3.org/2000/svg";
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const byKey = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Only web addresses become links: a source's ticket could carry anything. */
+const safeUrl = (url) => (/^https?:\/\//i.test(url ?? "") ? url : undefined);
+
+function h(tag, cls, text, attrs) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  if (attrs) for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
+  return e;
+}
+const add = (parent, ...kids) => (parent.append(...kids.filter((k) => k != null && k !== false)), parent);
+
+function readTitles() {
+  try {
+    return localStorage.getItem(CARDS_KEY) !== "keys";
+  } catch {
+    return true;
+  }
+}
+
+/** Each state's mark. Fixed drawings, so they go in as markup; the one number is a count. */
+function glyph(state, waiting) {
+  const open = `<svg viewBox="-10 -10 20 20" width="18" height="18" aria-hidden="true">`;
+  const shapes = {
+    blocked: `<circle r="8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2.5"/><text y="3.6" text-anchor="middle">${Number(waiting) || ""}</text>`,
+    ready: `<circle r="8.4" fill="currentColor"/><path class="cut" d="M-2.6-4.4 4.6 0-2.6 4.4z"/>`,
+    "needs-you": `<rect x="-6" y="-6" width="12" height="12" rx="2" transform="rotate(45)" fill="currentColor"/>`,
+    held: `<path d="M-4-1v-3.6a4 4 0 0 1 8 0V-1" fill="none" stroke="currentColor" stroke-width="2"/><rect x="-6.5" y="-1" width="13" height="9.5" rx="2" fill="currentColor"/>`,
+    done: `<circle r="8.4" fill="currentColor"/><path class="cut-line" d="M-4 0l3 3 5-6"/>`,
+    "in-review": `<circle r="7.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="13 7"/><circle r="2.6" fill="currentColor"/>`,
+    building: `<circle r="7.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle r="3.6" fill="currentColor"/>`,
+  };
+  return `${open}${shapes[state] ?? shapes.building}</svg>`;
+}
+
+/** A key as its project and its number, so the number can stand out: "CHK-" and "12". */
+function keyParts(key) {
+  const at = key.lastIndexOf("-") + 1;
+  return [key.slice(0, at), key.slice(at)];
+}
+
+let S = null; // the factory on show: its elements, its view, and what the reader has done to it
+let pointer = null; // the kind of pointer last used here: "mouse", "touch" or "pen"
+const wired = new WeakSet(); // containers whose taps are already listened for
+
+/** A finger selects first and goes second. Before any pointer has been used, the device's own answer stands in. */
+const touchy = () => (pointer ? pointer !== "mouse" : matchMedia("(hover: none)").matches);
+
+// ── the view's own lookups
+const card = (key) => S.cards.get(key);
+const outsideTicket = (key) => S.outside.get(key);
+const stateOf = (key) => card(key)?.state ?? (outsideTicket(key)?.statusCategory === "done" ? "done" : "held");
+const who = (c) => (c.move ? (c.move.who === "person" && c.move.name ? c.move.name : S.host.labels.MOVE_WHO[c.move.who]) : "Nobody");
+const goLabel = (c) => (c.prs?.[0] ? `PR #${c.prs[0].number}` : c.key);
+const points = (cards) => {
+  const sized = cards.filter((c) => c.size !== undefined);
+  return sized.length ? sized.reduce((sum, c) => sum + c.size, 0) : undefined;
+};
+
+function members(region) {
+  const cards = S.view.cards;
+  if (region.type === "wave") return cards.filter((c) => c.wave === region.id);
+  if (region.type === "hold") return cards.filter((c) => c.state === "held");
+  return cards.filter((c) => c.station === region.id && c.state !== "held");
+}
+const sameRegion = (a, b) => !!a && !!b && a.type === b.type && a.id === b.id;
+const regionName = (r) => (r.type === "wave" ? `Wave ${r.id}` : r.type === "hold" ? "Hold" : r.id);
+
+// ── going somewhere
+/** Goes where a row in Your moves would: the ticket's PR, on the tab that already shows it, or else the ticket. */
+function go(key) {
+  const c = card(key);
+  const pr = c?.prs[0];
+  if (pr) return S.host.openPr(pr.number);
+  const url = safeUrl((c ?? outsideTicket(key))?.url);
+  if (url) window.open(url, "_blank", "noopener");
+  else S.host.toast(`${key} has no link`, true);
+}
+
+function openTicket(key) {
+  if (!card(key)) return go(key); // an outside ticket has no view here: whosemove only links to it
+  S.sel = key;
+  S.host.navigate(S.host.factoryHash(S.name, key));
+}
+
+// ── a ticket on the stage
+function nodeSignature(t, own) {
+  return JSON.stringify(own
+    ? [t.state, t.critical, S.heavy.has(t.key), t.station, t.size, t.waitingOn.length, t.title, t.url]
+    : ["outside", t.statusCategory === "done", t.title, t.url]);
+}
+
+function keyChip(key, url) {
+  const [project, number] = keyParts(key);
+  const link = safeUrl(url);
+  const chip = h(link ? "a" : "span", "ge-key", null, link ? { href: link, target: "_blank", rel: "noopener", title: `${key}: open the ticket` } : null);
+  return add(chip, h("i", null, project), number);
+}
+
+function fillNode(el, t, own) {
+  const state = own ? t.state : stateOf(t.key);
+  el.className = `ge-node s-${state}${own && t.critical ? " critical" : ""}${own && S.heavy.has(t.key) ? " heavy" : ""}${own ? "" : " outside"}`;
+  el.title = `${t.key}: ${t.title}`;
+  const row = h("div", "ge-r1");
+  const mark = h("span", "ge-glyph");
+  mark.innerHTML = glyph(state, own ? t.waitingOn.length : 0);
+  add(row, mark, keyChip(t.key, t.url));
+  if (own) {
+    const waiting = t.waitingOn.length;
+    el.dataset.waiting = String(waiting);
+    el.setAttribute("aria-label", `${t.key}: ${t.title}. ${S.host.labels.LINE_LABEL[t.state]}${waiting ? `, waiting on ${waiting}` : ""}`);
+    if (waiting && t.state !== "blocked") add(row, h("span", "ge-wait", `+${waiting}`, { title: `waiting on ${plural(waiting, "ticket")}` }));
+    if (t.size !== undefined) add(row, h("span", "ge-pts", `${t.size} pt`));
+    add(row, h("button", "ge-open", "›", { type: "button", title: "Ticket view", "aria-label": `Ticket view for ${t.key}` }));
+    add(el, row, h("div", "ge-title", t.title));
+    if (t.station || t.state === "held") add(el, h("span", "ge-station", t.state === "held" ? "Held" : t.station));
+  } else {
+    el.setAttribute("aria-label", `${t.key}: ${t.title}. Outside the factory, ${state === "done" ? "done" : "open"}`);
+    add(el, row, h("div", "ge-sub", `outside · ${state === "done" ? "done" : "open"}`));
+  }
+}
+
+function drawNodes() {
+  const { world, nodes, laid } = S;
+  const all = [...S.view.cards.map((c) => [c, true]), ...S.view.outside.map((o) => [o, false])];
+  const seen = new Set();
+  for (const [t, own] of all) {
+    const box = laid.nodes[t.key];
+    if (!box) continue;
+    seen.add(t.key);
+    let el = nodes.get(t.key);
+    if (!el) {
+      el = h("div", null, null, { role: "button", tabindex: "0" });
+      el.dataset.key = t.key;
+      nodes.set(t.key, el);
+      world.append(el);
+    }
+    const signature = nodeSignature(t, own);
+    if (el.dataset.sig !== signature) {
+      el.replaceChildren();
+      fillNode(el, t, own);
+      el.dataset.sig = signature;
+    }
+    Object.assign(el.style, { transform: `translate(${box.x}px,${box.y}px)`, width: `${box.w}px`, height: `${box.h}px` });
+  }
+  for (const [key, el] of nodes) {
+    if (seen.has(key)) continue;
+    el.remove();
+    nodes.delete(key);
+  }
+}
+
+function drawEdges() {
+  const { edges, edgeLayer, laid } = S;
+  const seen = new Set();
+  for (const e of laid.edges) {
+    const id = `${e.from}>${e.to}`;
+    seen.add(id);
+    let path = edges.get(id);
+    if (!path) {
+      path = document.createElementNS(SVG, "path");
+      Object.assign(path.dataset, { from: e.from, to: e.to });
+      edges.set(id, path);
+      edgeLayer.append(path);
+    }
+    path.setAttribute("d", e.d);
+    const flags = [e.critical && "critical", e.heaviest && !e.critical && "heaviest", e.holding && "holding", e.fed && !e.critical && "fed"].filter(Boolean);
+    path.setAttribute("class", ["ge-edge", ...flags].join(" "));
+  }
+  for (const [id, path] of edges) {
+    if (seen.has(id)) continue;
+    path.remove();
+    edges.delete(id);
+  }
+}
+
+/** The wave headings, the lanes and the picture's captions: what the tickets sit on. */
+function drawDecor() {
+  const { laid, view } = S;
+  const parts = [];
+  if (laid.outsideColumn) parts.push(h("span", "ge-wave", "Outside", { style: `left:${laid.outsideColumn.x + 8}px` }));
+  for (const col of laid.columns) {
+    const head = h("button", `ge-wave${sameRegion(S.region, { type: "wave", id: col.wave }) ? " on" : ""}`, `Wave ${col.wave}`, {
+      type: "button", "data-wave": col.wave, style: `left:${col.x + 8}px`, title: `Zoom to wave ${col.wave}`,
+    });
+    add(head, h("small", null, `${plural(col.count, "ticket")}${col.points !== undefined ? ` · ${col.points} pt` : ""}`));
+    parts.push(head);
+  }
+  for (const lane of laid.lanes) {
+    const box = h("div", "ge-lane", null, { style: `left:${10}px;top:${lane.top}px;width:${laid.width - 16}px;height:${lane.height}px` });
+    const label = h("span", null, lane.group || (laid.lanes.length > 1 ? "Ungrouped" : ""));
+    if (lane.group || laid.lanes.length > 1) add(label, h("em", null, plural(lane.count, "ticket")));
+    parts.push(add(box, label));
+  }
+  const last = laid.nodes[view.criticalPath.at(-1)];
+  if (last) parts.push(h("span", "ge-critlabel", "Critical", { style: `left:${last.x + last.w + 9}px;top:${last.y + last.h / 2}px` }));
+  S.decor.replaceChildren(...parts);
+  S.svg.setAttribute("width", laid.width);
+  S.svg.setAttribute("height", laid.height);
+}
+
+// ── the camera: the whole picture fits the stage's width when it can; a wave or a station zooms in
+function fit() {
+  const { stage, sizer, world, laid } = S;
+  const width = stage.clientWidth;
+  if (!width || !laid) return;
+  const base = clamp(width / laid.width, MIN_SCALE, MAX_SCALE);
+  const height = Math.round(laid.height * base);
+  const box = S.region ? frame(laid, members(S.region).map((c) => c.key)) : null;
+  let scale = base;
+  let pad = 0;
+  if (box) {
+    pad = width >= 900 ? PANEL : 0;
+    scale = clamp(Math.min((width - pad) / box.w, height / box.h), base, Math.max(base * 2.1, 1.05));
+  }
+  S.scale = scale;
+  stage.style.height = `${height + (stage.offsetHeight - stage.clientHeight)}px`;
+  Object.assign(sizer.style, { width: `${Math.ceil(laid.width * scale) + pad}px`, height: `${Math.ceil(laid.height * scale)}px` });
+  Object.assign(world.style, { width: `${laid.width}px`, height: `${laid.height}px`, transform: `scale(${scale.toFixed(4)})` });
+  world.dataset.scale = scale.toFixed(4);
+  if (box) {
+    stage.scrollTo({
+      left: (box.x + box.w / 2) * scale - (width - pad) / 2,
+      top: (box.y + box.h / 2) * scale - height / 2,
+      behavior: reducedMotion() ? "auto" : "smooth",
+    });
+  }
+}
+
+/** Brings a ticket into view without changing the zoom. */
+function reveal(key) {
+  const el = S.nodes.get(key);
+  if (!el) return;
+  el.scrollIntoView({ block: "nearest", inline: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+  el.classList.remove("found");
+  void el.offsetWidth; // so the ring plays again
+  el.classList.add("found");
+}
+
+// ── lighting what a ticket waits on (upstream) and what waits on it (downstream)
+function applyLight() {
+  const key = S.sel ?? S.hover;
+  const lit = !!key && (S.cards.has(key) || S.outside.has(key));
+  const { up, down } = lit ? walk(S.view, key) : { up: new Set(), down: new Set() };
+  S.world.classList.toggle("lit", lit);
+  S.line.classList.toggle("lit", lit);
+  for (const [k, el] of S.nodes) {
+    el.classList.toggle("me", lit && k === key);
+    el.classList.toggle("up", up.has(k));
+    el.classList.toggle("down", down.has(k));
+    el.classList.toggle("selected", k === S.sel);
+  }
+  for (const path of S.edges.values()) {
+    const { from, to } = path.dataset;
+    path.classList.toggle("up", lit && up.has(from) && (up.has(to) || to === key));
+    path.classList.toggle("down", lit && down.has(to) && (down.has(from) || from === key));
+  }
+  for (const tok of S.line.querySelectorAll(".ge-tok")) {
+    const k = tok.dataset.sel;
+    tok.classList.toggle("me", lit && k === key);
+    tok.classList.toggle("up", up.has(k));
+    tok.classList.toggle("down", down.has(k));
+  }
+}
+
+function select(key) {
+  S.sel = key;
+  applyLight();
+  drawDock();
+}
+
+function clearSelection() {
+  if (!S.sel) return;
+  S.sel = null;
+  applyLight();
+  drawDock();
+}
+
+// ── the HUD: four tiles that answer what to do next
+function tile(cls, name, note) {
+  const t = h("section", `ge-tile ${cls}`);
+  const head = add(h("h5", null, name), note && h("em", null, note));
+  return add(t, head);
+}
+
+/** The first few of a list as buttons, then how many more there are: a tile has room for only so many. */
+function picks(cards, most, each, cls = "") {
+  const list = add(h("div", `ge-items ${cls}`.trim()), ...cards.slice(0, most).map(each));
+  return cards.length > most ? add(list, h("span", "ge-more", `+${cards.length - most} more`)) : list;
+}
+
+function pick(c, small, cls = "") {
+  const b = h("button", `ge-it s-${c.state} ${cls}`.trim(), null, { type: "button", "data-sel": c.key, title: `${c.key}: ${c.title}` });
+  return add(b, h("b", null, c.key), h("small", null, small));
+}
+
+function drawHud() {
+  const { view } = S;
+  const cards = view.cards;
+
+  const people = cards.filter((c) => c.move?.who === "you" || c.move?.who === "person");
+  const whose = tile("who", "Whose move", people.length ? `${plural(people.length, "ticket")} waiting on a person` : "");
+  add(whose, people.length
+    ? picks(people, 4, (c) => pick(c, `${who(c)} · ${c.move.why}`))
+    : h("p", "ge-none", "Nobody: the line is moving on its own."));
+
+  const held = cards.filter((c) => c.state === "held");
+  const blocked = cards.filter((c) => c.state === "blocked");
+  const away = (n) => blocked.filter((c) => (n < 3 ? c.waitingOn.length === n : c.waitingOn.length >= 3)).length;
+  const stuck = tile("stuck", "Stuck", "and why");
+  add(stuck, held.length
+    ? picks(held, 2, (c) => pick(c, c.move?.why ?? "held", "ge-held"), "ge-heldlist")
+    : h("p", "ge-none", "Nothing is held."));
+  const buckets = h("p", "ge-blocked");
+  add(buckets, h("b", null, String(blocked.length)), " blocked");
+  if (blocked.length) add(buckets, ": ", h("b", null, String(away(1))), " one away · ", h("b", null, String(away(2))), " two · ", h("b", null, String(away(3))), " more");
+  add(stuck, buckets);
+
+  const ready = cards.filter((c) => c.state === "ready").sort((a, b) => b.frees - a.frees || byKey(a.key, b.key));
+  const most = ready[0]?.frees || 1;
+  const next = tile("next", "Start next", ready.length ? `${ready.length} ready, ranked by tickets freed` : "");
+  add(next, ready.length
+    ? picks(ready, 3, (c) => add(pick(c, `frees ${c.frees}`), h("u", null, null, { style: `width:${Math.max(8, (c.frees / most) * 100)}%` })))
+    : h("p", "ge-none", "Nothing is ready."));
+
+  const chain = view.criticalPath.map(card).filter(Boolean);
+  const pts = points(chain);
+  const path = tile("path", "Critical path", "the longest chain, by tickets");
+  add(path, add(h("div", "ge-pathbig"), h("span", "ge-pathlen", plural(chain.length, "ticket")), pts !== undefined && h("span", "ge-pathpts", ` · ${pts} pt`)));
+  const dots = h("div", "ge-chain");
+  chain.forEach((c, i) => add(dots, i > 0 && h("i"), h("button", `s-${c.state}`, null, { type: "button", "data-sel": c.key, title: `${c.key}: ${c.title}`, "aria-label": c.key })));
+  const heavy = points(view.heaviestPath.map(card).filter(Boolean));
+  if (heavy !== undefined && view.heaviestPath.join() !== view.criticalPath.join()) add(dots, h("small", "ge-heaviest", `heaviest by points: ${heavy} pt`));
+  add(path, dots);
+
+  S.hud.replaceChildren(whose, stuck, next, path);
+}
+
+// ── the line: its stations as bays, and a Hold bay for what waits on people
+function bay(region, name, cards, { gate = false, hold = false } = {}) {
+  const b = h("div", `ge-bay${cards.length ? ` has s-${cards[0].state}` : ""}${gate ? " gate" : ""}${hold ? " hold" : ""}${sameRegion(S.region, region) ? " on" : ""}`, null, {
+    role: "button", tabindex: "0", title: `Zoom to ${name}`, ...(hold ? { "data-hold": "" } : { "data-bay": name }),
+  });
+  const head = add(h("span", "ge-bayname"), gate && h("i"), name, h("em", null, cards.length ? String(cards.length) : ""));
+  const toks = add(h("span", "ge-toks"), ...cards.map((c) => h("button", `ge-tok s-${c.state}`, c.key, { type: "button", "data-sel": c.key, title: `${c.key}: ${c.title}` })));
+  const foot = !cards.length ? "nothing here yet" : hold ? "waiting on people, outside the line" : gate ? "a human gate" : "";
+  return add(b, head, toks, h("small", null, foot));
+}
+
+function drawLine() {
+  const { view } = S;
+  const upstream = view.counts.blocked;
+  const head = add(h("div", "ge-linehead", "The line"), h("em", null, `a ticket joins once everything it waits on is done · ${upstream} still upstream, in the picture above`));
+  const bays = h("div", "ge-bays");
+  add(bays, bay({ type: "hold" }, "Hold", members({ type: "hold" }), { hold: true }));
+  for (const s of view.stations) add(bays, bay({ type: "station", id: s.name }, s.name, members({ type: "station", id: s.name }), { gate: !!s.gate }));
+  S.line.replaceChildren(head, bays);
+}
+
+function drawLegend() {
+  const { view, host } = S;
+  const legend = [h("b", null, plural(view.cards.length, "ticket"))];
+  for (const s of host.labels.LINE_STATES) {
+    if (!view.counts[s]) continue;
+    legend.push(add(h("span", `fcount s-${s}`), h("b", null, String(view.counts[s])), host.labels.LINE_LABEL[s]));
+  }
+  legend.push(h("span", "ge-lg critical", "critical path"));
+  if (S.heavy.size) legend.push(h("span", "ge-lg heaviest", "heaviest by points"));
+  legend.push(h("span", "ge-sp"), h("span", "ge-lg up", "what it needs"), h("span", "ge-lg down", "what it frees"));
+  S.legend.replaceChildren(...legend);
+}
+
+// ── rows, used wherever a ticket is listed by name
+function ticketRow(key, right) {
+  const c = card(key);
+  const t = c ?? outsideTicket(key);
+  const state = stateOf(key);
+  const row = h("button", `ge-row s-${state}`, null, { type: "button", "data-ticket": key });
+  const note = right ?? (c ? S.host.labels.LINE_LABEL[c.state] : `outside · ${state === "done" ? "done" : "open"}`);
+  return add(row, h("i"), h("b", null, key), h("span", null, t?.title ?? key), h("em", null, note));
+}
+const rows = (keys, none, right) => (keys.length ? add(h("div", "ge-rows"), ...keys.map((k) => ticketRow(k, right?.(k)))) : h("p", "ge-none", none));
+const eyebrow = (text, cls = "") => h("div", `ge-eye ${cls}`.trim(), text);
+
+// ── Region: a wave or a station, with the rest dimmed and a panel that lists it
+function drawRegion() {
+  const { region, panel, view } = S;
+  const inside = new Set(region ? members(region).map((c) => c.key) : []);
+  S.world.classList.toggle("dim", !!region);
+  for (const [k, el] of S.nodes) el.classList.toggle("member", inside.has(k));
+  panel.classList.toggle("on", !!region);
+  if (!region) return panel.replaceChildren();
+  const ms = members(region);
+  const parts = [h("button", "ge-x", "✕", { type: "button", "data-act": "region-off", "aria-label": "Close" })];
+  const pts = points(ms);
+  const chips = add(h("div", "fstates"), ...S.host.labels.LINE_STATES.filter((s) => ms.some((c) => c.state === s)).map((s) =>
+    add(h("span", `fcount s-${s}`), h("b", null, String(ms.filter((c) => c.state === s).length)), S.host.labels.LINE_LABEL[s])));
+  if (region.type === "wave") {
+    const top = [...ms].filter((c) => c.frees).sort((a, b) => b.frees - a.frees || byKey(a.key, b.key)).slice(0, 4);
+    parts.push(
+      eyebrow("Wave · a planning layer, not a batch"),
+      add(h("h3", null, regionName(region)), h("small", null, `${plural(ms.length, "ticket")}${pts !== undefined ? ` · ${pts} pt` : ""}`)),
+      chips,
+      eyebrow("Who holds up the most"),
+      rows(top.map((c) => c.key), "These are leaves: nothing waits on them.", (k) => `holds ${card(k).frees}`),
+      eyebrow(`All ${ms.length}`),
+      rows(ms.map((c) => c.key), "Nothing in this wave."),
+    );
+  } else {
+    const station = view.stations.find((s) => s.name === region.id);
+    parts.push(
+      eyebrow(region.type === "hold" ? "Off the line" : station?.gate ? "Station · human gate" : "Station"),
+      add(h("h3", null, regionName(region)), h("small", null, plural(ms.length, "ticket"))),
+      h("p", null, region.type === "hold"
+        ? "A ticket a person is holding, or one whose only open blocker is outside the factory, waits here."
+        : station?.gate ? "This station waits on a person, not on the factory." : "Tickets whose work has got this far."),
+      eyebrow("Here now"),
+      rows(ms.map((c) => c.key), "Nothing here yet.", (k) => (region.type === "hold" ? card(k).move?.why : undefined)),
+    );
+  }
+  panel.replaceChildren(...parts);
+}
+
+function setRegion(region) {
+  S.region = region && !sameRegion(region, S.region) ? region : null;
+  drawDecor();
+  drawLine();
+  drawRegion();
+  applyLight();
+  drawCrumb();
+  fit();
+  if (!S.region) S.stage.scrollTo({ left: 0, top: 0 });
+}
+
+// ── the dock: the selected ticket, with buttons a finger can hit
+function drawDock() {
+  const { dock, sel } = S;
+  const c = sel && card(sel);
+  const o = sel && !c && outsideTicket(sel);
+  dock.classList.toggle("on", !!(c || o));
+  if (!c && !o) return dock.replaceChildren();
+  const t = c ?? o;
+  const state = stateOf(t.key);
+  const top = add(h("div", "ge-d1"), keyChip(t.key, t.url), h("span", `ge-pill s-${state}`, c ? S.host.labels.LINE_LABEL[c.state] : `outside · ${state === "done" ? "done" : "open"}`));
+  const actions = add(h("div", "ge-actions"), h("button", "ge-btn primary", `Open ${c ? goLabel(c) : t.key} ↗`, { type: "button", "data-go": t.key }));
+  let meta;
+  if (c) {
+    meta = [`wave ${c.wave}`, c.size !== undefined && `${c.size} pt`, c.critical && "critical path", `needs ${c.blockedBy.length}`, `frees ${c.frees}`].filter(Boolean).join(" · ");
+    add(actions, h("button", "ge-btn", "Ticket view ›", { type: "button", "data-ticket": c.key }));
+  } else {
+    meta = `Holds up ${S.view.cards.filter((x) => x.blockedBy.includes(t.key)).map((x) => x.key).join(", ")}. It lives outside the factory, so whosemove only links to it.`;
+  }
+  dock.replaceChildren(top, h("div", "ge-dtitle", t.title), h("div", "ge-dmeta", meta), actions);
+}
+
+// ── Ticket: one ticket's way down the line, what it needs and frees, its PRs and agents, and the door out
+function prRow(pr) {
+  const red = pr.ci === "FAILURE" || pr.ci === "ERROR";
+  const ci = pr.ci === "SUCCESS" ? ["done", "CI green"] : red ? ["held", "CI failing"] : ["building", "CI running"];
+  const review = pr.draft ? ["blocked", "draft"]
+    : pr.reviewDecision === "APPROVED" ? ["done", "approved"]
+    : pr.reviewDecision === "CHANGES_REQUESTED" ? ["needs-you", "changes asked for"] : ["in-review", "in review"];
+  const row = h("button", "ge-pr", null, { type: "button", "data-pr": pr.number });
+  const checks = add(h("span", "ge-checks"), h("span", `ge-check s-${ci[0]}`, ci[1]), h("span", `ge-check s-${review[0]}`, review[1]));
+  return add(row, h("b", null, `#${pr.number}`), h("span", null, pr.title), h("span", "ge-out", "↗"), checks);
+}
+
+function stationRail(c) {
+  const { stations } = S.view;
+  const at = c.state === "done" ? stations.length : stations.findIndex((s) => s.name === c.station);
+  const rail = h("div", "ge-rail");
+  stations.forEach((s, i) => {
+    const stop = h("div", `ge-stop${i < at ? " past" : i === at ? " now" : ""}${s.gate ? " gate" : ""}`);
+    add(rail, add(stop, add(h("span", "ge-stopmark"), h("span", null, i < at ? "✓" : String(i + 1))), h("b", null, s.name), h("small", null, s.gate ? "human gate" : "")));
+  });
+  const where = at < 0 ? "not on the line yet" : c.state === "done" ? "through every station" : `${at + 1} of ${stations.length} stations`;
+  return { rail, where };
+}
+
+function drawTicket() {
+  const { ticket, host } = S;
+  const c = ticket ? card(ticket) : undefined;
+  const showing = !!c;
+  if (showing !== !S.ticketView.hidden) {
+    // A hidden scroller forgets where it was: remember the camera on the way in, and put it back on the way out.
+    if (showing) S.camera = { left: S.stage.scrollLeft, top: S.stage.scrollTop };
+    for (const part of S.main) part.hidden = showing;
+    S.ticketView.hidden = !showing;
+    if (!showing) {
+      fit();
+      if (S.camera) S.stage.scrollTo(S.camera);
+    }
+  }
+  if (!c) return S.ticketView.replaceChildren();
+
+  const label = host.labels.LINE_LABEL[c.state];
+  const t1 = add(h("div", "ge-t1"), keyChip(c.key, c.url), h("span", `ge-pill s-${c.state}`, c.station && c.state !== "held" ? `${label} · ${c.station}` : label), c.critical && h("span", "ge-pill critical", "critical path"));
+  const facts = [c.group, `wave ${c.wave}`, c.size !== undefined && `${c.size} pt`, c.status && `its tracker says “${c.status}”`].filter(Boolean).join(" · ");
+  const whose = add(h("div", "ge-whose"), h("span", null, "Whose move"), h("b", null, who(c)), h("small", null, c.move?.why ?? "it's done"),
+    add(h("div"), h("button", "ge-btn primary", `Open ${goLabel(c)} ↗`, { type: "button", "data-go": c.key })));
+  const head = add(h("div", `ge-thead s-${c.state}`), add(h("div"), t1, h("h3", null, c.title), h("p", null, facts)), whose);
+
+  const { rail, where } = stationRail(c);
+  const way = add(h("section", `ge-panel ge-way s-${c.state === "ready" || c.state === "blocked" ? "building" : c.state}`), add(eyebrow("Its way down the line"), h("span", "ge-where", where)), rail);
+  const now = add(h("div", "ge-now"), h("b", null, label), c.move ? `${who(c)} · ${c.move.why}` : "Nothing left to do.");
+  add(way, now);
+  for (const hold of c.holds ?? []) {
+    const link = safeUrl(hold.url);
+    add(way, add(h("div", "ge-hold"), h("b", null, "Held"), link ? h("a", null, hold.reason, { href: link, target: "_blank", rel: "noopener" }) : hold.reason));
+  }
+
+  const needs = add(h("section", "ge-panel ge-needs"), eyebrow(`Needs · ${c.blockedBy.length}`, "up"), rows(c.blockedBy, "Nothing: it can start on its own."));
+  const frees = add(h("section", "ge-panel ge-frees"), eyebrow(`Unblocks · ${c.blocks.length} direct, ${c.frees} downstream`, "down"), rows(c.blocks, "Nothing waits on it."));
+
+  const work = add(h("section", "ge-panel ge-work"), eyebrow("PRs and agents"));
+  add(work, c.prs.length ? add(h("div", "ge-prs"), ...c.prs.map(prRow)) : h("p", "ge-none", "No PR yet."));
+  add(work, c.sessions.length
+    ? add(h("div", "ge-rows"), ...c.sessions.map((s, i) =>
+      add(h("button", `ge-row ge-agent s-${s.waiting ? "needs-you" : "building"}`, null, { type: "button", "data-agent": i }), h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, s.waiting ? "waiting on you" : "at work"))))
+    : h("p", "ge-none", "No agent on it."));
+
+  const doors = host.tools.map((tool) => add(
+    h("section", "ge-panel ge-handoff"),
+    eyebrow(`Inside this station → ${tool.name}`),
+    h("p", null, `whosemove stops at the station door. The session's turns, tool calls and cost are ${tool.name}'s.`),
+    h("button", "ge-btn ge-handoff-open", `Open in ${tool.name} ›`, { type: "button", "data-tool": tool.id }),
+  ));
+
+  const grid = add(h("div", "ge-tgrid"), add(h("div", "ge-col"), needs, frees), add(h("div", "ge-col"), work, ...doors));
+  S.ticketView.className = `ge-ticket s-${c.state}`;
+  S.ticketView.replaceChildren(head, way, grid);
+}
+
+// ── the head: where you are, a search, and Keys | Titles
+function drawCrumb() {
+  const { host, name, ticket, region } = S;
+  const inTicket = !!(ticket && card(ticket));
+  S.back.href = inTicket ? host.factoryHash(name) : host.factoryHash();
+  S.back.setAttribute("aria-label", inTicket ? name : "All factories");
+  const all = h("a", null, "Factory", { href: host.factoryHash() });
+  const parts = [all, h("i", null, "›")];
+  if (inTicket) parts.push(h("a", "ge-up", name, { href: host.factoryHash(name) }), h("i", null, "›"), h("b", null, ticket));
+  else {
+    parts.push(h("b", null, name));
+    if (region) parts.push(h("i", null, "›"), h("span", "ge-at", regionName(region)));
+  }
+  S.crumb.replaceChildren(...parts);
+  S.toolbar.hidden = inTicket;
+}
+
+function drawNotes() {
+  const { host, view } = S;
+  S.reading.hidden = !host.reading;
+  const parts = [];
+  if (host.error) parts.push(h("div", "ferror", host.error));
+  if (view.warnings.length) parts.push(add(h("ul", "fwarn"), ...view.warnings.map((w) => h("li", null, w))));
+  S.notes.hidden = !parts.length;
+  S.notes.replaceChildren(...parts);
+}
+
+function drawCards() {
+  for (const b of S.cardsSwitch.querySelectorAll("button")) {
+    const on = (b.dataset.cards === "titles") === S.titles;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
+  S.world.classList.toggle("by-key", !S.titles);
+}
+
+function setTitles(titles) {
+  if (titles === S.titles) return;
+  S.titles = titles;
+  try {
+    localStorage.setItem(CARDS_KEY, titles ? "titles" : "keys");
+  } catch { /* private browsing: the choice lasts as long as the page */ }
+  drawStage();
+  fit();
+}
+
+// ── search: `/` jumps to a ticket by its key or its title
+function search(text) {
+  const q = text.trim().toLowerCase();
+  const hits = q ? S.view.cards.filter((c) => c.key.toLowerCase().includes(q) || c.title.toLowerCase().includes(q)) : [];
+  const keys = new Set(hits.map((c) => c.key));
+  S.world.classList.toggle("searching", !!q);
+  for (const [k, el] of S.nodes) el.classList.toggle("hit", keys.has(k));
+  S.findCount.textContent = q ? (hits.length ? `${hits.length} · ↵` : "none") : "";
+  return hits;
+}
+
+function jump() {
+  const hit = search(S.find.value)[0];
+  if (!hit) return;
+  S.find.value = "";
+  search("");
+  S.find.blur();
+  select(hit.key);
+  reveal(hit.key);
+}
+
+/** One step back out: the ticket, then the region, then the selection, then the factory itself. */
+function up() {
+  if (S.ticket && card(S.ticket)) return S.host.navigate(S.host.factoryHash(S.name));
+  if (S.region) return setRegion(null);
+  if (S.sel) return clearSelection();
+  S.host.navigate(S.host.factoryHash());
+}
+
+// ── taps, hovers and keys
+function onClick(e) {
+  if (!S || !S.head.isConnected) return;
+  const at = (selector) => e.target.closest?.(selector);
+  let x;
+  if (at(".ge-key")) return; // a real link: the key chip always opens the ticket
+  if (at(".fback") && !(S.ticket && card(S.ticket)) && S.region) {
+    e.preventDefault();
+    return setRegion(null);
+  }
+  if ((x = at("[data-cards]"))) return setTitles(x.dataset.cards === "titles");
+  if (at('[data-act="region-off"]')) return setRegion(null);
+  if (at(".ge-open")) return openTicket(at("[data-key]").dataset.key);
+  if ((x = at("[data-ticket]"))) return openTicket(x.dataset.ticket);
+  if ((x = at("[data-go]"))) return go(x.dataset.go);
+  if ((x = at("[data-pr]"))) return S.host.openPr(Number(x.dataset.pr));
+  if ((x = at("[data-agent]"))) return S.host.openAgent(card(S.ticket).sessions[Number(x.dataset.agent)]);
+  if ((x = at("[data-tool]"))) return S.host.openTool(S.host.tools.find((t) => t.id === x.dataset.tool), { feature: S.name, ticket: S.ticket });
+  if ((x = at("[data-sel]"))) {
+    select(x.dataset.sel);
+    return reveal(x.dataset.sel);
+  }
+  if ((x = at("[data-wave]"))) return setRegion({ type: "wave", id: Number(x.dataset.wave) });
+  if (at("[data-hold]")) return setRegion({ type: "hold" });
+  if ((x = at("[data-bay]"))) return setRegion({ type: "station", id: x.dataset.bay });
+  if ((x = at(".ge-node"))) {
+    const key = x.dataset.key;
+    // A finger can't hover, so its first tap selects (and lights the ticket's links) and its second goes.
+    if (touchy() && S.sel !== key) return select(key);
+    return go(key);
+  }
+  if (at(".ge-stage")) clearSelection();
+}
+
+function onHover(e) {
+  if (!S || e.pointerType !== "mouse") return;
+  const el = e.target.closest?.(".ge-node, .ge-tok");
+  const key = e.type === "pointerover" ? el?.dataset.key ?? el?.dataset.sel ?? null : null;
+  if (e.type === "pointerout" && (!el || el.contains(e.relatedTarget))) return;
+  if (key === S.hover) return;
+  S.hover = key;
+  applyLight();
+}
+
+function onKey(e) {
+  if (!S || !S.head.isConnected || S.container.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target === S.find) {
+    if (e.key === "Enter") jump();
+    if (e.key === "Escape") {
+      S.find.value = "";
+      search("");
+      S.find.blur();
+    }
+    return;
+  }
+  if (e.target.matches?.("input, textarea, select")) return;
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".ge-node, .ge-bay")) {
+    e.preventDefault();
+    return e.target.click();
+  }
+  if (e.key === "/" && !S.toolbar.hidden) {
+    e.preventDefault();
+    S.find.focus();
+  }
+  if (e.key === "Escape" && !document.querySelector(".sheet:not([hidden])")) up();
+}
+
+function wire(container) {
+  if (wired.has(container)) return;
+  wired.add(container);
+  container.addEventListener("pointerdown", (e) => (pointer = e.pointerType || "mouse"), true);
+  container.addEventListener("click", onClick);
+  container.addEventListener("pointerover", onHover);
+  container.addEventListener("pointerout", onHover);
+  container.addEventListener("input", (e) => S && e.target === S.find && search(S.find.value));
+}
+document.addEventListener("keydown", onKey);
+
+// ── building it once, then keeping it current
+function mount(container, name) {
+  const back = h("a", "fback", "‹");
+  const crumb = h("div", "fcrumb");
+  const reading = h("span", "freading", "reading…", { role: "status" });
+  const find = h("input", null, null, { id: "ge-q", type: "search", placeholder: "Find a ticket", autocomplete: "off", spellcheck: "false", "aria-label": "Find a ticket" });
+  const findCount = h("span", "ge-findcount");
+  const cardsSwitch = add(h("div", "ge-switch", null, { role: "group", "aria-label": "Card text" }),
+    h("button", null, "Keys", { type: "button", "data-cards": "keys" }), h("button", null, "Titles", { type: "button", "data-cards": "titles" }));
+  const toolbar = add(h("div", "ge-toolbar"), add(h("label", "ge-find"), find, findCount, h("kbd", null, "/")), cardsSwitch);
+  const head = add(h("div", "fhead ge-head"), back, crumb, reading, toolbar);
+  const notes = h("div", "ge-notes");
+  const hud = h("div", "ge-hud");
+
+  const world = h("div", "ge-world");
+  const decor = h("div", "ge-decor");
+  const svg = document.createElementNS(SVG, "svg");
+  const edgeLayer = document.createElementNS(SVG, "g");
+  svg.append(edgeLayer);
+  add(world, decor, svg);
+  const sizer = add(h("div", "ge-sizer"), world);
+  const stage = add(h("div", "ge-stage"), sizer);
+  const panel = h("aside", "ge-region");
+  const dock = h("div", "ge-dock");
+  const plate = add(h("div", "ge-plate"), stage, panel, dock);
+  const line = h("div", "ge-line");
+  const legend = h("div", "ge-legend");
+  const ticketView = h("div", "ge-ticket", null, { hidden: "" });
+
+  container.replaceChildren(head, notes, hud, plate, line, legend, ticketView);
+  wire(container);
+  S = {
+    container, name, head, back, crumb, reading, toolbar, find, findCount, cardsSwitch, notes, hud, plate, stage, sizer, world, decor, svg, edgeLayer, panel, dock, line, legend, ticketView,
+    main: [hud, plate, line, legend],
+    nodes: new Map(), edges: new Map(), titles: readTitles(), sel: null, hover: null, region: null, ticket: null, scale: 1, laid: null, drawn: "", camera: null,
+  };
+  new ResizeObserver(() => S && S.stage === stage && !plate.hidden && fit()).observe(stage);
+}
+
+/** Lays the factory out again and redraws the stage, keeping every ticket's own element. */
+function drawStage() {
+  S.laid = layout(S.view, { titles: S.titles });
+  drawCards();
+  drawDecor();
+  drawNodes();
+  drawEdges();
+  drawRegion();
+  applyLight();
+  search(S.find.value);
+}
+
+/**
+ * Shows factory `view` in `container`. `host` is what the app lends: where the address points (`ticket`), whether
+ * the factory is being read, its read error, the tools with a ticket page, the app's labels, and its actions.
+ * Called on every update: it draws from scratch only when the factory changes.
+ */
+function render(container, view, host) {
+  if (!S || S.container !== container || S.name !== view.name || S.head.parentNode !== container) mount(container, view.name);
+  S.host = host;
+  S.view = view;
+  S.cards = new Map(view.cards.map((c) => [c.key, c]));
+  S.outside = new Map(view.outside.map((o) => [o.key, o]));
+  // The heaviest chain only gets its own marks when it isn't the critical path.
+  S.heavy = new Set(view.heaviestPath.join() === view.criticalPath.join() ? [] : view.heaviestPath);
+  if (S.sel && !S.cards.has(S.sel) && !S.outside.has(S.sel)) S.sel = null;
+  if (S.region && S.region.type === "station" && !view.stations.some((s) => s.name === S.region.id)) S.region = null;
+  S.ticket = host.ticket;
+  // The ticket the address names is the selected one, so it's still lit on the way back out to the picture.
+  const pinned = S.ticket && S.cards.has(S.ticket) && S.sel !== S.ticket;
+  if (pinned) S.sel = S.ticket;
+
+  drawCrumb();
+  drawNotes();
+  const drawn = JSON.stringify([view, host.tools, S.titles]);
+  if (drawn !== S.drawn) {
+    const size = S.laid && [S.laid.width, S.laid.height].join();
+    drawStage();
+    drawHud();
+    drawLine();
+    drawLegend();
+    drawDock();
+    applyLight();
+    if (size !== [S.laid.width, S.laid.height].join()) fit();
+    S.drawn = drawn;
+    S.ticketDrawn = null;
+  } else if (pinned) {
+    applyLight();
+    drawDock();
+  }
+  if (S.ticketDrawn !== S.ticket) {
+    drawTicket();
+    S.ticketDrawn = S.ticket;
+  }
+}
+
+window.godsEye = { render };
+window.dispatchEvent(new Event("godseye"));

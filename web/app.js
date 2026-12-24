@@ -838,11 +838,27 @@ function factoryPage(name, f) {
   return parts;
 }
 
+// God's-eye (web/factory.js) is the picture of a factory wherever it fits; the wave board is for a phone.
+const WIDE = matchMedia("(min-width: 700px) and (min-height: 500px)");
+const godsEye = () => (WIDE.matches ? window.godsEye : undefined);
+
 function renderFactory() {
   if (!inFactory()) return;
   const view = $("factory-view");
-  if (!route.factory) return view.replaceChildren(...factoryOverview(factories()));
+  if (!route.factory) {
+    view.classList.remove("eye");
+    return view.replaceChildren(...factoryOverview(factories()));
+  }
   const f = factories().find((x) => x.name === route.factory);
+  const eye = f?.cards.length ? godsEye() : undefined;
+  view.classList.toggle("eye", !!eye);
+  if (eye) {
+    // It keeps what it has drawn and changes only what this update changed, so it is handed the view, not rebuilt.
+    return eye.render(view, f, {
+      ticket: route.ticket, reading: reading.has(f.name), error: readErrors.get(f.name), tools: upTools("ticket").map(({ id, name, show }) => ({ id, name, show })),
+      labels: { LINE_STATES, LINE_LABEL, MOVE_WHO }, factoryHash, navigate, openPr, openAgent, openTool, toast,
+    });
+  }
   // A live update rebuilds the board: keep the reader where they had scrolled to.
   const { scrollLeft = 0 } = view.querySelector(".waves") ?? {};
   view.replaceChildren(...factoryPage(route.factory, f));
@@ -1009,6 +1025,8 @@ $("home").onclick = () => navigate("");
 $("mode-moves").onclick = () => navigate("");
 $("mode-factory").onclick = () => navigate(factoryHash());
 window.addEventListener("hashchange", applyRoute); // a link, a typed address, Back and Forward
+WIDE.addEventListener("change", () => render()); // turned, or resized across where the picture stops fitting
+window.addEventListener("godseye", () => render()); // factory.js is a module: it can arrive after the first state
 $("refresh").onclick = refreshNow;
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
