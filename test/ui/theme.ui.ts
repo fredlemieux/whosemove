@@ -393,6 +393,13 @@ describe("The theme", () => {
       expect(await contrast("var(--on-fill)", "var(--ink)")).toBeGreaterThanOrEqual(4.5);
     });
 
+    // An armed chip is filled with its tone, and written in --on-fill.
+    for (const fill of ["--tone-you", "--tone-failing", "--tone-ready"]) {
+      test(`--on-fill reads as text on a chip filled with ${fill}, at 4.5:1 or more`, async () => {
+        expect(await contrast("var(--on-fill)", `var(${fill})`)).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+
     test("gives every state its own colour", async () => {
       const states = ["--st-needs", "--st-review", "--st-building", "--st-ready", "--st-blocked", "--st-held", "--st-done", "--st-critical"];
       const colours = await Promise.all(states.map(async (token) => (await resolved(`var(${token})`)).join()));
