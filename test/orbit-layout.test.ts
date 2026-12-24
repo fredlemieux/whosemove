@@ -213,6 +213,38 @@ describe("the orbit layout", () => {
       });
     });
 
+    describe("for a factory with fifty groups", () => {
+      beforeEach(() => {
+        laid = lay(grouped(50));
+      });
+
+      test("are fifty sectors", () => {
+        expect(laid.sectors).toHaveLength(50);
+      });
+
+      test("each still have some width", () => {
+        expect(Math.min(...laid.sectors.map((s) => s.to - s.from))).toBeGreaterThan(0);
+      });
+
+      test("never overlap", () => {
+        const gaps = laid.sectors.slice(1).map((s, i) => s.from - laid.sectors[i]!.to);
+        expect(Math.min(...gaps)).toBeGreaterThan(0);
+      });
+
+      test("fit in one turn of the chart", () => {
+        expect(laid.sectors.at(-1)!.to - laid.sectors[0]!.from).toBeLessThan(360);
+      });
+
+      test("keep every planet in its group's sector", () => {
+        const strays = Object.keys(laid.planets).filter((key) => {
+          const s = sectorOf(laid, `Group ${Math.ceil(Number(key.slice(4)) / 2)}`);
+          const { angle } = laid.planets[key]!;
+          return angle < s.from || angle > s.to;
+        });
+        expect(strays).toEqual([]);
+      });
+    });
+
     describe("for tickets with no group", () => {
       test("are one unnamed sector", () => {
         expect(lay({ name: "Checkout v2", tickets: [ticket("CHK-1"), ticket("CHK-2")], links: [] }).sectors.map((s) => s.group)).toEqual([""]);
