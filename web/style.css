@@ -421,7 +421,7 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .keys button:hover, .btn:hover, .reply button:hover { border-color: var(--ink-3); }
   /* On paper a tint darkens what the text sits on, so it stops where the text still reads at 4.5:1. */
   :root[data-theme="light"] .clear-filter:hover { background: color-mix(in oklab, var(--sc) 15%, transparent); }
-  :root[data-theme="light"] :is(.row-chip.waiting, .row-chip.retarget, .row-chip.rerun, .row-chip.merge):hover { background: color-mix(in oklab, var(--cc) 15%, transparent); }
+  :root[data-theme="light"] :is(.row-chip.waiting, .row-chip.retarget, .row-chip.rerun, .row-chip.merge):not(.armed):hover { background: color-mix(in oklab, var(--cc) 15%, transparent); }
 }
 
 /* ── iPad portrait and narrower windows: the counters get their own line ── */

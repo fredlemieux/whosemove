@@ -44,8 +44,13 @@ const pr = (number: number, over: Partial<PullRequest> = {}): PullRequest => ({
   updatedAt: "2026-11-30T00:00:00Z", author: "me", reviews: [], lastCommitAt: "2026-11-29T00:00:00Z", requestedReviewers: ["rev"],
   ...over,
 });
-/** One PR of each kind that puts a coloured chip or tile on the page: CI failing, ready to merge, and waiting on a reviewer. */
-const ONE_OF_EACH = [pr(1, { ci: "FAILURE" }), pr(2, { reviewDecision: "APPROVED", requestedReviewers: [] }), pr(3)];
+/** One PR of each kind that puts a coloured chip or tile on the page: CI failing, ready to merge, waiting on a reviewer, and to retarget. */
+const ONE_OF_EACH = [
+  pr(1, { ci: "FAILURE" }),
+  pr(2, { reviewDecision: "APPROVED", requestedReviewers: [] }),
+  pr(3),
+  pr(4, { reviewDecision: "APPROVED", requestedReviewers: [], base: "old-stack", belowMerged: 7 }),
+];
 
 /** Serves the dashboard, empty unless given PRs, and opens it on a device whose system theme is `system`. */
 async function open(system: Scheme, viewport = DESKTOP, prs: PullRequest[] = []) {
@@ -65,6 +70,7 @@ async function open(system: Scheme, viewport = DESKTOP, prs: PullRequest[] = [])
     refreshNow: async () => READ,
     mergePr: async () => ({ ok: true as const, outcome: "merged" as const }),
     rerunCi: async () => ({ ok: true as const, runs: 1 }),
+    retargetPr: async () => ({ ok: true as const, base: "main" }),
     update: () => ({ kind: "update", behind: 3 }), // the header at its fullest
   };
   server = Bun.serve({
@@ -519,6 +525,23 @@ describe("The theme", () => {
 
     test("the Squash & merge chip reads at 4.5:1 or more", async () => {
       expect(await hoveredContrast("#prs .row-chip.merge", "--card")).toBeGreaterThanOrEqual(4.5);
+    });
+
+    // The first tap arms a chip: it fills with its colour, and the mouse is still on it.
+    describe("with the Squash & merge chip armed", () => {
+      beforeEach(() => page.locator("#prs .row-chip.merge").click());
+
+      test("the chip reads at 4.5:1 or more", async () => {
+        expect(await hoveredContrast("#prs .row-chip.merge.armed", "--card")).toBeGreaterThanOrEqual(4.5);
+      });
+    });
+
+    describe("with the Retarget to main chip armed", () => {
+      beforeEach(() => page.locator("#prs .row-chip.retarget").click());
+
+      test("the chip reads at 4.5:1 or more", async () => {
+        expect(await hoveredContrast("#prs .row-chip.retarget.armed", "--card")).toBeGreaterThanOrEqual(4.5);
+      });
     });
   });
 
