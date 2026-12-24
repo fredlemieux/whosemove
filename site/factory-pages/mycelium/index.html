@@ -1,0 +1,812 @@
+<!doctype html>
+<html lang="en">
+<head><style>:root{--background:#0b0d12;--foreground:#e6e8ee;--card:#12151c;--card-foreground:#e6e8ee;--muted:#1b1f29;--muted-foreground:#8b93a7;--faint:#5b6275;--accent:#1b1f29;--accent-foreground:#e6e8ee;--border:#262b38;--primary:#7c9cff;--primary-foreground:#0b0d12;--secondary:#1b1f29;--secondary-foreground:#e6e8ee;--ring:#7c9cff;--success:#34d399;--warning:#fbbf24;--destructive:#f87171;--info:#22d3ee;--popover:#12151c;--popover-foreground:#e6e8ee;--highlight:#2a3350;--radius:10px;--font-mono:ui-monospace,monospace;--font-sans:-apple-system,system-ui,sans-serif;color-scheme:dark}body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans)}</style>
+<meta charset="utf-8">
+<script type="importmap">{"imports":{"conductor":"../conductor.js"}}</script>
+<meta name="conductor-theme" content="none">
+<meta name="conductor-embed-aspect" content="16:9">
+<title>Kettle Cloud Brew Scheduler · Mycelium factorium, Plate XL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap">
+<style>
+:root{
+  --paper:#ece2c8; --paper2:#f3ebd6; --ink:#2c1c10; --ink2:#5b4027; --ink3:#8d7352;
+  --ochre:#c79237; --verd:#5d8f7e; --verd-ink:#25564b; --madder:#a23b2c; --blue:#27496d; --sienna:#b0561b;
+  --serif:"EB Garamond","Hoefler Text","Baskerville","Iowan Old Style",Georgia,serif;
+  --fell:"IM Fell English","Hoefler Text","Baskerville",Georgia,serif;
+  --fellsc:"IM Fell English SC","IM Fell English","Hoefler Text",Georgia,serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#d9cdae;color:var(--ink);font-family:var(--serif)}
+#stage{position:absolute;left:0;top:0;width:1400px;height:788px;transform-origin:0 0;overflow:hidden;background:var(--paper)}
+#paper,#plate{position:absolute;left:0;top:0;width:1400px;height:788px;display:block}
+a{color:inherit;text-decoration:underline;text-decoration-thickness:.6px;text-underline-offset:2px;text-decoration-color:var(--ink3)}
+a:hover{color:var(--blue)}
+.sim{color:var(--madder);font-family:var(--fellsc);letter-spacing:.07em;font-size:.86em;font-weight:400;white-space:nowrap}
+.real{font-family:var(--fellsc);letter-spacing:.07em;font-size:.9em;white-space:nowrap}
+.red{color:var(--madder)}
+/* ---------- right column ---------- */
+#col{position:absolute;left:792px;top:24px;width:582px;height:740px}
+.plateno{position:absolute;right:0;top:0;font:400 13px var(--fellsc);letter-spacing:.16em}
+.series{font:400 10.5px var(--fellsc);letter-spacing:.22em;color:var(--ink2)}
+h1{margin:1px 0 0;font:italic 400 31px/1 var(--fell);letter-spacing:.005em}
+h1 small{font:400 14px var(--fell);font-style:normal;color:var(--ink2);margin-left:8px}
+.sub{margin:4px 0 0;font:italic 400 13px/1.25 var(--serif);color:var(--ink2)}
+.rule{height:4px;border-top:1.2px solid var(--ink);border-bottom:.5px solid var(--ink);margin:7px 0 0}
+#notebook{position:absolute;top:78px;left:0;right:0;height:258px;padding:0}
+.nbhead{display:flex;justify-content:space-between;align-items:baseline;font:400 11px var(--fellsc);letter-spacing:.14em;color:var(--ink2);margin:0 0 3px}
+.realine{font-size:12.3px;line-height:1.28;margin:0;padding:3px 0 5px;border-bottom:.5px solid var(--ink3)}
+.qs{display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
+.q{padding:4px 0 4px;border-bottom:.5px solid var(--ink3);min-height:82px}
+.q h3{margin:0 0 1px;font:400 12.5px var(--fellsc);letter-spacing:.1em;display:flex;justify-content:space-between;align-items:baseline}
+.q h3 i{font:italic 400 11px var(--fell);letter-spacing:0;color:var(--ink3)}
+.q p{margin:0;font-size:12.2px;line-height:1.27;background-image:linear-gradient(to bottom,transparent 14.9px,rgba(60,90,120,.16) 15px,transparent 15.6px);background-size:100% 15.5px}
+.foot{margin:5px 0 0;font:italic 400 11.6px/1.27 var(--serif);color:var(--ink2)}
+.foot b{font-style:normal;font-weight:500;color:var(--ink)}
+.fig{position:absolute;border:.6px solid var(--ink);outline:.5px solid var(--ink);outline-offset:2.5px;background:rgba(245,238,218,.5)}
+.figno{position:absolute;left:8px;top:5px;font:italic 400 13px var(--fell)}
+.figcap{font:italic 400 11px/1.25 var(--serif);color:var(--ink2)}
+#fig2{top:366px;left:2px;right:2px;height:182px}
+#fig2 .g{position:absolute;left:4px;top:22px;width:104px;height:108px}
+#fig2 .mag{position:absolute;left:8px;bottom:6px;width:104px;font:italic 400 10.5px/1.2 var(--serif);color:var(--ink2);text-align:center}
+#fig2 .facts{position:absolute;left:116px;top:7px;width:262px;bottom:4px;overflow:hidden}
+#fig2 .crit{position:absolute;left:388px;top:8px;right:6px;bottom:6px;overflow:auto;border-left:.5px solid var(--ink3);padding-left:10px;scrollbar-width:thin;scrollbar-color:var(--ink3) transparent}
+#fig2 .key{font:500 17px/1 var(--serif);letter-spacing:.02em}
+#fig2 .ttl{font:italic 400 12.4px/1.2 var(--serif);margin:2px 0 3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#fig2 dl{margin:0;display:grid;grid-template-columns:54px 1fr;font-size:11.2px;line-height:1.2;row-gap:1px}
+#fig2 dt{font:400 10px var(--fellsc);letter-spacing:.08em;color:var(--ink2);padding-top:1.5px}
+#fig2 dd{margin:0}
+#fig2 .crit h4{margin:0 0 2px;font:400 10.5px var(--fellsc);letter-spacing:.12em;color:var(--ink2)}
+#fig2 ol{margin:0;padding-left:15px;font-size:11.3px;line-height:1.25}
+#fig2 li{margin:0 0 2.5px}
+#fig2 li::marker{font-style:italic;color:var(--ink2)}
+#fig3{top:560px;left:2px;width:284px;height:178px}
+#fig4{top:560px;right:2px;width:284px;height:178px}
+#fig3 svg,#fig4 svg{position:absolute;left:0;top:0;width:100%;height:100%}
+#fig3 .txt{position:absolute;left:122px;top:7px;right:6px;font-size:11.2px;line-height:1.23}
+#fig3 .txt b{font-weight:600}
+#fig4 .figcap{position:absolute;left:48px;top:6px;right:6px}
+/* ---------- svg ---------- */
+#plate text{font-family:var(--serif);fill:var(--ink)}
+.lbl{font-size:9.6px;font-weight:500;paint-order:stroke;stroke:var(--paper2);stroke-width:2.4px;stroke-linejoin:round;pointer-events:none;letter-spacing:.02em}
+.lbl.crit{font-weight:700}
+.lbl2{font-size:8.6px;font-style:italic;fill:var(--madder)!important;paint-order:stroke;stroke:var(--paper2);stroke-width:2.4px;pointer-events:none}
+.cap{font-size:11px;font-style:italic}
+.capsc{font-family:var(--fellsc)!important;font-size:10px;letter-spacing:.1em}
+.node{cursor:pointer}
+.node .hit{fill:transparent}
+.node:focus{outline:none}
+.node:focus-visible .hit{stroke:var(--blue);stroke-width:1}
+.hy path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ghost{stroke-width:.6;stroke-dasharray:2.2 1.7;opacity:.5}
+.ghost.c{stroke-width:2.2;stroke-dasharray:1.1 1.5;opacity:.6}
+.tuft{fill:none;stroke-width:.42;stroke-linecap:round;opacity:0;transition:opacity 1.1s}
+.tuft.on{opacity:.62}
+.zone{transition:opacity .8s}
+#plate.focus .hy,#plate.focus .tuft.on{opacity:.12}
+#plate.focus .node{opacity:.2}
+#plate.focus .node.lit{opacity:1}
+#plate.focus .furn{opacity:.35}
+.litp{fill:none;stroke-width:1.7;stroke-linecap:round}
+.btn{cursor:pointer}
+.btn rect{fill:var(--paper2);stroke:var(--ink);stroke-width:.8}
+.btn .in{fill:none;stroke-width:.4}
+.btn text{font-family:var(--fellsc)!important;font-size:10.5px;letter-spacing:.12em;text-anchor:middle;pointer-events:none}
+.btn:hover rect{fill:#fbf5e4}
+.btn:focus{outline:none}.btn:focus-visible rect{stroke:var(--blue);stroke-width:1.4}
+#ruler{cursor:ew-resize}
+#ruler:focus{outline:none}#ruler:focus-visible .rbody{stroke:var(--blue)}
+@media (prefers-reduced-motion:reduce){.tuft,.zone{transition:none}}
+</style>
+<style>#kc-sample{position:fixed;z-index:2147483000;left:50%;transform:translateX(-50%);bottom:6px;pointer-events:none;font:600 11px/1 -apple-system,system-ui,sans-serif;letter-spacing:.02em;color:#fff7e0;background:rgba(122,74,12,.92);border:1px solid #f0b54a;border-radius:999px;padding:5px 11px;box-shadow:0 2px 10px rgba(0,0,0,.35);white-space:nowrap}#kc-sample{top:13px;left:31%;bottom:auto;transform:none;background:#f1e4c3;color:#8e2b17;border:1px solid #8e2b17;font:italic 600 12.5px/1 Georgia,'Times New Roman',serif;letter-spacing:.01em;box-shadow:none;border-radius:2px}</style></head>
+<body>
+<div id="stage">
+  <canvas id="paper" width="2800"></canvas><script>document.getElementById("paper").height = 2 * 788;</script>
+  <svg id="plate" viewBox="0 0 1400 788" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="col">
+    <div class="plateno">Plate XL.</div>
+    <div class="series">Formæ Artificiosæ Fabricæ · The Kettle Cloud Brew Scheduler</div>
+    <h1>Mycelium factorium <small>in culture, on agar</small></h1>
+    <div class="rule"></div>
+    <div id="notebook"></div>
+    <div class="fig" id="fig2"></div>
+    <div class="fig" id="fig3"></div>
+    <div class="fig" id="fig4"></div>
+  </div>
+</div>
+<script type="module">
+import { artifact } from "conductor";
+const { data } = await artifact.data();
+
+/* ================= data ================= */
+const T = data.tickets, by = Object.fromEntries(T.map(t => [t.key, t]));
+const inF = new Set(T.map(t => t.key));
+const par = {}, kid = {};
+T.forEach(t => { par[t.key] = []; kid[t.key] = []; });
+const LINKS = data.links.filter(([a, b]) => inF.has(a) && inF.has(b));
+LINKS.forEach(([a, b]) => { par[b].push(a); kid[a].push(b); });
+const CP = data.criticalPath, cpSet = new Set(CP);
+const cpEdge = new Set(CP.slice(1).map((k, i) => CP[i] + ">" + k));
+const proj = data.simulated.projection, simT = data.simulated.tickets;
+const held = data.held || {};
+const outside = Object.fromEntries(data.outside.map(o => [o.key, o]));
+const STN = Object.fromEntries(data.stations.map(s => [s.id, s]));
+const MQ = "KTL-90", WH = "KTL-100";
+const STRAIN = { [WH]: { sp: "Horologium matutinum", name: data.epics[WH].name }, [MQ]: { sp: "Vocalia cunicularis", name: data.epics[MQ].name } };
+const HELD = Object.keys(held)[0], HOLDER = held[HELD].by;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const code = s => esc(s).replace(/`([^`]+)`/g, "<i>$1</i>");
+const short = k => k.replace("KTL-", "");
+const link = (k, txt) => `<a href="${esc((by[k] || outside[k]).url)}" target="_blank" rel="noopener" data-k="${k}">${txt || k}</a>`;
+const walk = (k, f, acc = new Set()) => { f(k).forEach(x => { if (!acc.has(x)) { acc.add(x); walk(x, f, acc); } }); return acc; };
+const upOf = k => walk(k, x => par[x]), downOf = k => walk(k, x => kid[x]);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ================= calendar + schedule (same list scheduling as the reference river view) ================= */
+const D = s => new Date(s + "T12:00:00Z");
+const isWd = d => { const w = d.getUTCDay(); return w > 0 && w < 6; };
+function addWd(n) { const x = D(proj.start); let c = 0; while (c < n) { x.setUTCDate(x.getUTCDate() + 1); if (isWd(x)) c++; } return x; }
+const fmt = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const fmtY = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const startDay = t => addWd(Math.floor(t + 1e-9));
+const endDay = t => addWd(Math.max(0, Math.ceil(t - 1e-9) - 1));
+const readAt = new Date(data.readAt);
+const fmtRead = readAt.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) + ", " + readAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
+const todayTxt = readAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+function schedule(agents, dpp, rel) {
+  const dur = k => by[k].points * dpp;
+  const order = [...T].sort((a, b) => b.wave - a.wave).map(t => t.key);
+  const tail = {};
+  order.forEach(k => tail[k] = dur(k) + Math.max(0, ...kid[k].map(c => tail[c])));
+  const S = {}, E = {}, slot = {}, done = new Set(), running = [], free = [...Array(agents).keys()];
+  let t = 0;
+  while (done.size < T.length) {
+    const ready = T.map(x => x.key).filter(k => !(k in S) && par[k].every(p => done.has(p)) && (rel[k] ?? 0) <= t + 1e-9)
+      .sort((a, b) => tail[b] - tail[a] || a.localeCompare(b));
+    while (running.length < agents && ready.length) { const k = ready.shift(); S[k] = t; E[k] = t + dur(k); slot[k] = free.shift(); running.push(k); }
+    const nexts = [...running.map(k => E[k]), ...T.map(x => x.key).filter(k => !(k in S) && (rel[k] ?? 0) > t + 1e-9).map(k => rel[k])];
+    t = Math.min(...nexts);
+    for (let i = running.length - 1; i >= 0; i--) if (E[running[i]] <= t + 1e-9) { done.add(running[i]); free.push(slot[running[i]]); free.sort(); running.splice(i, 1); }
+  }
+  return { S, E, slot, end: Math.max(...Object.values(E)) };
+}
+// the projection assumes the real hold is agreed on the start day
+const SCH = schedule(proj.maxParallel, proj.daysPerPoint, { [HELD]: 0 });
+const END = SCH.end, FINISH = fmtY(endDay(END));
+const GREEK = ["α", "β", "γ", "δ", "ε", "ζ"];
+
+/* ================= deterministic randomness ================= */
+const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const rng = seed => { let a = typeof seed === "string" ? hash(seed) : seed; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+const f1 = n => (Math.round(n * 10) / 10);
+
+/* ================= layout: growth spreads from the inoculum, wave by wave ================= */
+const CX = 412, CY = 372, R = 312, INOC = 21;
+const ringR = w => 80 + (w - 1) * 34.5;
+const nodeR = p => p >= 5 ? 9.4 : p >= 3 ? 7 : 4.9;
+const DEG = Math.PI / 180;
+const MQ_HALF = 40, MQ_C = -42, ZONE_A = 180;
+const P = {};
+(function layout() {
+  const ang = {};
+  const groups = [[WH, MQ_C + MQ_HALF, MQ_C + 360 - MQ_HALF], [MQ, MQ_C - MQ_HALF, MQ_C + MQ_HALF]];
+  const mid = { [WH]: MQ_C + 180, [MQ]: MQ_C };
+  const near = (a, c) => { while (a - c > 180) a -= 360; while (a - c < -180) a += 360; return a; };
+  const hw = (k) => (nodeR(by[k].points) + 9.5) / ringR(by[k].wave) / DEG;
+  const phantoms = w => w === 1 ? [{ a: ZONE_A, hw: 27, fixed: true }] : w === 2 ? [{ a: ZONE_A, hw: 20, fixed: true }] : w === 3 ? [{ a: ZONE_A, hw: 9, fixed: true }] : [{ a: ZONE_A, hw: 3.2, fixed: true }];
+  const spread = (items, lo, hi) => {
+    items.sort((p, q) => p.a - q.a);
+    for (let it = 0; it < 200; it++) {
+      for (let i = 0; i < items.length - 1; i++) {
+        const p = items[i], q = items[i + 1], need = p.hw + q.hw, gap = q.a - p.a;
+        if (gap < need) { const d = (need - gap); if (p.fixed) q.a += d; else if (q.fixed) p.a -= d; else { p.a -= d / 2; q.a += d / 2; } }
+      }
+      items.forEach(p => { if (!p.fixed) p.a = Math.max(lo + p.hw * .8, Math.min(hi - p.hw * .8, p.a)); });
+    }
+  };
+  for (const [ep, lo, hi] of groups) {
+    const ks = T.filter(t => t.epic === ep && t.key !== HELD).map(t => t.key);
+    const waves = {}; ks.forEach(k => (waves[by[k].wave] ||= []).push(k));
+    Object.values(waves).forEach(a => a.forEach((k, i) => ang[k] = lo + (hi - lo) * (i + .5) / a.length));
+    const place = (w, useKids) => {
+      const a = waves[w]; if (!a) return;
+      const items = a.map((k, i) => {
+        const nb = [...par[k], ...(useKids ? kid[k] : [])].filter(x => x in ang);
+        const even = lo + (hi - lo) * (a.slice().sort((p, q) => ang[p] - ang[q]).indexOf(k) + .5) / a.length;
+        let des = nb.length ? nb.reduce((s, x) => s + near(ang[x], mid[ep]), 0) / nb.length : ang[k];
+        des = des * .8 + even * .2;
+        return { k, a: des, hw: hw(k) };
+      });
+      const ph = ep === WH ? phantoms(w).map(p => ({ ...p })) : [];
+      // a node may not start inside a phantom lane
+      items.forEach(it => ph.forEach(p => { if (Math.abs(it.a - p.a) < p.hw + it.hw) it.a = p.a + Math.sign(it.a - p.a || 1) * (p.hw + it.hw); }));
+      spread([...items, ...ph], lo, hi);
+      items.forEach(it => ang[it.k] = it.a);
+    };
+    // let the other strain's angles exist before barycentres use them
+    for (let it = 0; it < 14; it++) { for (let w = 1; w <= 7; w++) place(w, it > 0); for (let w = 7; w >= 1; w--) place(w, true); }
+    for (let w = 1; w <= 7; w++) place(w, true);
+    // keep the order the barycentres found, but let the strain use its whole sector
+    const all = [...ks].sort((p, q) => ang[p] - ang[q]);
+    all.forEach((k, i) => ang[k] = ang[k] * .38 + (lo + (hi - lo) * (i + .5) / all.length) * .62);
+    for (let w = 1; w <= 7; w++) {
+      if (!waves[w]) continue;
+      // the outer waves are sparse: let them fan out so the colony reaches the whole rim
+      const bl = w >= 6 ? .6 : w >= 4 ? .38 : .12, srt = [...waves[w]].sort((p, q) => ang[p] - ang[q]);
+      srt.forEach((k, i) => ang[k] = ang[k] * (1 - bl) + (lo + (hi - lo) * (i + .5) / srt.length) * bl);
+      const items = waves[w].map(k => ({ k, a: ang[k], hw: hw(k) })), ph = ep === WH ? phantoms(w).map(p => ({ ...p })) : [];
+      items.forEach(it => ph.forEach(p => { if (Math.abs(it.a - p.a) < p.hw + it.hw) it.a = p.a + Math.sign(it.a - p.a || 1) * (p.hw + it.hw); }));
+      spread([...items, ...ph], lo, hi); items.forEach(it => ang[it.k] = it.a);
+    }
+  }
+  const w1 = T.filter(t => t.wave === 1 && t.key !== HELD).sort((a, b) => ang[a.key] - ang[b.key]);
+  T.forEach(t => {
+    if (t.key === HELD) return;
+    const r = rng("r" + t.key);
+    let rr = ringR(t.wave) + (r() - .5) * 13;
+    if (t.wave === 1) rr = ringR(1) + (w1.indexOf(t) % 2 ? 9 : -9);
+    if (t.wave === 7) rr = Math.min(rr, R - 26);
+    const a = ang[t.key] * DEG;
+    P[t.key] = { x: CX + Math.cos(a) * rr, y: CY + Math.sin(a) * rr, r: nodeR(t.points), a: ang[t.key], rr };
+  });
+})();
+const ZC = { x: CX - 99, y: CY, r: 33 };
+P[HELD] = { x: CX - 84, y: CY + 7, r: nodeR(by[HELD].points), a: 180, rr: 84 };
+const CONT = { x: CX - 113, y: CY - 6 };
+
+/* ================= hyphae: wandering filaments with tiny lateral branches ================= */
+function hyphaPts(a, b) {
+  const r = rng("h" + a + b), pa = P[a], pb = P[b];
+  const dx = pb.x - pa.x, dy = pb.y - pa.y, len = Math.hypot(dx, dy);
+  const n = Math.max(8, Math.round(len / 8));
+  const aa = Math.atan2(pa.y - CY, pa.x - CX); let da = Math.atan2(pb.y - CY, pb.x - CX) - aa;
+  while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+  const ra = Math.hypot(pa.x - CX, pa.y - CY), rb = Math.hypot(pb.x - CX, pb.y - CY);
+  const pw = Math.abs(da) < 1.9 ? .7 : .2;
+  const amp = Math.min(13, 2.5 + len * .06), p1 = r() * 6.28, p2 = r() * 6.28, q1 = 1 + r() * 1.2, q2 = 2.4 + r() * 2;
+  const nx = -dy / len, ny = dx / len, pts = [];
+  for (let i = 0; i <= n; i++) {
+    const s = i / n, rr = ra + (rb - ra) * s, th = aa + da * s;
+    let x = (pa.x + dx * s) * (1 - pw) + (CX + Math.cos(th) * rr) * pw, y = (pa.y + dy * s) * (1 - pw) + (CY + Math.sin(th) * rr) * pw;
+    const o = amp * Math.sin(Math.PI * s) * (Math.sin(s * 6.28 * q1 + p1) * .62 + Math.sin(s * 6.28 * q2 + p2) * .38);
+    pts.push({ x: x + nx * o, y: y + ny * o });
+  }
+  const obstacles = [{ x: CX, y: CY, r: INOC + 6 }, { x: ZC.x, y: ZC.y, r: ZC.r + 5 }, ...T.filter(t => t.key !== a && t.key !== b).map(t => ({ x: P[t.key].x, y: P[t.key].y, r: P[t.key].r + 6.5 }))];
+  for (let pass = 0; pass < 9; pass++) {
+    for (let i = 1; i < n; i++) for (const o of obstacles) {
+      const ex = pts[i].x - o.x, ey = pts[i].y - o.y, d = Math.hypot(ex, ey) || .01;
+      if (d < o.r) { pts[i].x = o.x + ex / d * o.r; pts[i].y = o.y + ey / d * o.r; }
+    }
+    for (let i = 1; i < n; i++) { pts[i].x = (pts[i - 1].x + pts[i].x * 2 + pts[i + 1].x) / 4; pts[i].y = (pts[i - 1].y + pts[i].y * 2 + pts[i + 1].y) / 4; }
+  }
+  for (let i = 1; i < n; i++) for (const o of obstacles) {
+    const ex = pts[i].x - o.x, ey = pts[i].y - o.y, d = Math.hypot(ex, ey) || .01;
+    if (d < o.r - 1) { pts[i].x = o.x + ex / d * (o.r - 1); pts[i].y = o.y + ey / d * (o.r - 1); }
+  }
+  return pts;
+}
+function spline(p) {
+  let d = `M${f1(p[0].x)},${f1(p[0].y)}`;
+  for (let i = 0; i < p.length - 1; i++) {
+    const p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2;
+    d += `C${f1(p1.x + (p2.x - p0.x) / 6)},${f1(p1.y + (p2.y - p0.y) / 6)} ${f1(p2.x - (p3.x - p1.x) / 6)},${f1(p2.y - (p3.y - p1.y) / 6)} ${f1(p2.x)},${f1(p2.y)}`;
+  }
+  return d;
+}
+function twig(x, y, ang, len, r, depth = 0) {
+  const bend = (r() - .5) * .9, mx = x + Math.cos(ang) * len * .55, my = y + Math.sin(ang) * len * .55;
+  const ex = mx + Math.cos(ang + bend) * len * .5, ey = my + Math.sin(ang + bend) * len * .5;
+  let d = `M${f1(x)},${f1(y)}Q${f1(mx)},${f1(my)} ${f1(ex)},${f1(ey)}`;
+  if (depth < 2 && r() < .55) d += twig(mx, my, ang + (r() < .5 ? -1 : 1) * (.5 + r() * .5), len * .6, r, depth + 1);
+  return d;
+}
+function offsetStrand(pts, j, n3) {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const tx = b.x - a.x, ty = b.y - a.y, l = Math.hypot(tx, ty) || 1;
+    const taper = Math.min(1, i / 2, (pts.length - 1 - i) / 2);
+    const o = 2.1 * Math.sin(i * .95 + j * 2.094) * taper;
+    return { x: p.x - ty / l * o, y: p.y + tx / l * o };
+  });
+}
+const HY = LINKS.map(([a, b]) => {
+  const pts = hyphaPts(a, b), r = rng("b" + a + b), crit = cpEdge.has(a + ">" + b), n = pts.length - 1;
+  const len = pts.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0);
+  const branches = [];
+  const nb = Math.max(2, Math.round(len / (crit ? 12 : 12)));
+  for (let i = 0; i < nb; i++) {
+    const idx = 1 + Math.floor(r() * (n - 1)), p = pts[idx], q = pts[idx + 1] || p, o = pts[idx - 1];
+    const ta = Math.atan2(q.y - o.y, q.x - o.x), side = r() < .5 ? -1 : 1;
+    branches.push({ s: idx / n, d: twig(p.x, p.y, ta + side * (.55 + r() * .7), (crit ? 7 : 4.5) + r() * (crit ? 11 : 9), r) });
+  }
+  return { a, b, pts, d: spline(pts), crit, len, branches, strain: by[a].epic, f: -1 };
+});
+
+/* tufts: fine aerial mycelium that fills in around a colonised ticket */
+function tuft(k) {
+  const r = rng("t" + k), p = P[k]; let d = "";
+  const n = 6 + Math.round(p.r * .7);
+  for (let i = 0; i < n; i++) {
+    let a = r() * 6.28, x = p.x + Math.cos(a) * p.r, y = p.y + Math.sin(a) * p.r;
+    const steps = 4 + Math.floor(r() * 6);
+    d += `M${f1(x)},${f1(y)}`;
+    for (let s = 0; s < steps; s++) {
+      a += (r() - .5) * 1.1; const l = 2.6 + r() * 2.6; x += Math.cos(a) * l; y += Math.sin(a) * l;
+      if (Math.hypot(x - CX, y - CY) > R - 5 || Math.hypot(x - ZC.x, y - ZC.y) < ZC.r + 2) break;
+      d += `L${f1(x)},${f1(y)}`;
+      if (r() < .32) { const ba = a + (r() < .5 ? -1 : 1) * (.6 + r() * .6), bl = 3 + r() * 5; d += `M${f1(x)},${f1(y)}l${f1(Math.cos(ba) * bl)},${f1(Math.sin(ba) * bl)}M${f1(x)},${f1(y)}`; }
+    }
+  }
+  return d;
+}
+
+/* ================= specimen glyphs (pen-and-ink, one per state) ================= */
+function glyph(state, r, seed, epic, crit, k = 1) {
+  const g = rng("g" + seed), mq = epic === MQ, ink = mq ? "var(--verd-ink)" : "var(--ink)";
+  const sw = (crit ? 1.45 : .9) * k;
+  const outline = (rr, attrs) => {
+    if (!mq) return `<circle r="${f1(rr)}" ${attrs}/>`;
+    const lobes = Math.max(7, Math.round(rr * .9 + 3)); let d = "";
+    for (let i = 0; i <= 72; i++) { const th = i / 72 * 6.2832, q = rr * (1 + .1 * Math.cos(lobes * th)); d += (i ? "L" : "M") + f1(Math.cos(th) * q) + "," + f1(Math.sin(th) * q); }
+    return `<path d="${d}Z" ${attrs}/>`;
+  };
+  const hatch = (rr, from, to, step, col, w) => { let s = ""; for (let d = from * rr; d <= to * rr; d += step) { const hl = Math.sqrt(Math.max(0, rr * rr * .96 - d * d)), c = d * .7071; s += `<line x1="${f1(c - .7071 * hl)}" y1="${f1(c + .7071 * hl)}" x2="${f1(c + .7071 * hl)}" y2="${f1(c - .7071 * hl)}" stroke="${col}" stroke-width="${w}"/>`; } return s; };
+  const stip = (rr, n, col) => { let s = ""; for (let i = 0; i < n; i++) { const a = g() * 6.28, q = Math.sqrt(g()) * rr; s += `<circle cx="${f1(Math.cos(a) * q)}" cy="${f1(Math.sin(a) * q)}" r="${f1(.32 * k)}" fill="${col}"/>`; } return s; };
+  let s = "";
+  if (state === "dormant" || state === "held") {
+    const rr = r * .84;
+    s += outline(rr, `fill="var(--paper2)" stroke="${ink}" stroke-width="${f1(sw * .8)}"`);
+    s += `<circle r="${f1(rr * .52)}" fill="none" stroke="${ink}" stroke-width="${f1(.4 * k)}" stroke-dasharray="${f1(.9 * k)} ${f1(1.1 * k)}"/>`;
+    s += stip(rr * .85, Math.round(r * 1.2), ink);
+    return `<g opacity=".9">${s}</g>`;
+  }
+  if (state === "germ") {
+    const rr = r * .88, n = 2 + (r > 6 ? 1 : 0), a0 = g() * 6.28;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + i * 6.28 / n + (g() - .5) * .8, l = r * .75 + 3.2 * k, b = (g() - .5) * 1.2;
+      const x1 = Math.cos(a) * rr, y1 = Math.sin(a) * rr, mx = Math.cos(a + b * .3) * (rr + l * .55), my = Math.sin(a + b * .3) * (rr + l * .55), x2 = Math.cos(a + b * .55) * (rr + l), y2 = Math.sin(a + b * .55) * (rr + l);
+      s += `<path d="M${f1(x1)},${f1(y1)}Q${f1(mx)},${f1(my)} ${f1(x2)},${f1(y2)}" fill="none" stroke="${ink}" stroke-width="${f1(.75 * k)}" stroke-linecap="round"/><circle cx="${f1(x2)}" cy="${f1(y2)}" r="${f1(.95 * k)}" fill="var(--paper2)" stroke="${ink}" stroke-width="${f1(.55 * k)}"/>`;
+    }
+    s += outline(rr, `fill="var(--paper2)" stroke="none"`) + outline(rr, `fill="var(--ochre)" fill-opacity=".62" stroke="${ink}" stroke-width="${f1(sw)}"`);
+    s += hatch(rr, .35, .9, 1.7 * k, ink, f1(.38 * k));
+    s += `<circle r="${f1(rr * .3)}" cx="${f1(-rr * .22)}" cy="${f1(-rr * .22)}" fill="var(--paper2)" fill-opacity=".75"/>`;
+    return s;
+  }
+  if (state === "fruit") {
+    const rr = r * .82, n = Math.round(9 + r * .9);
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 6.28 + (g() - .5) * .3, l = rr + (1.8 + g() * 3.6) * k + r * .16;
+      s += `<line x1="${f1(Math.cos(a) * rr)}" y1="${f1(Math.sin(a) * rr)}" x2="${f1(Math.cos(a) * l)}" y2="${f1(Math.sin(a) * l)}" stroke="${ink}" stroke-width="${f1(.42 * k)}"/><circle cx="${f1(Math.cos(a) * l)}" cy="${f1(Math.sin(a) * l)}" r="${f1(.72 * k)}" fill="#d9a394" stroke="${ink}" stroke-width="${f1(.38 * k)}"/>`;
+    }
+    s += outline(rr, `fill="var(--paper2)" stroke="none"`) + outline(rr, `fill="var(--madder)" fill-opacity=".36" stroke="${ink}" stroke-width="${f1(sw)}"`);
+    s += hatch(rr, .2, .9, 1.5 * k, ink, f1(.4 * k));
+    s += `<circle r="${f1(rr * .28)}" cx="${f1(-rr * .25)}" cy="${f1(-rr * .25)}" fill="var(--paper2)" fill-opacity=".7"/>`;
+    return s;
+  }
+  // done: a colonised, hardened sclerotium
+  const rr = r * .88, n = Math.round(7 + r * .6);
+  for (let i = 0; i < n; i++) { const a = i / n * 6.28 + (g() - .5) * .4, l = rr + (1.6 + g() * 2) * k; s += `<line x1="${f1(Math.cos(a) * rr)}" y1="${f1(Math.sin(a) * rr)}" x2="${f1(Math.cos(a) * l)}" y2="${f1(Math.sin(a) * l)}" stroke="${ink}" stroke-width="${f1(.45 * k)}"/>`; }
+  s += outline(rr, `fill="var(--paper2)" stroke="none"`) + outline(rr, `fill="${mq ? "#2b5348" : "#4a301a"}" fill-opacity=".5" stroke="${ink}" stroke-width="${f1(sw * 1.15)}"`);
+  s += hatch(rr, -.55, .95, 1.05 * k, ink, f1(.42 * k));
+  s += `<g transform="rotate(90)">${hatch(rr, .25, .95, 1.25 * k, ink, f1(.4 * k))}</g>`;
+  s += `<circle r="${f1(rr * .26)}" cx="${f1(-rr * .36)}" cy="${f1(-rr * .36)}" fill="var(--paper2)" fill-opacity=".8"/>`;
+  return s;
+}
+function contaminant(k = 1, faded = false) {
+  const g = rng("cont"); let s = "", d = "";
+  for (let i = 0; i <= 24; i++) { const th = i / 24 * 6.2832, q = 5.6 * k * (1 + .18 * Math.sin(5 * th + 1) + .08 * Math.sin(9 * th)); d += (i ? "L" : "M") + f1(Math.cos(th) * q) + "," + f1(Math.sin(th) * q); }
+  for (let i = 0; i < 17; i++) { const a = i / 17 * 6.28 + g() * .2, l0 = 5.2 * k, l1 = (8 + g() * 3.4) * k; s += `<line x1="${f1(Math.cos(a) * l0)}" y1="${f1(Math.sin(a) * l0)}" x2="${f1(Math.cos(a) * l1)}" y2="${f1(Math.sin(a) * l1)}" stroke="#1d2530" stroke-width="${f1(.5 * k)}"/><circle cx="${f1(Math.cos(a) * (l1 + 1.1 * k))}" cy="${f1(Math.sin(a) * (l1 + 1.1 * k))}" r="${f1(.6 * k)}" fill="#1d2530"/><circle cx="${f1(Math.cos(a) * (l1 + 2.5 * k))}" cy="${f1(Math.sin(a) * (l1 + 2.5 * k))}" r="${f1(.45 * k)}" fill="#1d2530"/>`; }
+  s += `<path d="${d}Z" fill="#27313d" stroke="#151a22" stroke-width="${f1(.8 * k)}"/>`;
+  for (let i = -2; i <= 2; i++) s += `<line x1="${f1((i * 1.7 - 2.6) * k)}" y1="${f1((i * 1.7 + 2.6) * k)}" x2="${f1((i * 1.7 + 2.6) * k)}" y2="${f1((i * 1.7 - 2.6) * k)}" stroke="var(--paper2)" stroke-width="${f1(.35 * k)}" opacity=".55"/>`;
+  return `<g opacity="${faded ? .25 : 1}">${s}</g>`;
+}
+
+/* ================= state at a time t (t < 0 is today, SAMPLE; t >= 0 is the SIMULATED projection) ================= */
+function stateOf(k, t) {
+  if (t < 0) return simT[k] ? "fruit" : held[k] ? "held" : by[k].state === "ready" ? "germ" : "dormant";
+  if (SCH.E[k] <= t + 1e-9) return "done";
+  if (SCH.S[k] <= t + 1e-9) return "fruit";
+  return par[k].every(p => SCH.E[p] <= t + 1e-9) ? "germ" : "dormant";
+}
+
+/* ================= paper, foxing, agar stipple and washes (canvas, drawn once) ================= */
+(function paper() {
+  const c = document.getElementById("paper"), x = c.getContext("2d"), r = rng("paper");
+  x.scale(2, 2);
+  const g0 = x.createRadialGradient(560, 360, 100, 700, 394, 900);
+  g0.addColorStop(0, "#f1e8d0"); g0.addColorStop(.7, "#eadfc3"); g0.addColorStop(1, "#d9c9a4");
+  x.fillStyle = g0; x.fillRect(0, 0, 1400, 788);
+  // grain
+  const tile = document.createElement("canvas"); tile.width = tile.height = 256; const tx = tile.getContext("2d"), im = tx.createImageData(256, 256);
+  for (let i = 0; i < im.data.length; i += 4) { const v = r(); const dark = v < .5; im.data[i] = dark ? 70 : 255; im.data[i + 1] = dark ? 48 : 250; im.data[i + 2] = dark ? 20 : 230; im.data[i + 3] = Math.abs(v - .5) * 30; }
+  tx.putImageData(im, 0, 0); x.fillStyle = x.createPattern(tile, "repeat"); x.fillRect(0, 0, 1400, 788);
+  // laid lines and fibres
+  x.strokeStyle = "rgba(120,90,50,.035)"; x.lineWidth = .6;
+  for (let yy = 6; yy < 788; yy += 9) { x.beginPath(); x.moveTo(0, yy + r()); x.lineTo(1400, yy + r()); x.stroke(); }
+  for (let i = 0; i < 520; i++) { const px = r() * 1400, py = r() * 788, a = r() * 6.28, l = 3 + r() * 9; x.strokeStyle = r() < .5 ? "rgba(255,250,235,.22)" : "rgba(90,60,30,.09)"; x.lineWidth = .5; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + Math.cos(a) * l * .5 + r() * 2, py + Math.sin(a) * l * .5, px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke(); }
+  // foxing
+  for (let i = 0; i < 46; i++) {
+    const edge = r() < .6; let px = r() * 1400, py = r() * 788;
+    if (edge) { if (r() < .5) px = r() < .5 ? r() * 110 : 1400 - r() * 110; else py = r() < .5 ? r() * 80 : 788 - r() * 80; }
+    const rad = 3 + r() * r() * 26, g = x.createRadialGradient(px, py, 0, px, py, rad), al = .05 + r() * .1;
+    g.addColorStop(0, `rgba(150,96,40,${al})`); g.addColorStop(.6, `rgba(160,110,50,${al * .5})`); g.addColorStop(1, "rgba(160,110,50,0)");
+    x.fillStyle = g; x.beginPath(); x.arc(px, py, rad, 0, 6.3); x.fill();
+  }
+  // a faint tide-line stain, lower left
+  x.strokeStyle = "rgba(140,100,50,.07)"; x.lineWidth = 1.4; x.beginPath();
+  for (let i = 0; i <= 60; i++) { const a = -1.2 + i / 60 * 1.9, q = 150 + 14 * Math.sin(i * .7) + 8 * Math.sin(i * 1.9); const px = -30 + Math.cos(a) * q, py = 820 + Math.sin(a) * q; i ? x.lineTo(px, py) : x.moveTo(px, py); }
+  x.stroke();
+  // agar
+  x.save(); x.beginPath(); x.arc(CX, CY, R, 0, 6.3); x.clip();
+  const ga = x.createRadialGradient(CX - 60, CY - 70, 30, CX, CY, R);
+  ga.addColorStop(0, "rgba(250,244,224,.55)"); ga.addColorStop(.75, "rgba(226,208,160,.22)"); ga.addColorStop(1, "rgba(170,135,80,.3)");
+  x.fillStyle = ga; x.fillRect(CX - R, CY - R, 2 * R, 2 * R);
+  // strain washes, layered like watercolour
+  const wedge = (a0, a1, col, seed) => {
+    const q = rng(seed);
+    for (let layer = 0; layer < 3; layer++) {
+      x.beginPath(); x.moveTo(CX, CY);
+      for (let i = 0; i <= 40; i++) { const a = (a0 + (a1 - a0) * i / 40 + (q() - .5) * 2.2) * DEG, rr = R * (.8 + q() * .1) - layer * 22; x.lineTo(CX + Math.cos(a) * rr, CY + Math.sin(a) * rr); }
+      x.closePath(); x.fillStyle = col; x.fill();
+    }
+  };
+  x.filter = "blur(26px)";
+  wedge(MQ_C - MQ_HALF + 5, MQ_C + MQ_HALF - 5, "rgba(86,140,122,.06)", "wm");
+  wedge(MQ_C + MQ_HALF + 6, MQ_C + 360 - MQ_HALF - 6, "rgba(200,146,55,.03)", "ww");
+  x.filter = "none";
+  // stipple shading, denser to the rim and to the lower right, as an engraver would
+  for (let i = 0; i < 30000; i++) {
+    const a = r() * 6.28, q = Math.pow(r(), .36) * R, px = CX + Math.cos(a) * q, py = CY + Math.sin(a) * q;
+    const lit = (Math.cos(a - .8) + 1) / 2, dens = Math.pow(q / R, 4.5) * (.35 + .65 * lit);
+    if (r() > dens * .9 + .006) continue;
+    x.fillStyle = `rgba(60,38,18,${.28 + r() * .3})`; x.beginPath(); x.arc(px, py, .3 + r() * .28, 0, 6.3); x.fill();
+  }
+  x.restore();
+  // glass: hatched shadow under the lower-right rim
+  x.strokeStyle = "rgba(50,32,16,.5)"; x.lineWidth = .45;
+  for (let i = 0; i < 230; i++) {
+    const a = (-28 + i * .62) * DEG, w = Math.sin(Math.PI * i / 230), l = 3 + 9 * w + r() * 2;
+    x.beginPath(); x.moveTo(CX + Math.cos(a) * (R + 9.5), CY + Math.sin(a) * (R + 9.5)); x.lineTo(CX + Math.cos(a) * (R + 9.5 + l) + 1.5, CY + Math.sin(a) * (R + 9.5 + l) + 1.5); x.stroke();
+  }
+  // vignette
+  const gv = x.createRadialGradient(700, 394, 420, 700, 394, 860);
+  gv.addColorStop(0, "rgba(120,80,30,0)"); gv.addColorStop(1, "rgba(110,72,28,.2)");
+  x.fillStyle = gv; x.fillRect(0, 0, 1400, 788);
+})();
+
+/* ================= the plate (svg) ================= */
+const svg = document.getElementById("plate");
+const RX0 = 236, RXS = 282, RXE = 744, RY = 724;
+const tx = t => t < 0 ? RX0 : RXS + (RXE - RXS) * Math.min(1, t / END);
+const pol = (a, r) => [CX + Math.cos(a * DEG) * r, CY + Math.sin(a * DEG) * r];
+function wobblyRing(r, seed) { const q = rng(seed); const p1 = q() * 6, p2 = q() * 6; let d = ""; for (let i = 0; i <= 120; i++) { const th = i / 120 * 6.2832, rr = r + 2.2 * Math.sin(3 * th + p1) + 1.4 * Math.sin(7 * th + p2); d += (i ? "L" : "M") + f1(CX + Math.cos(th) * rr) + "," + f1(CY + Math.sin(th) * rr); } return d + "Z"; }
+const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII"];
+
+/* label placement: try positions round each ticket, keep the least cluttered */
+const LBL = {};
+(function placeLabels() {
+  const boxes = [{ x: ZC.x - ZC.r, y: ZC.y - ZC.r, w: ZC.r * 2, h: ZC.r * 2 }, { x: CX - INOC, y: CY - INOC, w: INOC * 2, h: INOC * 2 }];
+  // keep labels off the ends of the two strain leaders
+  for (const [ep, lx, ly] of [[MQ, 668, 88], [WH, 700, 632]]) {
+    const n = T.filter(t => t.epic === ep).map(t => P[t.key]).sort((a, b) => Math.hypot(a.x - lx, a.y - ly) - Math.hypot(b.x - lx, b.y - ly))[0], d = Math.hypot(n.x - lx, n.y - ly);
+    for (let q = n.r + 2; q < n.r + 40; q += 9) boxes.push({ x: n.x + (lx - n.x) / d * q - 5, y: n.y + (ly - n.y) / d * q - 5, w: 10, h: 10 });
+  }
+  const hp = HY.flatMap(h => h.pts);
+  const order = [...T].sort((a, b) => (simT[b.key] ? 1 : 0) - (simT[a.key] ? 1 : 0) || b.points - a.points);
+  for (const t of order) {
+    const k = t.key, p = P[k]; if (k === HELD) continue;
+    const sim = !!simT[k], w = sim ? 64 : 21, h = sim ? 20 : 9.5, pad = sim ? 5.5 : 2.5;
+    const out = Math.atan2(p.y - CY, p.x - CX); let best = null;
+    for (let i = 0; i < 48; i++) {
+      const far = Math.floor(i / 16) * 7, a = out + i * Math.PI / 8, cx = p.x + Math.cos(a) * (p.r + pad + far + w / 2 * Math.abs(Math.cos(a)) + 1), cy = p.y + Math.sin(a) * (p.r + pad + far + h / 2 * Math.abs(Math.sin(a)) + 1);
+      const bx = { x: cx - w / 2, y: cy - h / 2, w, h };
+      let cost = Math.min(i % 16, 16 - i % 16) * .55 + far * 1.5;
+      if (Math.hypot(cx - CX, cy - CY) + w / 2 > R - 5) cost += 60;
+      for (const o of T) { if (o.key === k) continue; const q = P[o.key], nx = Math.max(bx.x, Math.min(q.x, bx.x + w)), ny = Math.max(bx.y, Math.min(q.y, bx.y + h)); if (Math.hypot(q.x - nx, q.y - ny) < q.r + 2.5) cost += 120; }
+      for (const b of boxes) if (bx.x < b.x + b.w && bx.x + w > b.x && bx.y < b.y + b.h && bx.y + h > b.y) cost += 200;
+      let hc = 0; for (const q of hp) if (q.x > bx.x - 1 && q.x < bx.x + w + 1 && q.y > bx.y - 1 && q.y < bx.y + h + 1) hc += 1.2;
+      cost += Math.min(hc, 14);
+      if (!best || cost < best.cost) best = { cost, cx, cy, bx };
+    }
+    boxes.push(best.bx); LBL[k] = best;
+  }
+})();
+
+let S = "";
+// frame of the plate
+S += `<g class="furn" fill="none" stroke="var(--ink)"><rect x="11" y="11" width="1378" height="766" stroke-width="1.5"/><rect x="15.5" y="15.5" width="1369" height="757" stroke-width=".5"/><line x1="776" y1="24" x2="776" y2="764" stroke-width=".5"/><line x1="779" y1="24" x2="779" y2="764" stroke-width=".25"/></g>`;
+// the dish: a drawn specimen circle with a double rule and a graduated rim
+S += `<g fill="none" stroke="var(--ink)"><circle cx="${CX}" cy="${CY}" r="${R + 9}" stroke-width="1.7"/><circle cx="${CX}" cy="${CY}" r="${R + 5.5}" stroke-width=".45"/><circle cx="${CX}" cy="${CY}" r="${R}" stroke-width=".8"/>`;
+for (let a = 0; a < 360; a += 2) { const l = a % 30 === 0 ? 6 : a % 10 === 0 ? 4 : 2; const [x1, y1] = pol(a, R + 9), [x2, y2] = pol(a, R + 9 + l); S += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke-width="${a % 10 === 0 ? .6 : .35}"/>`; }
+S += `</g>`;
+// waves: faint growth margins, I to VII
+S += `<g class="furn">`;
+for (let w = 1; w <= 7; w++) {
+  S += `<path d="${wobblyRing(ringR(w) + 17, "ring" + w)}" fill="none" stroke="var(--ink3)" stroke-width=".45" stroke-dasharray=".5 3.2" stroke-linecap="round"/>`;
+  const [x, y] = pol(MQ_C + MQ_HALF, ringR(w) + 14);
+  S += `<text x="${f1(x)}" y="${f1(y + 9)}" class="capsc" text-anchor="end" style="font-size:8.5px;fill:var(--ink2)">${ROMAN[w]}</text>`;
+}
+// strain boundary
+for (const a of [MQ_C - MQ_HALF, MQ_C + MQ_HALF]) { const [x1, y1] = pol(a, INOC + 14), [x2, y2] = pol(a, R - 2); S += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="var(--verd-ink)" stroke-width=".5" stroke-dasharray="5 2 1 2" opacity=".65"/>`; }
+S += `</g>`;
+// tufts
+S += `<g id="tufts">` + T.map(t => `<path class="tuft" data-k="${t.key}" d="${tuft(t.key)}" stroke="${t.epic === MQ ? "var(--verd-ink)" : "var(--ink2)"}"/>`).join("") + `</g>`;
+// hyphae: pencilled course underneath, ink on top as it grows
+S += `<g id="hy" class="hy">`;
+HY.forEach((h, i) => {
+  const col = h.strain === MQ ? "var(--verd-ink)" : "var(--ink)";
+  S += `<g data-i="${i}" stroke="${col}"><path class="ghost${h.crit ? " c" : ""}" d="${h.d}"/>`;
+  if (h.crit) {
+    S += `<path class="ink w" d="${h.d}" pathLength="1" stroke-width="5.6" stroke="var(--paper2)" stroke-dasharray="0 2" opacity=".9"/>`;
+    for (let j = 0; j < 3; j++) S += `<path class="ink" d="${spline(offsetStrand(h.pts, j))}" pathLength="1" stroke-width="1.75" stroke="#1f130a" stroke-dasharray="0 2"/>`;
+    S += `<path class="ink" d="${h.d}" pathLength="1" stroke-width=".5" stroke="var(--paper2)" stroke-dasharray="0 2" opacity=".5"/>`;
+  } else {
+    S += `<path class="ink" d="${h.d}" pathLength="1" stroke-width=".62" stroke-dasharray="0 2"/><path class="ink thick" d="${h.d}" pathLength="1" stroke-width="1.05" stroke-dasharray="0 2"/>`;
+  }
+  h.branches.forEach(b => S += `<path class="br" d="${b.d}" stroke-width="${h.crit ? .75 : .42}" ${h.crit ? 'stroke="#1f130a"' : ""} style="display:none"/>`);
+  S += `</g>`;
+});
+S += `</g><g id="lit"></g>`;
+// inoculum
+S += `<g class="furn" transform="translate(${CX},${CY})"><circle r="${INOC}" fill="var(--paper2)" stroke="var(--ink)" stroke-width="1.1"/><circle r="${INOC - 3}" fill="none" stroke="var(--ink)" stroke-width=".4"/>`;
+for (let d = -16; d <= 16; d += 2.6) { const hl = Math.sqrt(Math.max(0, 18 * 18 - d * d)); S += `<line x1="${f1(d * .7071 - .7071 * hl)}" y1="${f1(d * .7071 + .7071 * hl)}" x2="${f1(d * .7071 + .7071 * hl)}" y2="${f1(d * .7071 - .7071 * hl)}" stroke="var(--ink)" stroke-width="${d > 0 ? .5 : .22}"/>`; }
+for (let d = 4; d <= 16; d += 2.6) { const hl = Math.sqrt(Math.max(0, 18 * 18 - d * d)); S += `<line x1="${f1(d * .7071 - .7071 * hl)}" y1="${f1(-d * .7071 - .7071 * hl)}" x2="${f1(d * .7071 + .7071 * hl)}" y2="${f1(-d * .7071 + .7071 * hl)}" stroke="var(--ink)" stroke-width=".3" transform="rotate(90)"/>`; }
+S += `<circle r="7.5" fill="var(--paper2)" stroke="var(--ink)" stroke-width=".4"/><text y="3.6" text-anchor="middle" class="cap" style="font-size:12px">a</text></g>`;
+// inhibition zone: the SAMPLE hold
+S += `<g id="zone" class="zone"><circle cx="${ZC.x}" cy="${ZC.y}" r="${ZC.r}" fill="var(--paper2)" fill-opacity=".93" stroke="var(--ink)" stroke-width="1" stroke-dasharray="3.2 2"/><circle cx="${ZC.x}" cy="${ZC.y}" r="${ZC.r - 2.6}" fill="none" stroke="var(--ink)" stroke-width=".35"/></g>`;
+S += `<g id="cont" class="node zone" data-o="${HOLDER}" tabindex="0" transform="translate(${CONT.x},${CONT.y})"></g>`;
+S += `<text x="${CONT.x + 2}" y="${CONT.y - 13.5}" text-anchor="middle" class="lbl" style="font-size:8.6px">${short(HOLDER)}</text>`;
+// nodes
+S += `<g id="nodes">` + T.map(t => { const p = P[t.key]; return `<g class="node" data-k="${t.key}" tabindex="0" role="button" aria-label="${t.key}" transform="translate(${f1(p.x)},${f1(p.y)})"><g class="gl"></g><circle class="hit" r="${f1(p.r + 5)}"/></g>`; }).join("") + `</g>`;
+S += `<g id="labels">` + T.map(t => {
+  const k = t.key;
+  if (k === HELD) return `<text class="lbl" data-k="${k}" x="${f1(P[k].x + 2)}" y="${f1(P[k].y + 15)}" text-anchor="middle" style="font-size:8.6px">${short(k)}</text>`;
+  const l = LBL[k], sim = simT[k];
+  return `<text class="lbl${t.critical ? " crit" : ""}" data-k="${k}" x="${f1(l.cx)}" y="${f1(l.cy + (sim ? -1.5 : 3.2))}" text-anchor="middle">${short(k)}<tspan class="tip red" style="font-style:italic"></tspan></text>` + (sim ? `<text class="lbl2" data-k="${k}" x="${f1(l.cx)}" y="${f1(l.cy + 7.5)}" text-anchor="middle">${STN[sim.station].name}, simulated</text>` : "");
+}).join("") + `</g>`;
+
+/* ---- plate furniture: captions, leaders, key, scale ---- */
+const lead = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--ink)" stroke-width=".45"/><circle cx="${x2}" cy="${y2}" r="1.3" fill="var(--ink)"/>`;
+S += `<g class="furn">`;
+// Fig. 1, top left
+S += `<text x="30" y="46" style="font:italic 400 19px var(--fell)">Fig. 1.</text>
+<text class="cap" x="30" y="63"><tspan x="30">The culture in its dish, from above.</tspan><tspan x="30" dy="13">Growth spreads from the inoculum (a)</tspan><tspan x="30" dy="13">outward, by waves I–VII.</tspan><tspan x="30" dy="13">Numbers are KTL- tickets;</tspan><tspan x="30" dy="13">size is story points;</tspan><tspan x="30" dy="13">a hypha runs from a</tspan><tspan x="30" dy="13">blocker to what it</tspan><tspan x="30" dy="13">unblocks.</tspan></text>`;
+// strain B, top right
+{ const n = T.filter(t => t.epic === MQ).map(t => P[t.key]).sort((a, b) => Math.hypot(a.x - 668, a.y - 88) - Math.hypot(b.x - 668, b.y - 88))[0], d = Math.hypot(n.x - 668, n.y - 88), x = n.x + (668 - n.x) / d * (n.r + 4), y = n.y + (88 - n.y) / d * (n.r + 4); S += lead(668, 88, f1(x), f1(y));
+  S += `<text x="766" y="44" text-anchor="end" class="capsc" style="fill:var(--verd-ink)">Strain B</text><text x="766" y="58" text-anchor="end" class="cap" style="font-size:12px;fill:var(--verd-ink)">${STRAIN[MQ].sp}</text><text x="766" y="71" text-anchor="end" style="font-size:10.5px">Voice · <a href="${data.epics[MQ].url}" target="_blank" rel="noopener">${MQ}</a></text><text x="766" y="83" text-anchor="end" style="font-size:10.5px">${T.filter(t => t.epic === MQ).length} tickets, lobed spores</text>`; }
+// strain A, bottom right
+{ const n = T.filter(t => t.epic === WH).map(t => P[t.key]).sort((a, b) => Math.hypot(a.x - 700, a.y - 632) - Math.hypot(b.x - 700, b.y - 632))[0], d = Math.hypot(n.x - 700, n.y - 632), x = n.x + (700 - n.x) / d * (n.r + 4), y = n.y + (632 - n.y) / d * (n.r + 4); S += lead(700, 632, f1(x), f1(y));
+  S += `<text x="766" y="646" text-anchor="end" class="capsc">Strain A</text><text x="766" y="660" text-anchor="end" class="cap" style="font-size:12px">${STRAIN[WH].sp}</text><text x="766" y="673" text-anchor="end" style="font-size:10.5px">Scheduler · <a href="${data.epics[WH].url}" target="_blank" rel="noopener">${WH}</a></text><text x="766" y="685" text-anchor="end" style="font-size:10.5px">${T.filter(t => t.epic === WH).length} tickets, round spores</text>`; }
+// c: the inhibition zone, left margin
+S += lead(88, 372, ZC.x - ZC.r, ZC.y);
+S += `<text x="24" y="336" class="cap" style="font-size:11.5px"><tspan x="24">c. Inhibition</tspan><tspan x="24" dy="12.5">zone.</tspan></text><text x="24" y="363" style="font-size:10.5px"><tspan x="24"><a href="${outside[HOLDER].url}" target="_blank" rel="noopener">${HOLDER}</a>:</tspan><tspan x="24" dy="12">people must</tspan><tspan x="24" dy="12">agree.</tspan><tspan x="24" dy="13" class="capsc">Sample</tspan></text>`;
+// b: the rhizomorph
+{ const m = P[CP[2]]; S += lead(72, 250, f1(m.x - 4), f1(m.y - 2)); S += `<text x="24" y="232" class="cap" style="font-size:11.5px"><tspan x="24">b. Rhizomorph,</tspan><tspan x="24" dy="12.5">the critical path</tspan></text>`; }
+// key, bottom left
+const keyRow = (i, st, txt, extra = "") => `<g transform="translate(38,${598 + i * 16})">${glyph(st, 5.6, "key" + st, WH, false)}</g><text x="52" y="${601.5 + i * 16}" style="font-size:10.8px">${txt}${extra}</text>`;
+S += `<text x="30" y="585" class="capsc">Key to the figure</text>`;
+S += keyRow(0, "dormant", "dormant spore: blocked") + keyRow(1, "germ", "germinating: ready") + keyRow(2, "fruit", "fruiting: in a station, ", `<tspan class="red capsc" style="font-size:8.6px">simulated</tspan>`) + keyRow(3, "done", "colonised: done, ", `<tspan class="red capsc" style="font-size:8.6px">simulated</tspan>`);
+S += `<text x="30" y="${601.5 + 4 * 16}" style="font-size:10.8px;font-style:italic"><tspan style="fill:var(--blue)">blue</tspan> on hover: what it needs; <tspan style="fill:var(--sienna)">sienna</tspan>: what it unblocks</text>`;
+// scale: story points
+S += `<g transform="translate(30,${598 + 5 * 16 + 2})">${[[4.9, 6], [7, 23], [9.4, 45]].map(([r, x]) => `<circle cx="${x}" cy="0" r="${f1(r * .84)}" fill="none" stroke="var(--ink)" stroke-width=".7"/>`).join("")}<text x="60" y="3.5" style="font-size:10.8px">1, 3, 5 story points</text><g transform="translate(160,0)"><path d="M0,-3v6M0,0h${f1(34.5)}M${f1(34.5)},-3v6" fill="none" stroke="var(--ink)" stroke-width=".8"/><rect x="0" y="-1.5" width="${f1(34.5 / 2)}" height="3" fill="var(--ink)"/><text x="40" y="3.5" style="font-size:10.8px;font-style:italic">one wave</text></g></g>`;
+S += `</g>`;
+
+/* ---- the ruler: time, as a graduated scale ---- */
+S += `<g id="ruler" tabindex="0" role="slider" aria-label="Day of the simulated projection" aria-valuemin="-1" aria-valuemax="${END}">`;
+S += `<rect class="rbody" x="${RX0 - 14}" y="${RY}" width="${RXE - RX0 + 28}" height="22" fill="var(--paper2)" fill-opacity=".8" stroke="var(--ink)" stroke-width=".9"/><rect x="${RX0 - 14}" y="${RY - 22}" width="${RXE - RX0 + 28}" height="60" fill="transparent"/>`;
+S += `<line x1="${RX0}" y1="${RY}" x2="${RX0}" y2="${RY + 12}" stroke="var(--ink)" stroke-width="1"/><text x="${RX0}" y="${RY + 32}" text-anchor="middle" style="font-size:10px">to-day</text><text x="${RX0}" y="${RY + 42.5}" text-anchor="middle" class="capsc" style="font-size:8.6px">Sample</text>`;
+S += `<path d="M${RX0 + 19},${RY - 3}l4,7 -4,7 4,7 -4,7" fill="none" stroke="var(--ink)" stroke-width=".7"/><path d="M${RX0 + 24},${RY - 3}l4,7 -4,7 4,7 -4,7" fill="none" stroke="var(--ink)" stroke-width=".7"/>`;
+for (let d = 0; d <= END + 1e-9; d += .5) {
+  const x = f1(tx(d)), whole = Math.abs(d - Math.round(d)) < 1e-9, dt = addWd(Math.floor(d)), mon = whole && dt.getUTCDay() === 1;
+  S += `<line x1="${x}" y1="${RY}" x2="${x}" y2="${RY + (mon ? 14 : whole ? 9 : 5)}" stroke="var(--ink)" stroke-width="${mon ? 1 : .5}"/>`;
+  if (mon) S += `<text x="${x}" y="${RY + 32}" text-anchor="middle" style="font-size:10px">Mon ${dt.getUTCDate()} ${dt.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" })}</text>`;
+  else if (whole) S += `<text x="${x}" y="${RY + 19.5}" text-anchor="middle" style="font-size:7.5px;fill:var(--ink2)">${"SMTWTFS"[dt.getUTCDay()]}</text>`;
+}
+S += `<line x1="${RXE}" y1="${RY}" x2="${RXE}" y2="${RY + 22}" stroke="var(--madder)" stroke-width="1.2"/>`;
+S += `<text x="${RXE + 14}" y="${RY + 42.5}" text-anchor="end" class="capsc red" style="font-size:8.6px;fill:var(--madder)">Simulated projection · assumes ${HOLDER} is agreed by ${fmt(D(proj.start))}</text>`;
+S += `<g id="ptr"><path d="M0,${RY + 3}l-5,-9h10z" fill="var(--madder)" stroke="var(--ink)" stroke-width=".6"/><line x1="0" y1="${RY + 3}" x2="0" y2="${RY + 22}" stroke="var(--madder)" stroke-width=".9"/><text id="flag" y="${RY - 10}" style="font-size:11.5px;font-style:italic"></text></g>`;
+S += `</g>`;
+// engraved buttons
+const btn = (id, x, w, label) => `<g class="btn" id="${id}" tabindex="0" role="button" transform="translate(${x},${RY - 1})"><rect width="${w}" height="24"/><rect class="in" x="2.5" y="2.5" width="${w - 5}" height="19" stroke="var(--ink)"/><text x="${w / 2}" y="15.8">${label}</text></g>`;
+S += btn("play", 30, 96, "Incubate ▸") + btn("today", 132, 70, "To-day");
+svg.innerHTML = S;
+svg.querySelector("#cont").innerHTML = contaminant(1) + `<circle class="hit" r="14" fill="transparent"/>`;
+
+/* ================= right column ================= */
+const ready = T.filter(t => t.state === "ready"), blocked = T.filter(t => t.state === "blocked");
+const statuses = [...new Set(T.map(t => t.status))];
+const simAppr = Object.entries(simT).find(([, s]) => s.station === "approve");
+const cpPts = CP.reduce((s, k) => s + by[k].points, 0);
+// heaviest chains by points, for honesty about the critical path
+const heavy = {}; [...T].sort((a, b) => a.wave - b.wave).forEach(t => heavy[t.key] = t.points + Math.max(0, ...par[t.key].map(p => heavy[p])));
+const maxPts = Math.max(...Object.values(heavy)), heavyEnds = T.filter(t => heavy[t.key] === maxPts).map(t => t.key);
+document.getElementById("notebook").innerHTML = `
+<div class="nbhead"><span>Observations at the bench</span><span>${todayTxt}</span></div>
+<p class="realine"><span class="real">Sample</span> · made-up data, as of ${fmtRead}: ${statuses.length === 1 ? `all ${T.length} tickets are “${esc(statuses[0])}”` : `${T.length} tickets`}; ${ready.length} ready, ${blocked.length} blocked. Black ink is the sample tracker. <span class="red">Red ink is <span class="sim">simulated</span>.</span></p>
+<div class="qs">
+ <div class="q"><h3>What is stuck? <i>quid hæret</i></h3><p>${link(HELD)} alone. It lies in the inhibition zone of ${link(HOLDER)}, outside both epics: people must agree what ‘builder’s tea’ means. <span class="real">Sample</span>. The other ${blocked.length - 1} blocked tickets are only dormant, each awaiting a hypha.</p></div>
+ <div class="q"><h3>What is next? <i>quid sequitur</i></h3><p>${ready.length} spores germinate to-day: ${ready.map(t => link(t.key, short(t.key))).join(", ")}. Begin with ${link(CP[0])}; the rhizomorph grows from it.</p></div>
+ <div class="q"><h3>Whose move? <i>cuius est</i></h3><p><span class="real">Sample</span>: the Kettle Owners’ Council, to settle ${link(HOLDER)}; and the factory, to set builders on the ${ready.length}. <span class="red"><span class="sim">Simulated</span>: a human, as ${link(simAppr[0])} has waited ${simAppr[1].since} at Approve.</span></p></div>
+ <div class="q"><h3>When do we finish? <i>quando</i></h3><p><span class="red"><b style="font-weight:600">${FINISH}</b>, <span class="sim">simulated</span>: ${proj.daysPerPoint === .5 ? "½" : proj.daysPerPoint} working day a point, at most ${proj.maxParallel} builders, from ${fmt(D(proj.start))}, weekdays only, and only if ${link(HOLDER)} is agreed by ${fmt(D(proj.start))}.</span></p></div>
+</div>
+<p class="foot"><b>b.</b> The rhizomorph is the critical path, longest by ticket count: ${CP.length} tickets, ${cpPts} pt. By points the chains ending at ${heavyEnds.map(k => link(k, short(k))).join(", ").replace(/, ([^,]*)$/, " and $1")} are heavier, ${maxPts} pt.</p>`;
+
+/* Fig. 3: the inhibition zone, magnified */
+(function fig3() {
+  const g = rng("fig3"); let s = `<svg viewBox="0 0 284 176">`;
+  const cx = 60, cy = 100, zr = 40;
+  for (let i = 0; i < 30; i++) { const a = i / 30 * 6.28 + g() * .12, r0 = zr + 2.5 + g() * 2.5, r1 = zr + 12 + g() * 9; const b = (g() - .5) * .22; s += `<path d="M${f1(cx + Math.cos(a + b) * r1)},${f1(cy + Math.sin(a + b) * r1)}Q${f1(cx + Math.cos(a + b * .4) * (r0 + r1) / 2)},${f1(cy + Math.sin(a + b * .4) * (r0 + r1) / 2)} ${f1(cx + Math.cos(a) * r0)},${f1(cy + Math.sin(a) * r0)}" fill="none" stroke="var(--ink2)" stroke-width=".55" stroke-linecap="round"/>`; }
+  s += `<circle cx="${cx}" cy="${cy}" r="${zr}" fill="var(--paper2)" stroke="var(--ink)" stroke-width="1" stroke-dasharray="3.5 2.2"/><circle cx="${cx}" cy="${cy}" r="${zr - 3.5}" fill="none" stroke="var(--ink)" stroke-width=".35"/>`;
+  s += `<g transform="translate(${cx - 13},${cy - 9})">${contaminant(1.8)}</g><g transform="translate(${cx + 20},${cy + 12})">${glyph("held", 8, "f3", WH, false, 1.4)}</g>`;
+  s += `<text x="${cx - 13}" y="${cy + 21}" text-anchor="middle" style="font:500 9.5px var(--serif);fill:var(--ink)">${short(HOLDER)}</text><text x="${cx + 18}" y="${cy + 30}" text-anchor="middle" style="font:500 9.5px var(--serif);fill:var(--ink)">${short(HELD)}</text>`;
+  s += `</svg><div class="figno">Fig. 3.</div><div class="txt"><i>The inhibition zone, × 3.</i><br>A contaminant, ${link(HOLDER)}, lies outside both strains: <b>people must agree</b>. <span class="real">Sample</span>: open in the tracker.<br>Within its clear ring ${link(HELD)} cannot germinate.<br><span class="red" id="f3sim"></span></div>`;
+  document.getElementById("fig3").innerHTML = s;
+})();
+
+/* Fig. 4: growth curve */
+const F4 = { x0: 40, x1: 266, y0: 150, y1: 62 };
+(function fig4() {
+  const X = t => F4.x0 + (F4.x1 - F4.x0) * t / END, Y = n => F4.y0 + (F4.y1 - F4.y0) * n / T.length;
+  const ev = Object.values(SCH.E).sort((a, b) => a - b); let d = `M${X(0)},${Y(0)}`, n = 0, area = "";
+  ev.forEach(e => { d += `H${f1(X(e))}`; n++; d += `V${f1(Y(n))}`; });
+  let s = `<svg viewBox="0 0 284 176"><defs><pattern id="h4" width="3.2" height="3.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="3.2" stroke="var(--ink2)" stroke-width=".45"/></pattern><clipPath id="c4"><rect id="c4r" x="${F4.x0}" y="0" width="0" height="176"/></clipPath></defs>`;
+  s += `<path d="${d}V${Y(0)}Z" fill="url(#h4)" opacity=".28"/><g clip-path="url(#c4)"><path d="${d}V${Y(0)}Z" fill="url(#h4)"/><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.3"/></g><path d="${d}" fill="none" stroke="var(--ink2)" stroke-width=".5" stroke-dasharray="1 2"/>`;
+  s += `<path d="M${F4.x0},${F4.y1 - 6}V${F4.y0}H${F4.x1 + 4}" fill="none" stroke="var(--ink)" stroke-width=".8"/>`;
+  for (const n of [0, 10, 20, 30, 40]) s += `<line x1="${F4.x0 - 3}" x2="${F4.x0}" y1="${Y(n)}" y2="${Y(n)}" stroke="var(--ink)" stroke-width=".6"/><text x="${F4.x0 - 5}" y="${Y(n) + 3}" text-anchor="end" style="font:400 9px var(--serif);fill:var(--ink)">${n}</text>`;
+  for (let dd = 0; dd <= END; dd++) { const dt = addWd(dd), mon = dt.getUTCDay() === 1; s += `<line x1="${f1(X(dd))}" x2="${f1(X(dd))}" y1="${F4.y0}" y2="${F4.y0 + (mon ? 5 : 2.5)}" stroke="var(--ink)" stroke-width=".5"/>`; if (mon) s += `<text x="${f1(X(dd))}" y="${F4.y0 + 14}" text-anchor="middle" style="font:400 9px var(--serif);fill:var(--ink)">${dt.getUTCDate()} Jan</text>`; }
+  s += `<text x="${F4.x1 + 4}" y="${Y(40) - 4}" text-anchor="end" style="font:italic 400 9.5px var(--serif);fill:var(--madder)">${T.length}, ${fmt(endDay(END))}</text>`;
+  s += `<text transform="translate(12,${(F4.y0 + F4.y1) / 2}) rotate(-90)" text-anchor="middle" style="font:italic 400 9.5px var(--serif);fill:var(--ink2)">tickets colonised</text>`;
+  s += `<g id="m4"><line y1="${F4.y1 - 4}" y2="${F4.y0}" stroke="var(--madder)" stroke-width=".8"/><circle id="m4c" r="2.4" fill="var(--paper2)" stroke="var(--madder)" stroke-width="1"/><text id="m4t" y="${F4.y1 - 7}" style="font:italic 400 9.5px var(--serif);fill:var(--madder)"></text></g>`;
+  s += `</svg><div class="figno">Fig. 4.</div><div class="figcap">Growth curve: tickets colonised, by working day. <span class="sim">Simulated</span></div>`;
+  document.getElementById("fig4").innerHTML = s;
+})();
+
+/* Fig. 2: a ticket, magnified */
+let T_NOW = -1, pinned = CP[0], hovered = null;
+function card(k) {
+  const el = document.getElementById("fig2");
+  if (outside[k]) {
+    const o = outside[k];
+    el.innerHTML = `<div class="figno">Fig. 2.</div><svg class="g" viewBox="-54 -56 108 112">${contaminant(3)}</svg><div class="mag">a contaminant, × 5</div>
+    <div class="facts"><div class="key">${link(k)}</div><div class="ttl">${code(o.title)}</div><dl><dt>Strain</dt><dd>none: outside both epics</dd><dt>Tracker</dt><dd>“${esc(o.status)}” <span class="real">Sample</span></dd><dt>Holds</dt><dd>${link(HELD)}</dd><dt>Move</dt><dd>people must agree; no builder can clear it</dd></dl></div>
+    <div class="crit"><h4>Note</h4><p style="margin:0;font-size:11.5px;line-height:1.3">This is the one tracker hold on the plate. <span class="red">The <span class="sim">simulated</span> projection assumes it is agreed by ${fmt(D(proj.start))}; every day later moves ${HELD} later.</span></p></div>`;
+    return;
+  }
+  const t = by[k], st = stateOf(k, T_NOW), sim = simT[k], h = held[k], up = upOf(k), down = downOf(k);
+  const outPar = (t.blockedBy || []).filter(x => !inF.has(x));
+  let stateTxt;
+  if (T_NOW < 0) {
+    stateTxt = sim ? `<span class="red"><span class="sim">Simulated</span>: fruiting at ${STN[sim.station].name}${sim.round > 1 ? ", round " + sim.round : ""}, ${esc(sim.since)}. ${esc(sim.detail)}.</span>`
+      : h ? `Held in the inhibition zone of ${link(h.by)}: people must agree. <span class="real">Sample</span>`
+      : t.state === "ready" ? `Germinating: at Ready, nothing blocks it. <span class="real">Sample</span>`
+      : `Dormant: waits on ${par[k].map(p => link(p, short(p))).join(", ")}. <span class="real">Sample</span>`;
+  } else {
+    stateTxt = `<span class="red"><span class="sim">Simulated</span>, ${fmt(T_NOW >= END ? endDay(END) : startDay(T_NOW))}: ${{ done: "colonised (done)", fruit: "fruiting, in Build with builder " + GREEK[SCH.slot[k]], germ: "germinating (ready, waiting for a builder)", dormant: "dormant (blocked)" }[st]}.</span>`;
+  }
+  el.innerHTML = `<div class="figno">Fig. 2.</div><svg class="g" viewBox="-54 -56 108 112">${glyph(st, t.points >= 5 ? 30 : t.points >= 3 ? 25 : 19, k, t.epic, t.critical, 2.6)}</svg>
+  <div class="mag">${t.epic === MQ ? STRAIN[MQ].sp : STRAIN[WH].sp}, × ${t.points >= 5 ? 3 : t.points >= 3 ? 4 : 5}</div>
+  <div class="facts"><div class="key">${link(k)}</div><div class="ttl">${code(t.title)}</div>
+  <dl><dt>Strain</dt><dd>${STRAIN[t.epic].name} · wave ${ROMAN[t.wave]} · <b style="font-weight:600">${t.points} pt</b>${t.critical ? " · on the rhizomorph" : ""}</dd>
+  <dt>Station</dt><dd>${stateTxt}</dd>
+  <dt>Tracker</dt><dd>“${esc(t.status)}” <span class="real">Sample</span></dd>
+  <dt>Hyphæ</dt><dd>needs ${par[k].length + outPar.length} (${up.size + outPar.length} upstream)${outPar.map(o => `, incl. ${link(o, short(o))} outside, ${esc(outside[o].status.toLowerCase())}`).join("")}; unblocks ${kid[k].length} (${down.size} downstream)</dd>
+  <dt>Builds</dt><dd class="red">${fmt(startDay(SCH.S[k]))} to ${fmt(endDay(SCH.E[k]))}, builder ${GREEK[SCH.slot[k]]} <span class="sim">Simulated</span></dd></dl></div>
+  <div class="crit"><h4>Criteria (${t.criteria.length})</h4><ol>${t.criteria.map(c => `<li>${code(c)}</li>`).join("")}</ol></div>`;
+}
+
+/* ================= time ================= */
+const nodeEl = {}, lblEl = {}, lbl2El = {}, tuftEl = {}, nodeState = {};
+svg.querySelectorAll("#nodes .node").forEach(e => nodeEl[e.dataset.k] = e);
+svg.querySelectorAll("#labels .lbl").forEach(e => lblEl[e.dataset.k] = e);
+svg.querySelectorAll("#labels .lbl2").forEach(e => lbl2El[e.dataset.k] = e);
+svg.querySelectorAll(".tuft").forEach(e => tuftEl[e.dataset.k] = e);
+const hyEl = [...svg.querySelectorAll("#hy > g")].map(g => ({ inks: [...g.querySelectorAll(".ink")], thick: g.querySelector(".thick"), brs: [...g.querySelectorAll(".br")] }));
+const ptr = svg.querySelector("#ptr"), flag = svg.querySelector("#flag"), zoneEls = svg.querySelectorAll(".zone"), rulerEl = svg.querySelector("#ruler");
+let lastCardKey = "";
+function setT(t) {
+  t = t < 0 ? -1 : Math.min(END, t); T_NOW = t;
+  let nDone = 0;
+  for (const tk of T) {
+    const k = tk.key, st = stateOf(k, t); if (st === "done") nDone++;
+    const tip = t >= 0 && st === "fruit" ? " " + GREEK[SCH.slot[k]] : "";
+    if (nodeState[k] !== st + tip) {
+      nodeState[k] = st + tip;
+      nodeEl[k].querySelector(".gl").innerHTML = glyph(st, P[k].r, k, tk.epic, tk.critical);
+      tuftEl[k].classList.toggle("on", st === "done");
+      const tp = lblEl[k].querySelector(".tip"); if (tp) tp.textContent = tip;
+      if (lbl2El[k]) lbl2El[k].style.display = t < 0 ? "" : "none";
+    }
+  }
+  HY.forEach((h, i) => {
+    const f = t < 0 ? 0 : Math.max(0, Math.min(1, (t - SCH.S[h.a]) / (SCH.E[h.a] - SCH.S[h.a])));
+    if (f === h.f) return; h.f = f;
+    const e = hyEl[i], da = f <= 0 ? "0 2" : f1(f * 1000) / 1000 + " 2";
+    e.inks.forEach(p => p.setAttribute("stroke-dasharray", p === e.thick ? (f <= 0 ? "0 2" : Math.min(f, .5).toFixed(3) + " 2") : da));
+    e.brs.forEach((b, j) => { b.style.display = f > h.branches[j].s + .02 ? "" : "none"; });
+  });
+  zoneEls.forEach(z => z.style.opacity = t < 0 ? 1 : .22);
+  document.getElementById("f3sim").innerHTML = t < 0 ? `<span class="sim">Simulated</span> projection assumes it is agreed by ${fmt(D(proj.start))}.` : `<span class="sim">Simulated</span>: agreed by ${fmt(D(proj.start))}; the zone clears and ${short(HELD)} builds ${fmt(startDay(SCH.S[HELD]))}.`;
+  // ruler pointer + flag
+  const x = tx(t); ptr.setAttribute("transform", `translate(${f1(x)},0)`);
+  const right = x > (RX0 + RXE) / 2; flag.setAttribute("text-anchor", right ? "end" : "start"); flag.setAttribute("x", right ? 8 : -8);
+  flag.innerHTML = t < 0 ? `To-day, ${todayTxt}: ${T.filter(x => x.statusCategory === "done").length} of ${T.length} shipped. <tspan class="capsc">Sample</tspan>`
+    : `<tspan fill="var(--madder)">${t >= END ? fmtY(endDay(END)) + ": the plate is fully colonised" : fmt(startDay(t)) + ": " + nDone + " of " + T.length + " colonised"}. <tspan class="capsc" fill="var(--madder)">Simulated</tspan></tspan>`;
+  rulerEl.setAttribute("aria-valuenow", t); rulerEl.setAttribute("aria-valuetext", flag.textContent);
+  // fig 4 marker
+  const tt = Math.max(0, t), mx = F4.x0 + (F4.x1 - F4.x0) * tt / END, my = F4.y0 + (F4.y1 - F4.y0) * nDone / T.length;
+  document.getElementById("m4").setAttribute("transform", `translate(${f1(mx)},0)`);
+  document.getElementById("m4c").setAttribute("cy", f1(my));
+  const m4t = document.getElementById("m4t"); m4t.textContent = t < 0 ? "to-day: 0" : t >= END ? "" : nDone; m4t.setAttribute("x", mx > 200 ? -5 : 5); m4t.setAttribute("text-anchor", mx > 200 ? "end" : "start");
+  document.getElementById("c4r").setAttribute("width", f1(mx - F4.x0));
+  const shown = hovered || pinned, ck = shown + "|" + (outside[shown] ? "" : nodeState[shown]) + "|" + (t < 0 ? "now" : Math.floor(t));
+  if (ck !== lastCardKey) { lastCardKey = ck; card(shown); }
+}
+
+/* ================= hover + click ================= */
+const litG = svg.querySelector("#lit");
+function focus(k) {
+  hovered = k; lastCardKey = ""; setT(T_NOW);
+  if (outside[k]) { svg.classList.add("focus"); Object.values(nodeEl).forEach(e => e.classList.toggle("lit", e.dataset.k === HELD)); svg.querySelector("#cont").classList.add("lit"); litG.innerHTML = ""; return; }
+  const up = upOf(k), down = downOf(k);
+  svg.classList.add("focus");
+  for (const key in nodeEl) nodeEl[key].classList.toggle("lit", key === k || up.has(key) || down.has(key));
+  svg.querySelector("#cont").classList.toggle("lit", k === HELD);
+  let s = "";
+  HY.forEach(h => {
+    const isUp = (up.has(h.a) || h.a === k) && (up.has(h.b) || h.b === k), isDown = (down.has(h.a) || h.a === k) && (down.has(h.b) || h.b === k);
+    if (isUp || isDown) s += `<path class="litp" d="${h.d}" stroke="${isUp ? "var(--blue)" : "var(--sienna)"}" ${h.crit ? 'stroke-width="2.6"' : ""}/>`;
+  });
+  s += `<circle cx="${f1(P[k].x)}" cy="${f1(P[k].y)}" r="${f1(P[k].r + 6.5)}" fill="none" stroke="var(--ink)" stroke-width=".7" stroke-dasharray="1.5 1.5"/>`;
+  litG.innerHTML = s;
+}
+function blur() { hovered = null; svg.classList.remove("focus"); litG.innerHTML = ""; lastCardKey = ""; setT(T_NOW); }
+svg.querySelectorAll(".node").forEach(e => {
+  const k = e.dataset.k || e.dataset.o;
+  e.addEventListener("pointerenter", () => focus(k)); e.addEventListener("pointerleave", blur);
+  e.addEventListener("focus", () => focus(k)); e.addEventListener("blur", blur);
+  const pin = () => { pinned = k; lastCardKey = ""; setT(T_NOW); };
+  e.addEventListener("click", pin); e.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pin(); } });
+});
+document.getElementById("col").addEventListener("click", ev => { const a = ev.target.closest("a[data-k]"); if (a) { pinned = a.dataset.k; lastCardKey = ""; setT(T_NOW); } });
+document.getElementById("col").addEventListener("pointerover", ev => { const a = ev.target.closest("#notebook a[data-k], #fig3 a[data-k]"); if (a && a.dataset.k !== hovered) { focus(a.dataset.k); a.addEventListener("pointerleave", blur, { once: true }); } });
+
+/* ================= play, scrub ================= */
+let playing = false, raf = 0, backTimer = 0;
+const playBtn = svg.querySelector("#play"), playTxt = playBtn.querySelector("text");
+function stop() { playing = false; cancelAnimationFrame(raf); clearTimeout(raf); clearTimeout(backTimer); playTxt.textContent = "Incubate ▸"; }
+function play(auto) {
+  stop(); playing = true; playTxt.textContent = "Halt ‖";
+  let t = T_NOW < 0 || T_NOW >= END - 1e-6 ? 0 : T_NOW;
+  if (reduced) { const step = () => { setT(t); if (t >= END) return stop(); t = Math.min(END, Math.floor(t + 1 + 1e-9)); raf = setTimeout(step, 800); }; return step(); }
+  let last = performance.now();
+  const tick = now => { t += (now - last) / 1000 * END / 17; last = now; setT(t); if (t >= END) { stop(); if (auto) backTimer = setTimeout(() => setT(-1), 4200); return; } raf = requestAnimationFrame(tick); };
+  raf = requestAnimationFrame(tick);
+}
+const act = (el, fn) => { el.addEventListener("click", fn); el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); fn(); } }); };
+act(playBtn, () => playing ? stop() : play(false));
+act(svg.querySelector("#today"), () => { stop(); setT(-1); });
+const scrub = ev => { const b = svg.getBoundingClientRect(), x = (ev.clientX - b.left) / b.width * 1400; stop(); setT(x < (RX0 + RXS) / 2 ? -1 : Math.max(0, Math.min(END, (x - RXS) / (RXE - RXS) * END))); };
+rulerEl.addEventListener("pointerdown", ev => { rulerEl.setPointerCapture(ev.pointerId); scrub(ev); rulerEl.onpointermove = scrub; });
+rulerEl.addEventListener("pointerup", () => rulerEl.onpointermove = null);
+rulerEl.addEventListener("pointercancel", () => rulerEl.onpointermove = null);
+rulerEl.addEventListener("keydown", ev => {
+  if (ev.key === "ArrowRight" || ev.key === "ArrowUp") { stop(); setT(T_NOW < 0 ? 0 : T_NOW + .5); ev.preventDefault(); }
+  else if (ev.key === "ArrowLeft" || ev.key === "ArrowDown") { stop(); setT(T_NOW <= 0 ? -1 : T_NOW - .5); ev.preventDefault(); }
+  else if (ev.key === "Home") { stop(); setT(-1); } else if (ev.key === "End") { stop(); setT(END); }
+  else if (ev.key === " ") { ev.preventDefault(); playing ? stop() : play(false); }
+});
+
+/* ================= fit the plate to the frame ================= */
+const stage = document.getElementById("stage");
+function fit() { const s = Math.min(innerWidth / 1400, innerHeight / 788); stage.style.transform = `translate(${(innerWidth - 1400 * s) / 2}px,${(innerHeight - 788 * s) / 2}px) scale(${s})`; }
+addEventListener("resize", fit); fit();
+setT(-1);
+window.__plate = { setT, stop, play, END, FINISH };
+const noAuto = /noauto/.test(location.hash);
+if (!reduced && !noAuto) backTimer = setTimeout(() => play(true), 1400);
+["pointerdown", "keydown"].forEach(e => addEventListener(e, () => clearTimeout(backTimer), { capture: true }));
+</script>
+<div id="kc-sample" role="note">Sample data: Kettle Cloud is made up.</div></body>
+</html>

@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="en">
+<head><style>:root{--background:#0b0d12;--foreground:#e6e8ee;--card:#12151c;--card-foreground:#e6e8ee;--muted:#1b1f29;--muted-foreground:#8b93a7;--faint:#5b6275;--accent:#1b1f29;--accent-foreground:#e6e8ee;--border:#262b38;--primary:#7c9cff;--primary-foreground:#0b0d12;--secondary:#1b1f29;--secondary-foreground:#e6e8ee;--ring:#7c9cff;--success:#34d399;--warning:#fbbf24;--destructive:#f87171;--info:#22d3ee;--popover:#12151c;--popover-foreground:#e6e8ee;--highlight:#2a3350;--radius:10px;--font-mono:ui-monospace,monospace;--font-sans:-apple-system,system-ui,sans-serif;color-scheme:dark}body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans)}</style>
+<meta charset="utf-8">
+<script type="importmap">{"imports":{"conductor":"../conductor.js"}}</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="conductor-theme" content="none">
+<title>Kettle Cloud Brew Scheduler: the terrain</title>
+<style>
+:root{
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  --ink:#e8eefb; --dim:#9fb0cf; --faint:#6f7f9f;
+  --panel:rgba(9,13,24,.78); --line:rgba(150,175,225,.22);
+  --ready:#5df2a6; --blocked:#93a4c4; --held:#ff5d6c; --sim:#ff9d3c; --done:#ffd76a;
+  --crit:#c9a2ff; --up:#ff7ad9; --down:#5fd4ff;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#070b16;color:var(--ink);font:12px/1.35 var(--sans)}
+#sky,#dawn,#gl,#labels{position:absolute;inset:0}
+#sky{background:linear-gradient(#050814 0%,#0b1430 45%,#1b2a52 78%,#2a3b66 100%)}
+#dawn{opacity:0;background:linear-gradient(#274a86 0%,#5b7fc0 38%,#f0a878 76%,#ffd9a0 100%)}
+#gl{width:100%;height:100%;display:block;outline:none;touch-action:none;cursor:grab}
+#gl:active{cursor:grabbing}
+#labels{pointer-events:none;overflow:hidden;z-index:1;isolation:isolate}
+a{color:inherit}
+
+/* 3D labels */
+.lbl{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:3px 5px 3px;border-radius:4px;background:rgba(6,10,20,.78);border:1px solid var(--line);
+  font:600 10px/1 var(--mono);color:var(--ink);white-space:nowrap;text-decoration:none;pointer-events:auto;
+  transition:opacity .18s;will-change:transform;cursor:pointer}
+.lbl::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:9px;background:currentColor;opacity:.55}
+.lbl i{font:600 9px/1 var(--mono);font-style:normal;letter-spacing:.02em}
+.lbl.off{opacity:0;pointer-events:none}
+.lbl.s-ready{color:var(--ready);border-color:color-mix(in oklab,var(--ready) 60%,transparent)}
+.lbl.s-blocked{color:var(--blocked)}
+.lbl.s-held{color:var(--held);border-color:var(--held)}
+.lbl.s-sim{color:var(--sim);border-color:var(--sim)}
+.lbl.s-done{color:var(--done);border-color:color-mix(in oklab,var(--done) 55%,transparent)}
+.lbl.crit b::before{content:"◆ ";color:var(--crit)}
+.lbl b{font-weight:700}
+.lbl.dim{opacity:.16}
+.lbl.h-up{color:#0b0d14;background:var(--up);border-color:var(--up)}
+.lbl.h-down{color:#0b0d14;background:var(--down);border-color:var(--down)}
+.lbl.h-self,.lbl.sel{color:#0b0d14;background:#fff;border-color:#fff}
+.lbl.h-up b::before,.lbl.h-down b::before,.lbl.h-self b::before,.lbl.sel b::before{color:#5b2fb0}
+.lbl.gate{color:#fff;background:rgba(150,20,36,.9);border-color:var(--held);font-size:10px}
+.lbl.gate.open{background:rgba(14,80,52,.9);border-color:var(--ready)}
+.geo{position:absolute;left:0;top:0;font:700 10px/1 var(--mono);letter-spacing:.14em;color:rgba(220,232,255,.7);
+  text-shadow:0 1px 3px #000,0 0 8px #000;white-space:nowrap;text-decoration:none;pointer-events:auto;will-change:transform}
+.geo.off{opacity:0;pointer-events:none}
+.geo.epic{font-size:11px;color:#fff;letter-spacing:.18em}
+
+/* HUD */
+.hud{position:absolute;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:8px;backdrop-filter:blur(6px)}
+#top{left:8px;right:8px;top:8px;display:flex;align-items:center;gap:10px;padding:5px 10px;min-height:28px}
+#top h1{margin:0;font:800 12px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+#top h1 span{color:var(--crit)}
+#real{flex:1;min-width:0;font:500 11px/1.25 var(--sans);color:var(--dim)}
+.pill{display:inline-block;font:800 9.5px/1 var(--mono);letter-spacing:.08em;padding:3px 5px;border-radius:3px;vertical-align:1px}
+.pill.real{background:#d9f7e8;color:#06351f}
+.pill.sim{background:var(--sim);color:#2b1200}
+#report{left:8px;top:46px;width:238px;padding:8px 10px;max-height:calc(100% - 46px - 62px);overflow:auto}
+#report h2{margin:0 0 5px;font:800 10px/1 var(--mono);letter-spacing:.12em;color:var(--dim);text-transform:uppercase;display:flex;gap:6px;align-items:center;justify-content:space-between}
+#report dl{margin:0;display:grid;gap:6px}
+#report dt{font:800 9.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;margin-bottom:2px}
+#report dd{margin:0;font-size:11px;color:var(--ink);line-height:1.38}
+#report dd small{color:var(--dim);font-size:10.5px}
+.k{font:700 10.5px/1 var(--mono);text-decoration:none;border-bottom:1px dotted currentColor;white-space:nowrap}
+.c-ready{color:var(--ready)}.c-held{color:var(--held)}.c-sim{color:var(--sim)}.c-done{color:var(--done)}.c-blocked{color:var(--blocked)}.c-crit{color:var(--crit)}
+details{margin-top:7px;border-top:1px solid var(--line);padding-top:6px}
+summary{font:800 9.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);cursor:pointer}
+#legend{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;font-size:10.5px;color:var(--ink)}
+#legend li{display:grid;grid-template-columns:14px 1fr;gap:6px;align-items:start}
+#legend .sw{width:12px;height:12px;border-radius:50%;margin-top:1px}
+
+#card{right:8px;top:46px;width:262px;padding:10px 12px;max-height:calc(100% - 46px - 62px);overflow:auto}
+#card .x{position:absolute;right:6px;top:6px;border:0;background:none;color:var(--dim);font:700 16px/1 var(--sans);cursor:pointer;padding:4px 6px}
+#card .jira{font:800 15px/1 var(--mono);color:#fff}
+#card h3{margin:6px 0 8px;font:600 12.5px/1.35 var(--sans)}
+#card .grid{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:11px;margin-bottom:8px}
+#card .grid>span:nth-child(odd){color:var(--dim);font:700 9.5px/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+#card .note{font-size:11px;border-left:2px solid var(--sim);padding:2px 0 2px 8px;margin:0 0 8px;color:var(--ink)}
+#card .note.real{border-color:var(--held)}
+#card h4{margin:8px 0 3px;font:800 9.5px/1 var(--mono);letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+#card ol{margin:0;padding-left:16px;font-size:11px}
+#card ol li{margin-bottom:2px}
+#card .keys{display:flex;flex-wrap:wrap;gap:3px 8px;font-size:11px}
+
+#tip{position:absolute;z-index:9;pointer-events:none;max-width:280px;padding:6px 8px;font-size:11px;background:rgba(4,7,14,.94);border:1px solid var(--line);border-radius:6px}
+#tip b{font:700 11px/1 var(--mono)}
+#caption{left:50%;transform:translateX(-50%);bottom:64px;max-width:min(560px,calc(100% - 290px));padding:8px 12px;font-size:12px;line-height:1.4;text-align:left;border-color:var(--crit)}
+#caption .n{font:800 9.5px/1 var(--mono);letter-spacing:.1em;color:var(--crit);display:block;margin-bottom:3px;text-transform:uppercase}
+
+#bar{left:8px;right:8px;bottom:8px;display:flex;align-items:center;gap:8px;padding:6px 10px;min-height:44px}
+button.b{font:700 10.5px/1 var(--sans);color:var(--ink);background:rgba(120,145,200,.14);border:1px solid var(--line);border-radius:6px;padding:7px 8px;cursor:pointer;white-space:nowrap}
+button.b:hover,button.b[aria-pressed=true]{background:rgba(160,130,255,.3);border-color:var(--crit)}
+button.b:focus-visible,a:focus-visible,#gl:focus-visible,input:focus-visible{outline:2px solid var(--crit);outline-offset:1px}
+#play{min-width:58px}
+.sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+#time{flex:1;min-width:70px;accent-color:var(--done)}
+#when{min-width:176px;text-align:right;font-size:11px;line-height:1.25}
+#when b{display:block;font:700 12px/1.2 var(--sans)}
+#help{z-index:4;position:absolute;right:12px;bottom:62px;font:500 10px/1.2 var(--mono);color:rgba(210,224,255,.6);text-shadow:0 1px 2px #000;pointer-events:none}
+#fail{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:var(--dim);text-align:center;padding:40px}
+@media (max-width:1000px){ .lbl{font-size:9px;padding:2px 4px} .lbl i{font-size:8.5px} #report{width:216px} #report dd{font-size:10.5px} #help,#real .wide{display:none} #top h1{font-size:11px} #when{min-width:150px} button.b{padding:7px 6px} }
+@media (max-height:560px){ .opt{display:none} #report dl{gap:4px} #report{padding:7px 9px} }
+@media (max-width:760px){ #report{width:200px} #card{width:220px} .tourl{display:none} }
+</style>
+<style>#kc-sample{position:fixed;z-index:2147483000;left:50%;transform:translateX(-50%);bottom:6px;pointer-events:none;font:600 11px/1 -apple-system,system-ui,sans-serif;letter-spacing:.02em;color:#fff7e0;background:rgba(122,74,12,.92);border:1px solid #f0b54a;border-radius:999px;padding:5px 11px;box-shadow:0 2px 10px rgba(0,0,0,.35);white-space:nowrap}#kc-sample{top:44px;right:12px;bottom:auto;left:auto;transform:none}</style></head>
+<body>
+<div id="sky"><div id="dawn"></div></div>
+<canvas id="gl" tabindex="0" aria-label="3D terrain of the Kettle Cloud Brew Scheduler factory. Drag to orbit, right-drag to pan, wheel to zoom, WASD or arrows to fly."></canvas>
+<div id="labels"></div>
+
+<header id="top" class="hud">
+  <h1>Kettle Cloud <span>terrain</span></h1>
+  <div id="real"></div>
+</header>
+<aside id="report" class="hud" aria-live="polite"></aside>
+<aside id="card" class="hud" hidden></aside>
+<div id="tip" hidden></div>
+<div id="caption" class="hud" hidden></div>
+<div id="help">drag orbit · right-drag pan · wheel zoom · WASD / arrows fly · Q/E down/up</div>
+<footer id="bar" class="hud">
+  <span class="tourl" style="font:800 9.5px/1 var(--mono);letter-spacing:.1em;color:var(--dim)">TOURS</span>
+  <button class="b" id="t-all">Whole factory</button>
+  <button class="b" id="t-ridge">Critical ridge</button>
+  <button class="b" id="t-stuck">What's stuck</button>
+  <span class="sep"></span>
+  <button class="b" id="play" aria-pressed="false">▶ Play</button>
+  <input id="time" type="range" min="0" max="10" step="1" value="0" aria-label="Time: today, then the SIMULATED projection">
+  <div id="when"></div>
+</footer>
+
+<script type="module">
+import * as THREE from "https://esm.sh/three@0.170.0";
+import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
+import { artifact } from "conductor";
+const { data } = await artifact.data();
+
+const $ = id => document.getElementById(id);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ───────────── graph ───────────── */
+const T = data.tickets, by = Object.fromEntries(T.map(t => [t.key, t])), inF = new Set(T.map(t => t.key));
+const par = {}, kid = {};
+T.forEach(t => { par[t.key] = []; kid[t.key] = []; });
+const LINKS = data.links.filter(([a, b]) => inF.has(a) && inF.has(b));
+LINKS.forEach(([a, b]) => { par[b].push(a); kid[a].push(b); });
+const CP = data.criticalPath, cpSet = new Set(CP);
+const cpLink = new Set(CP.slice(1).map((k, i) => CP[i] + ">" + k));
+const proj = data.simulated.projection, simT = data.simulated.tickets, held = data.held || {};
+const outside = Object.fromEntries(data.outside.map(o => [o.key, o]));
+const STN = Object.fromEntries(data.stations.map(s => [s.id, s]));
+const EPIC = data.epics;
+const walk = (k, f, acc = new Set()) => { f[k].forEach(x => { if (!acc.has(x)) { acc.add(x); walk(x, f, acc); } }); return acc; };
+const UP = {}, DOWN = {};
+T.forEach(t => { UP[t.key] = walk(t.key, par); DOWN[t.key] = walk(t.key, kid); });
+const blast = k => DOWN[k].size;
+const maxBlast = Math.max(...T.map(t => blast(t.key)));
+const short = k => k;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const jira = k => `${data.site}/browse/${k}`;
+const kA = (k, cls = "") => `<a class="k ${cls}" data-key="${k}" href="${jira(k)}" target="_blank" rel="noopener">${k}</a>`;
+
+/* points-weighted longest chain, for honesty about "critical" */
+const topo = [...T].sort((a, b) => a.wave - b.wave);
+const lp = {};
+topo.forEach(t => lp[t.key] = t.points + Math.max(0, ...par[t.key].map(p => lp[p])));
+const cpPts = CP.reduce((s, k) => s + by[k].points, 0);
+const maxPts = Math.max(...Object.values(lp));
+const maxPtEnds = T.filter(t => lp[t.key] === maxPts).map(t => t.key);
+
+/* ───────────── SIMULATED projection (port of factory-river's list scheduler) ───────────── */
+const D = s => new Date(s + "T12:00:00Z");
+const isWd = d => { const w = d.getUTCDay(); return w > 0 && w < 6; };
+function addWd(n) { const x = D(proj.start); let c = 0; while (c < n) { x.setUTCDate(x.getUTCDate() + 1); if (isWd(x)) c++; } return x; }
+const fmt = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(/,/g, "");
+const fmtY = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).replace(/,/g, "");
+const startDay = t => addWd(Math.floor(t + 1e-9));
+const endDay = t => addWd(Math.max(0, Math.ceil(t - 1e-9) - 1));
+function schedule(agents, dpp, rel) {
+  const dur = k => by[k].points * dpp;
+  const order = [...T].sort((a, b) => b.wave - a.wave).map(t => t.key);
+  const tail = {};
+  order.forEach(k => tail[k] = dur(k) + Math.max(0, ...kid[k].map(c => tail[c])));
+  const S = {}, E = {}, done = new Set(), running = [];
+  let t = 0;
+  while (done.size < T.length) {
+    const ready = T.map(x => x.key).filter(k => !(k in S) && par[k].every(p => done.has(p)) && (rel[k] ?? 0) <= t + 1e-9)
+      .sort((a, b) => tail[b] - tail[a] || a.localeCompare(b));
+    while (running.length < agents && ready.length) { const k = ready.shift(); S[k] = t; E[k] = t + dur(k); running.push(k); }
+    const nexts = [...running.map(k => E[k]), ...T.map(x => x.key).filter(k => !(k in S) && (rel[k] ?? 0) > t + 1e-9).map(k => rel[k])];
+    t = Math.min(...nexts);
+    for (let i = running.length - 1; i >= 0; i--) if (E[running[i]] <= t + 1e-9) { done.add(running[i]); running.splice(i, 1); }
+  }
+  return { S, E, end: Math.max(...Object.values(E)) };
+}
+const SCH = schedule(proj.maxParallel, proj.daysPerPoint, Object.fromEntries(Object.keys(held).map(k => [k, 0])));
+const FINISH = fmtY(endDay(SCH.end));
+const Q = 0.25, NSTEP = Math.round(SCH.end / Q) + 1;   // step 0 = today; step s>=1 is projection time (s-1)*Q working days
+
+/* state of every ticket at a slider step */
+function stateAt(step) {
+  const st = {};
+  if (step === 0) {
+    T.forEach(t => {
+      const sim = simT[t.key], h = held[t.key];
+      st[t.key] = h ? { s: "held", fog: 1 } : sim ? { s: "sim", station: sim.station, fog: 0 } : t.state === "ready" ? { s: "ready", fog: 0 } : { s: "blocked", fog: 1 };
+    });
+    return st;
+  }
+  const t = (step - 1) * Q;
+  T.forEach(x => {
+    const k = x.key, ps = par[k];
+    if (SCH.E[k] <= t + 1e-9) st[k] = { s: "done", fog: 0 };
+    else if (SCH.S[k] <= t + 1e-9) st[k] = { s: "sim", station: "line", fog: 0 };
+    else {
+      const open = ps.filter(p => SCH.E[p] > t + 1e-9).length;
+      st[k] = open ? { s: "blocked", fog: open / ps.length } : { s: "ready", fog: 0 };
+    }
+  });
+  return st;
+}
+
+/* ───────────── layout: x by wave, z by epic + dependency barycentre ───────────── */
+const WX = 27, SZ = 15, H0 = 2.2, UNIT = 24 / maxBlast, MQ0 = 4.7;
+const hsh1 = k => { const s = Math.sin(+k.replace(/\D/g, "") * 12.9898) * 43758.5453; return s - Math.floor(s); };
+const waves = [1, 2, 3, 4, 5, 6, 7].map(w => T.filter(t => t.wave === w));
+const zz = {};
+waves.forEach(w => w.forEach((t, i) => zz[t.key] = t.epic === "KTL-90" ? MQ0 : i - (w.length - 1) / 2));
+function assign(w) {
+  const des = {};
+  w.forEach(t => { const n = [...par[t.key], ...kid[t.key]]; des[t.key] = n.length ? n.reduce((s, k) => s + zz[k], 0) / n.length : -9; });
+  const web = w.filter(t => t.epic === "KTL-100" && !t.critical).sort((a, b) => des[a.key] - des[b.key] || a.key.localeCompare(b.key));
+  const posN = Math.min(3, web.filter(t => des[t.key] > 0.4).length, Math.ceil(web.length / 2));
+  const neg = web.slice(0, web.length - posN), pos = web.slice(web.length - posN);
+  neg.forEach((t, i) => zz[t.key] = -(neg.length - i));
+  pos.forEach((t, i) => zz[t.key] = i + 1);
+  w.filter(t => t.critical).forEach(t => zz[t.key] = 0);
+  w.filter(t => t.epic === "KTL-90").sort((a, b) => des[a.key] - des[b.key] || a.key.localeCompare(b.key)).forEach((t, i) => zz[t.key] = MQ0 + i);
+}
+for (let it = 0; it < 8; it++) (it % 2 ? [...waves].reverse() : waves).forEach(assign);
+const P = {};
+T.forEach(t => {
+  const k = t.key, j1 = hsh1(k), j2 = hsh1(k + "7");
+  const h = H0 + blast(k) * UNIT, rT = 2.0 * Math.sqrt(t.points);
+  P[k] = { k, x: (t.wave - 4) * WX + (j1 - .5) * 7, z: zz[k] * SZ + (j2 - .5) * (t.critical ? 5 : 4), h, rT, rB: rT + 2.6 + h * 0.33 };
+  P[k].rB2 = P[k].rB * P[k].rB;
+});
+const PK = Object.values(P);
+const HP = P[Object.keys(held)[0]];                       // the held peak (KTL-119)
+const HOLDKEY = Object.values(held)[0].by;                // KTL-77
+const GATE = { x: HP.x - 9.5, z: HP.z };
+const WALLH = HP.h + 3.2;
+const CANAL = ((3 + MQ0) / 2) * SZ + 2;
+const zMin = Math.min(...PK.map(p => p.z)), zMax = Math.max(...PK.map(p => p.z));
+const GX0 = -4 * WX - 22, GX1 = 4 * WX + 22, GZ0 = zMin - 30, GZ1 = zMax + 30;
+
+/* ───────────── height field ───────────── */
+const hsh = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+function vn(x, y) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hsh(xi, yi), b = hsh(xi + 1, yi), c = hsh(xi, yi + 1), d = hsh(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+function fbm(x, y) { let s = 0, a = .5, f = 1; for (let i = 0; i < 4; i++) { s += a * vn(x * f, y * f); f *= 2.03; a *= .5; } return s / .9375; }
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const smax = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.max(a, b) + h * h * k * .25; };
+const RIDGE = CP.slice(1).map((k, i) => { const A = P[CP[i]], B = P[k]; return { A, B, dx: B.x - A.x, dz: B.z - A.z, l2: (B.x - A.x) ** 2 + (B.z - A.z) ** 2 }; });
+function H(x, z) {
+  let g = (fbm(x * .035 + 7, z * .035 + 3) - .5) * 3.2 - .15;
+  const ex = Math.max(0, Math.abs(x - (GX0 + GX1) / 2) - (GX1 - GX0) / 2 + 16) / 16, ez = Math.max(0, Math.abs(z - (GZ0 + GZ1) / 2) - (GZ1 - GZ0) / 2 + 16) / 16;
+  g -= (ex * ex + ez * ez) * 5;
+  const cz = z - (CANAL + 4 * Math.sin(x * .045));
+  g -= 2.2 * Math.exp(-cz * cz / 20);
+  let h = g, flat = -1e9;
+  const rug = fbm(x * .22 + 31, z * .22 + 17) - .5;
+  for (let i = 0; i < PK.length; i++) {
+    const p = PK[i], dx = x - p.x, dz = z - p.z, d2 = dx * dx + dz * dz;
+    if (d2 >= p.rB2) continue;
+    const d = Math.sqrt(d2);
+    if (d <= p.rT) { flat = Math.max(flat, p.h); continue; }
+    const s = (d - p.rT) / (p.rB - p.rT);
+    const v = p.h * Math.pow(1 - s, 1.55) + rug * 7.5 * s * (1 - s) * Math.min(1.7, p.h / 6);
+    h = smax(h, v, 1.2);
+  }
+  for (let i = 0; i < RIDGE.length; i++) {
+    const r = RIDGE[i]; let t = ((x - r.A.x) * r.dx + (z - r.A.z) * r.dz) / r.l2; t = Math.min(1, Math.max(0, t));
+    const px = r.A.x + r.dx * t - x, pz = r.A.z + r.dz * t - z, d = Math.sqrt(px * px + pz * pz);
+    if (d < 6.5) { const crest = (r.A.h + (r.B.h - r.A.h) * t) * (1 - .26 * Math.sin(Math.PI * t)); h = smax(h, crest * Math.pow(1 - d / 6.5, 1.25) + rug * 1.2 * (d / 6.5), 1); }
+  }
+  { const dx = x - HP.x, dz = z - HP.z, d = Math.sqrt(dx * dx + dz * dz);
+    if (d > 5.5 && d < 13.5) { const ang = Math.abs(Math.atan2(dz, -dx));
+      if (ang < 2.3) { const b = 1 - Math.min(1, Math.abs(d - 9.5) / 3.6); h = Math.max(h, (WALLH + rug * 3) * b * b * (3 - 2 * b) * sm(.13, .3, ang) * (1 - sm(1.85, 2.3, ang))); } } }
+  if (flat > -1e8 && h < flat + 1.3) h = flat;
+  return h;
+}
+
+/* ───────────── three.js scene ───────────── */
+const canvas = $("gl");
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" }); }
+catch (e) { const f = document.createElement("div"); f.id = "fail"; f.textContent = "WebGL isn't available here, so the terrain can't be drawn. The field report on the left still reads the sample data."; document.body.appendChild(f); }
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 16 / 9, 1, 3000);
+const C = h => new THREE.Color(h);
+const NIGHT = C("#1b2a52"), DAWN = C("#eaa783");
+scene.fog = new THREE.FogExp2(NIGHT.clone(), 0.0023);
+const hemi = new THREE.HemisphereLight(C("#8fb0ff"), C("#0a1020"), 1.15);
+const sun = new THREE.DirectionalLight(C("#a9c4ff"), 3.2);
+sun.position.set(-150, 85, 110);
+scene.add(hemi, sun);
+
+/* terrain */
+const STEP = 0.9, NXV = Math.round((GX1 - GX0) / STEP) + 1, NZV = Math.round((GZ1 - GZ0) / STEP) + 1, NV = NXV * NZV;
+const pos = new Float32Array(NV * 3), col = new Float32Array(NV * 3), baseCol = new Float32Array(NV * 3);
+const owner = new Int16Array(NV).fill(-1), ow = new Float32Array(NV);
+const RAMP = [[-3, "#06101c"], [-1.1, "#0c2030"], [-.7, "#5f8f93"], [-.35, "#2f5f5c"], [1.6, "#2c5550"], [3.2, "#3a5566"], [7, "#4a5c7c"], [13, "#6a7ca0"], [19, "#9fb0cf"], [24.5, "#eef3fb"], [40, "#ffffff"]].map(([y, c]) => [y, C(c)]);
+const tmpC = new THREE.Color();
+function ramp(y) { for (let i = 1; i < RAMP.length; i++) if (y <= RAMP[i][0]) { const [y0, c0] = RAMP[i - 1], [y1, c1] = RAMP[i]; return tmpC.copy(c0).lerp(c1, (y - y0) / (y1 - y0)); } return tmpC.copy(RAMP[RAMP.length - 1][1]); }
+for (let j = 0, n = 0; j < NZV; j++) for (let i = 0; i < NXV; i++, n++) {
+  const x = GX0 + i * STEP, z = GZ0 + j * STEP, y = H(x, z);
+  pos[n * 3] = x; pos[n * 3 + 1] = y; pos[n * 3 + 2] = z;
+  const c = ramp(y + (fbm(x * .5, z * .5) - .5) * (y > 1 ? 1.6 : .25)); baseCol[n * 3] = c.r; baseCol[n * 3 + 1] = c.g; baseCol[n * 3 + 2] = c.b;
+  let best = 1.15, bi = -1;
+  for (let q = 0; q < PK.length; q++) { const p = PK[q], dx = x - p.x, dz = z - p.z, r = Math.sqrt(dx * dx + dz * dz) / p.rB; if (r < best) { best = r; bi = q; } }
+  owner[n] = bi; ow[n] = bi < 0 ? 0 : 1 - sm(.35, 1.15, best);
+}
+const idx = new Uint32Array((NXV - 1) * (NZV - 1) * 6);
+for (let j = 0, q = 0; j < NZV - 1; j++) for (let i = 0; i < NXV - 1; i++) { const a = j * NXV + i, b = a + 1, c = a + NXV, d = c + 1; idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; }
+const tgeo = new THREE.BufferGeometry();
+tgeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+tgeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+tgeo.setIndex(new THREE.BufferAttribute(idx, 1));
+tgeo.computeVertexNormals();
+const tmat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .92, metalness: 0 });
+tmat.onBeforeCompile = sh => {            // contour lines: one line per ticket of blast radius, bolder every 5
+  sh.uniforms.uU = { value: UNIT }; sh.uniforms.uH0 = { value: H0 };
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vY;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvY = position.y;");
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vY; uniform float uU; uniform float uH0;")
+    .replace("#include <dithering_fragment>", `
+      float cc = (vY - uH0) / uU; float cw = max(fwidth(cc), 0.0001); float sl = smoothstep(0.004, 0.03, cw);
+      float l1 = (1.0 - smoothstep(0.0, cw * 1.3, abs(fract(cc) - 0.5))) * (1.0 - smoothstep(0.25, 0.6, cw));
+      float c5 = (cc + 2.0) / 5.0; float w5 = max(fwidth(c5), 0.00002);
+      float l5 = (1.0 - smoothstep(0.0, w5 * 2.2, abs(fract(c5) - 0.5))) * (1.0 - smoothstep(0.2, 0.5, w5));
+      float on = step(uH0, vY) * sl;
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.82, 0.93, 1.0), on * max(l1 * 0.22, l5 * 0.5));
+      #include <dithering_fragment>`);
+};
+const terrain = new THREE.Mesh(tgeo, tmat);
+scene.add(terrain);
+const water = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: C("#0a2748"), roughness: .3, metalness: .4, transparent: true, opacity: .92 }));
+water.position.y = -.78; scene.add(water);
+
+const TINT = { ready: [C("#2fa878"), .42], blocked: [C("#1d2534"), .38], held: [C("#8f2434"), .55], sim: [C("#c8781f"), .5], done: [C("#f2c14e"), .72] };
+let ST = stateAt(0);
+function recolor() {
+  for (let n = 0; n < NV; n++) {
+    const o = owner[n]; let r = baseCol[n * 3], g = baseCol[n * 3 + 1], b = baseCol[n * 3 + 2];
+    if (o >= 0) { const [tc, amt] = TINT[ST[PK[o].k].s], w = ow[n] * amt; r += (tc.r - r) * w; g += (tc.g - g) * w; b += (tc.b - b) * w; }
+    col[n * 3] = r; col[n * 3 + 1] = g; col[n * 3 + 2] = b;
+  }
+  tgeo.attributes.color.needsUpdate = true;
+}
+
+/* textures */
+function tex(draw, w = 128, h = 128) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+const glowTex = tex((g, w) => { const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(.25, "rgba(255,255,255,.55)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, w, w); });
+const fogTex = tex((g, w) => { for (let i = 0; i < 9; i++) { const x = w * (.34 + .32 * hsh(i, 1)), y = w * (.38 + .24 * hsh(i, 2)), rr = w * (.14 + .1 * hsh(i, 3)); const r = g.createRadialGradient(x, y, 0, x, y, rr); r.addColorStop(0, "rgba(255,255,255,.42)"); r.addColorStop(.5, "rgba(255,255,255,.16)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, w, w); } }, 256, 256);
+const beamTex = tex((g, w, h) => { const r = g.createLinearGradient(0, 0, 0, h); r.addColorStop(0, "rgba(255,255,255,0)"); r.addColorStop(.55, "rgba(255,255,255,.35)"); r.addColorStop(1, "rgba(255,255,255,1)"); g.fillStyle = r; g.fillRect(0, 0, w, h); }, 8, 128);
+
+/* stars */
+{ const n = 700, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = hsh(i, 5) * Math.PI * 2, e = .06 + hsh(i, 9) * 1.3, R = 1400; p[i * 3] = Math.cos(a) * Math.cos(e) * R; p[i * 3 + 1] = Math.sin(e) * R; p[i * 3 + 2] = Math.sin(a) * Math.cos(e) * R; }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  var stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: .9, fog: false, depthWrite: false })); scene.add(stars); }
+
+/* rivers: every Blocks link, draped on the terrain, flowing blocker → dependant (always downhill: a blocker's blast radius is larger) */
+const hex = h => { const c = parseInt(h.slice(1), 16); return [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255]; };
+const RC = { dry: [...hex("#9fb8e6"), .5], flow: [...hex("#5fd4ff"), .95], calm: [...hex("#ffe29a"), .5], up: [...hex("#ff7ad9"), 1], down: [...hex("#5fd4ff"), 1], dim: [...hex("#8fa6cc"), .05], crit: [...hex("#d9bcff"), 1], critGlow: [...hex("#a070ff"), .34] };
+function buildRibbons(links, width, lift) {
+  const vp = [], vt = [], vs = [], ranges = [], ix = [];
+  links.forEach(([a, b]) => {
+    const A = P[a], B = P[b], dx = B.x - A.x, dz = B.z - A.z, len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len, nx = -uz, nz = ux;
+    const s0 = A.rT * .7, s1 = len - B.rT * .7, L = s1 - s0, N = Math.max(8, Math.ceil(L / .8));
+    const bend = (hsh1(a + b) - .5) * Math.min(9, len * .14) * (cpLink.has(a + ">" + b) ? 0 : 1);
+    const start = vp.length / 3, pts = [];
+    for (let i = 0; i <= N; i++) { const t = i / N, s = s0 + L * t, o = Math.sin(Math.PI * t) * bend; pts.push([A.x + ux * s + nx * o, A.z + uz * s + nz * o]); }
+    let acc = 0;
+    for (let i = 0; i <= N; i++) {
+      const p = pts[i], q0 = pts[Math.max(0, i - 1)], q1 = pts[Math.min(N, i + 1)]; let tx = q1[0] - q0[0], tz = q1[1] - q0[1]; const tl = Math.hypot(tx, tz); tx /= tl; tz /= tl;
+      const px = -tz * width / 2, pz = tx * width / 2;
+      const y = Math.max(H(p[0], p[1]), H(p[0] + px, p[1] + pz), H(p[0] - px, p[1] - pz)) + lift;
+      if (i) acc += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
+      vp.push(p[0] + px, y, p[1] + pz, p[0] - px, y, p[1] - pz); vt.push(acc, acc); vs.push(1, -1);
+      if (i) { const k = start + i * 2; ix.push(k - 2, k - 1, k, k, k - 1, k + 1); }
+    }
+    ranges.push([start, (N + 1) * 2]);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(vp, 3));
+  g.setAttribute("aT", new THREE.Float32BufferAttribute(vt, 1));
+  g.setAttribute("aSide", new THREE.Float32BufferAttribute(vs, 1));
+  g.setAttribute("aCol", new THREE.BufferAttribute(new Float32Array(vp.length / 3 * 4), 4));
+  g.setIndex(ix);
+  return { g, ranges };
+}
+const uTime = { value: 0 };
+const ribbonMat = (additive, speed, freq) => new THREE.ShaderMaterial({
+  uniforms: { uTime, uSpeed: { value: speed }, uFreq: { value: freq } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  vertexShader: `attribute float aT; attribute float aSide; attribute vec4 aCol; varying float vT; varying float vS; varying vec4 vC;
+    void main(){ vT=aT; vS=aSide; vC=aCol; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `uniform float uTime; uniform float uSpeed; uniform float uFreq; varying float vT; varying float vS; varying vec4 vC;
+    void main(){ float edge=1.0-smoothstep(0.45,1.0,abs(vS)); float w=fract(vT*uFreq-uTime*uSpeed);
+      float pulse=smoothstep(0.0,0.12,w)*(1.0-smoothstep(0.12,0.75,w));
+      gl_FragColor=vec4(vC.rgb*(0.75+0.7*pulse), vC.a*edge*(0.4+0.8*pulse)); }` });
+const riverLinks = LINKS.filter(([a, b]) => !cpLink.has(a + ">" + b));
+const critLinks = CP.slice(1).map((k, i) => [CP[i], k]);
+const riv = buildRibbons(riverLinks, .85, .32);
+const rivers = new THREE.Mesh(riv.g, ribbonMat(false, .5, .15)); rivers.renderOrder = 2; scene.add(rivers);
+const tr = buildRibbons(critLinks, 1.3, .5), trG = buildRibbons(critLinks, 5.2, .42);
+const trail = new THREE.Mesh(tr.g, ribbonMat(true, .9, .11)), trailGlow = new THREE.Mesh(trG.g, ribbonMat(true, .9, .11));
+trail.renderOrder = 4; trailGlow.renderOrder = 3; scene.add(trailGlow, trail);
+function paint(rb, i, c, mul = 1) { const a = rb.g.attributes.aCol.array, [s, n] = rb.ranges[i]; for (let v = s; v < s + n; v++) { a[v * 4] = c[0]; a[v * 4 + 1] = c[1]; a[v * 4 + 2] = c[2]; a[v * 4 + 3] = c[3] * mul; } }
+
+/* per-ticket furniture */
+const STC = { ready: C("#5df2a6"), blocked: C("#93a4c4"), held: C("#ff5d6c"), sim: C("#ff9d3c"), done: C("#ffd76a") };
+const HC = { up: C("#ff7ad9"), down: C("#5fd4ff"), self: C("#ffffff") };
+const obj = {};
+const pickables = [];
+const anims = [];
+const rock = new THREE.MeshStandardMaterial({ color: C("#2b3142"), flatShading: true, roughness: 1 });
+function makeRig(s) {
+  const g = new THREE.Group();
+  const orange = new THREE.MeshBasicMaterial({ color: 0xffa23c, wireframe: true, fog: false });
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(2.6, .25, 2.6), rock));
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(.14, 1.05, 4.4, 4, 3, true), orange); tower.position.y = 2.3; tower.rotation.y = Math.PI / 4; g.add(tower);
+  const drill = new THREE.Mesh(new THREE.CylinderGeometry(.13, .13, 4.2, 5), new THREE.MeshBasicMaterial({ color: 0xffe2b0, fog: false })); drill.position.y = 2; g.add(drill);
+  const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb060, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); lamp.position.y = 4.9; lamp.scale.setScalar(4.5); g.add(lamp);
+  g.scale.setScalar(s);
+  anims.push(t => { if (!g.visible) return; drill.position.y = 2 + Math.sin(t * 5) * .45; drill.rotation.y = t * 9; lamp.material.opacity = .65 + .35 * Math.sin(t * 6); });
+  return g;
+}
+function makeCamp(s, flag) {
+  const g = new THREE.Group();
+  const canvasM = new THREE.MeshStandardMaterial({ color: 0xd97a22, emissive: 0xb8560f, emissiveIntensity: .9, flatShading: true });
+  [[-.9, .3, 0], [.8, -.5, .9], [.5, .9, -.6]].forEach(([x, z, r]) => { const t = new THREE.Mesh(new THREE.ConeGeometry(.85, 1.25, 4), canvasM); t.position.set(x, .62, z); t.rotation.y = r; g.add(t); });
+  const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff8a30, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); fire.position.set(0, .7, -.1); fire.scale.setScalar(3.6); g.add(fire);
+  if (flag) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 3.4, 4), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false })); pole.position.set(0, 1.7, -1.1); g.add(pole);
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(1.3, .8), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, fog: false })); f.position.set(.68, 2.95, -1.1); g.add(f); }
+  g.scale.setScalar(s);
+  anims.push(t => { if (g.visible) fire.material.opacity = .7 + .3 * Math.sin(t * 11 + s * 9) * Math.sin(t * 7.3); });
+  return g;
+}
+function makeFlag() {
+  const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: 0xffd76a, side: THREE.DoubleSide, fog: false });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 3.2, 4), m); pole.position.y = 1.6; g.add(pole);
+  const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(1.5, .45); sh.lineTo(0, .9);
+  const f = new THREE.Mesh(new THREE.ShapeGeometry(sh), m); f.position.set(.05, 2.25, 0); g.add(f);
+  const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffd76a, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .7 })); gl.position.y = 1.2; gl.scale.setScalar(7); g.add(gl);
+  return g;
+}
+function makeGate(open) {
+  const g = new THREE.Group();
+  [-2.1, 2.1].forEach(z => { const p = new THREE.Mesh(new THREE.BoxGeometry(1.6, 6.6, 1.5), rock); p.position.set(0, 3.3, z); g.add(p); });
+  const lint = new THREE.Mesh(new THREE.BoxGeometry(1.4, .9, 5.9), rock); lint.position.y = 6.9; g.add(lint);
+  const bm = new THREE.MeshBasicMaterial({ color: open ? 0x5df2a6 : 0xff4658, fog: false });
+  const bars = new THREE.Group();
+  for (let i = -2; i <= 2; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.11, .11, 6.2, 5), bm); b.position.set(0, 3.1, i * .62); bars.add(b); }
+  [1.6, 4.6].forEach(y => { const b = new THREE.Mesh(new THREE.BoxGeometry(.16, .22, 2.9), bm); b.position.y = y; bars.add(b); });
+  g.add(bars);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: open ? 0x5df2a6 : 0xff4658, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .8 })); glow.position.y = 3.4; glow.scale.setScalar(13); g.add(glow);
+  g.userData = { bars, bm, glow, set(o) { bars.position.y = o ? 5.4 : 0; bars.scale.y = o ? .25 : 1; bm.color.set(o ? 0x5df2a6 : 0xff4658); glow.material.color.set(o ? 0x5df2a6 : 0xff4658); glow.material.opacity = o ? .35 : .8; } };
+  g.userData.set(open);
+  return g;
+}
+PK.forEach((p, i) => {
+  const o = obj[p.k] = { fog: 0, fogT: 0, beam: 0, beamT: 0 };
+  o.ring = new THREE.Mesh(new THREE.RingGeometry(p.rT * .86, p.rT * 1.06, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .95, side: THREE.DoubleSide, fog: false, depthWrite: false }));
+  o.ring.position.set(p.x, p.h + .14, p.z); o.ring.renderOrder = 5; scene.add(o.ring);
+  o.beamM = new THREE.MeshBasicMaterial({ map: beamTex, color: 0x5df2a6, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  o.beamMesh = new THREE.Mesh(new THREE.CylinderGeometry(.2, .85, 28, 10, 1, true), o.beamM); o.beamMesh.position.set(p.x, p.h + 14, p.z); o.beamMesh.renderOrder = 6; scene.add(o.beamMesh);
+  o.glowM = new THREE.SpriteMaterial({ map: glowTex, color: 0x5df2a6, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const gs = new THREE.Sprite(o.glowM); gs.position.set(p.x, p.h + .9, p.z); gs.scale.setScalar(p.rT * 3.6 + 4); gs.renderOrder = 6; scene.add(gs); o.glow = gs;
+  if (by[p.k].state !== "ready") {                       // every ticket that starts under fog
+    o.fogM = new THREE.SpriteMaterial({ map: fogTex, color: held[p.k] ? 0xe08a98 : 0xa9bbe0, transparent: true, opacity: 0, depthWrite: false, fog: false });
+    o.puffs = [];
+    for (let q = 0; q < 6; q++) { const a = hsh(i, q) * 6.283, r = q === 0 ? 0 : p.rT + 1 + hsh(i, q + 9) * p.rB * .55, y = q === 0 ? p.h * .55 + 1 : .8 + hsh(i, q + 20) * Math.min(p.h * .5, 5);
+      const s = new THREE.Sprite(o.fogM); s.position.set(p.x + Math.cos(a) * r, y, p.z + Math.sin(a) * r); const sc = (q === 0 ? 1.25 : 1) * (p.rB * 1.7 + 10 + hsh(i, q + 30) * 6); s.scale.set(sc, sc * .6, 1); s.renderOrder = 7;
+      s.userData = { x: s.position.x, ph: hsh(i, q + 40) * 6.283 }; scene.add(s); o.puffs.push(s); }
+  }
+  const pm = new THREE.Mesh(new THREE.CylinderGeometry(p.rT + 1.6, p.rT + 3 + p.h * .12, p.h + 3.5, 10), new THREE.MeshBasicMaterial({ visible: false }));
+  pm.position.set(p.x, (p.h + 3.5) / 2, p.z); pm.userData.key = p.k; scene.add(pm); pickables.push(pm);
+});
+const gate = makeGate(false); gate.position.set(GATE.x, H(GATE.x, GATE.z) - .3, GATE.z); scene.add(gate);
+const doneOut = data.outside.find(o => o.statusCategory === "done" && T.some(t => (t.blockedBy || []).includes(o.key)));
+let gate2 = null, gate2P = null;
+if (doneOut) { const dep = P[T.find(t => t.blockedBy.includes(doneOut.key)).key]; gate2P = { x: dep.x - dep.rB - 1.5, z: dep.z - 3 }; gate2 = makeGate(true); gate2.scale.setScalar(.62); gate2.position.set(gate2P.x, H(gate2P.x, gate2P.z) - .2, gate2P.z); scene.add(gate2); }
+function need(o, kind, p, flag) { const key = kind + (flag ? "F" : ""); if (!o[key]) { const s = Math.max(.72, p.rT / 3.2); o[key] = kind === "rig" ? makeRig(s) : kind === "camp" ? makeCamp(s * 1.15, flag) : makeFlag(); o[key].position.set(p.x, p.h + .1, p.z); scene.add(o[key]); } return o[key]; }
+
+/* ───────────── HTML labels ───────────── */
+const labelsEl = $("labels"), labels = [];
+function addLabel(el, x, y, z, pr, geo = false) { labelsEl.appendChild(el); const L = { el, pos: new THREE.Vector3(x, y, z), pr, geo, w: 0, h: 0, on: null }; labels.push(L); return L; }
+PK.forEach(p => {
+  const a = document.createElement("a"); a.className = "lbl"; a.dataset.key = p.k; a.href = by[p.k].url || jira(p.k); a.target = "_blank"; a.rel = "noopener";
+  a.innerHTML = `<b>${p.k}</b>`;
+  if (cpSet.has(p.k)) a.classList.add("crit");
+  obj[p.k].label = addLabel(a, p.x, p.h + 1.4, p.z, 0);
+  a.addEventListener("mouseenter", () => setHover(p.k)); a.addEventListener("mouseleave", () => setHover(null));
+  a.addEventListener("focus", () => setHover(p.k)); a.addEventListener("blur", () => setHover(null));
+});
+const gateA = document.createElement("a"); gateA.className = "lbl gate"; gateA.href = jira(HOLDKEY); gateA.target = "_blank"; gateA.rel = "noopener";
+const gateL = addLabel(gateA, GATE.x, H(GATE.x, GATE.z) + 8.2, GATE.z, 90);
+if (gate2) { const a = document.createElement("a"); a.className = "lbl gate open"; a.href = jira(doneOut.key); a.target = "_blank"; a.rel = "noopener"; a.innerHTML = `<b>${doneOut.key}</b><i>SAMPLE · outside · Done · pass open</i>`; addLabel(a, gate2P.x, H(gate2P.x, gate2P.z) + 5.2, gate2P.z, 12); }
+for (let w = 1; w <= 7; w++) { const d = document.createElement("div"); d.className = "geo"; d.textContent = "WAVE " + w; addLabel(d, (w - 4) * WX, 1, zMax + 21, 0, true); }
+Object.entries(EPIC).forEach(([k, e]) => { const a = document.createElement("a"); a.className = "geo epic"; a.href = e.url; a.target = "_blank"; a.rel = "noopener"; const n = T.filter(t => t.epic === k).length;
+  a.textContent = `${e.name.toUpperCase()} RANGE · ${k} · ${n}`; a.classList.add("r"); addLabel(a, GX1 - 6, 2, k === "KTL-90" ? MQ0 * SZ + 4 : zMin - 14, 0, true); });
+
+/* ───────────── camera, controls ───────────── */
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = !reduced; controls.dampingFactor = .09; controls.maxPolarAngle = Math.PI * .48; controls.minDistance = 14; controls.maxDistance = 520; controls.zoomSpeed = .9; controls.panSpeed = .9;
+const CZ = (zMin + zMax) / 2;
+const VIEW_ALL = { p: new THREE.Vector3(-8, 156, CZ + 252), t: new THREE.Vector3(2, 0, CZ + 15) };
+camera.position.copy(VIEW_ALL.p); controls.target.copy(VIEW_ALL.t);
+let tween = null, tourId = 0, camDirty = true;
+const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+function flyTo(p, t, dur = 1.8) {
+  return new Promise(res => {
+    if (tween) tween.res();
+    if (reduced || dur <= 0) { camera.position.copy(p); controls.target.copy(t); tween = null; camDirty = true; return res(); }
+    tween = { p0: camera.position.clone(), t0: controls.target.clone(), p1: p.clone(), t1: t.clone(), dur, el: 0, res };
+  });
+}
+function flyCurve(cp, ct, dur) {
+  return new Promise(res => { if (tween) tween.res(); tween = { cp, ct, dur, el: 0, res }; });
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function cancelTour() { tourId++; if (tween) { tween.res(); tween = null; } $("caption").hidden = true; document.querySelectorAll("#bar button[id^=t-]").forEach(b => b.setAttribute("aria-pressed", "false")); }
+function caption(n, html) { const c = $("caption"); c.innerHTML = `<span class="n">${n}</span>${html}`; c.hidden = false; }
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const top = k => V(P[k].x, P[k].h, P[k].z);
+
+async function tourAll() {
+  cancelTour(); const id = tourId; $("t-all").setAttribute("aria-pressed", "true");
+  const s = ST, n = c => T.filter(t => s[t.key].s === c).length;
+  caption("Whole factory", `${T.length} tickets as peaks, wave 1 in the west to wave 7 in the east. Height is blast radius: ${kA(CP[0])} is the tallest because ${blast(CP[0])} tickets wait on it. ` +
+    (step === 0 ? `<span class="c-ready">${data.counts.ready} beacons</span> are ready, <span class="c-blocked">${data.counts.blocked} sit under fog</span>.` : `${n("done")} summited, ${n("sim")} being drilled, ${n("blocked")} under fog <span class="pill sim">SIMULATED</span>.`));
+  await flyTo(VIEW_ALL.p, VIEW_ALL.t, 2.2);
+  await wait(7000); if (id === tourId) cancelTour();
+}
+async function tourRidge() {
+  cancelTour(); const id = tourId; $("t-ridge").setAttribute("aria-pressed", "true");
+  const honest = maxPts > cpPts ? ` By points it is ${cpPts} pt; the chains ending at ${maxPtEnds.map(k => kA(k)).join(", ")} are ${maxPts} pt, so this ridge is the longest by count, not by weight.` : ` It is also the heaviest by points (${cpPts} pt).`;
+  caption("Critical ridge", `<span class="c-crit">◆</span> ${CP.map(k => kA(k)).join(" → ")}: ${CP.length} tickets, the longest chain by ticket count.${honest}`);
+  const side = { p: V(0, 74, 160), t: V(2, 6, 0) };
+  if (reduced) { await flyTo(side.p, side.t, 0); await wait(12000); if (id === tourId) cancelTour(); return; }
+  const a = top(CP[0]);
+  await flyTo(V(a.x - 30, a.y + 14, a.z + 26), a, 1.8); if (id !== tourId) return;
+  const cps = [camera.position.clone()], cts = [a.clone()];
+  CP.forEach((k, i) => { const p = top(k), nx = top(CP[Math.min(CP.length - 1, i + 1)]); cps.push(V(p.x - 15, p.y + 9, p.z + 19)); cts.push(i < CP.length - 1 ? nx : p); });
+  cps.push(side.p.clone()); cts.push(side.t.clone());
+  await flyCurve(new THREE.CatmullRomCurve3(cps, false, "centripetal"), new THREE.CatmullRomCurve3(cts, false, "centripetal"), 15); if (id !== tourId) return;
+  await wait(6000); if (id === tourId) cancelTour();
+}
+async function tourStuck() {
+  cancelTour(); setStep(0); stopPlay(); const id = tourId; $("t-stuck").setAttribute("aria-pressed", "true");
+  const hk = HP.k, gx = GATE.x, gy = H(GATE.x, GATE.z);
+  const waiting = Object.entries(simT).filter(([, s]) => STN[s.station]?.gate === "human");
+  const stops = [
+    { p: V(gx - 27, gy + 13, HP.z + 21), t: V(gx + 5, gy + 3, HP.z), n: "What's stuck · 1 of 3 · SAMPLE",
+      h: `<span class="pill real">SAMPLE</span> ${kA(hk, "c-held")} sits behind a closed pass. The gate is ${kA(HOLDKEY, "c-held")}: “${esc(held[hk].reason)}”. It is a people agreement, still open in the tracker. <b>Whose move: the Kettle Owners' Council.</b>` },
+    ...waiting.map(([k, s]) => ({ p: V(P[k].x - 16, P[k].h + 12, P[k].z + 24), t: top(k), n: "What's stuck · 2 of 3 · SIMULATED",
+      h: `<span class="pill sim">SIMULATED</span> ${kA(k, "c-sim")} is camped at ${STN[s.station].name} with a white flag up: ${esc(s.detail.toLowerCase())}, for ${esc(s.since)}. <b>Whose move: a human approver.</b>` })),
+    { p: V(102, 74, CZ + 128), t: V(8, 0, CZ), n: "What's stuck · 3 of 3 · SAMPLE",
+      h: `<span class="pill real">SAMPLE</span> The other ${data.counts.blocked - 1} peaks under fog wait only on their blockers. The fog lifts fastest from the west: ${kA(CP[0])} alone holds back ${blast(CP[0])} tickets. <b>Whose move: the factory's, starting with the ${data.counts.ready} beacons.</b>` },
+  ];
+  for (const s of stops) { caption(s.n, s.h); await flyTo(s.p, s.t, 2.4); if (id !== tourId) return; await wait(6500); if (id !== tourId) return; }
+  cancelTour();
+}
+$("t-all").onclick = tourAll; $("t-ridge").onclick = tourRidge; $("t-stuck").onclick = tourStuck;
+
+/* fly mode */
+const keys = new Set(), FLY = ["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright"];
+addEventListener("keydown", e => { if (e.target.closest?.("input,button,a,summary") || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase(); if (k === "escape") { select(null); cancelTour(); } if (FLY.includes(k)) { keys.add(k); e.preventDefault(); cancelTour(); } if (e.key === "Shift") keys.add("shift"); });
+addEventListener("keyup", e => { keys.delete(e.key.toLowerCase()); if (e.key === "Shift") keys.delete("shift"); });
+addEventListener("blur", () => keys.clear());
+const fwd = new THREE.Vector3(), right = new THREE.Vector3(), mv = new THREE.Vector3();
+function fly(dt) {
+  if (!keys.size || (keys.size === 1 && keys.has("shift"))) return;
+  camera.getWorldDirection(fwd); right.crossVectors(fwd, camera.up).normalize(); mv.set(0, 0, 0);
+  if (keys.has("w") || keys.has("arrowup")) mv.add(fwd); if (keys.has("s") || keys.has("arrowdown")) mv.sub(fwd);
+  if (keys.has("d") || keys.has("arrowright")) mv.add(right); if (keys.has("a") || keys.has("arrowleft")) mv.sub(right);
+  if (keys.has("e")) mv.y += 1; if (keys.has("q")) mv.y -= 1;
+  if (!mv.lengthSq()) return;
+  mv.normalize().multiplyScalar((keys.has("shift") ? 130 : 55) * dt);
+  camera.position.add(mv); controls.target.add(mv);
+}
+function clampCam() {
+  const p = camera.position; p.x = Math.min(GX1 + 260, Math.max(GX0 - 260, p.x)); p.z = Math.min(GZ1 + 300, Math.max(GZ0 - 260, p.z));
+  const g = (p.x > GX0 && p.x < GX1 && p.z > GZ0 && p.z < GZ1 ? Math.max(H(p.x, p.z), -.78) : -.78) + 2.5; if (p.y < g) p.y = g;
+}
+canvas.addEventListener("pointerdown", () => { cancelTour(); canvas.focus({ preventScroll: true }); });
+canvas.addEventListener("wheel", cancelTour, { passive: true });
+
+/* ───────────── picking, hover, selection ───────────── */
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+let hover = null, selected = null, down = null, ptrEvt = null, lastPtr = null;
+function pickAt(e) { const r = canvas.getBoundingClientRect(); ptr.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, camera); const h = ray.intersectObjects(pickables, false)[0]; return h ? h.object.userData.key : null; }
+canvas.addEventListener("pointermove", e => { ptrEvt = e; lastPtr = e; });
+canvas.addEventListener("pointerleave", () => { ptrEvt = null; lastPtr = null; setHover(null); });
+canvas.addEventListener("pointerdown", e => down = { x: e.clientX, y: e.clientY });
+canvas.addEventListener("pointerup", e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && e.button === 0) select(pickAt(e), false); down = null; });
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[data-key]"); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault(); select(a.dataset.key, !a.classList.contains("lbl"));
+});
+function setHover(k) {
+  if (k === hover) return; hover = k; paintLinks(); styleLabels(); styleRings();
+  const tip = $("tip");
+  if (!k) { tip.hidden = true; return; }
+  const t = by[k];
+  tip.innerHTML = `<b>${k}</b> · ${t.points} pt · wave ${t.wave}<br>${esc(t.title)}<br><span style="color:var(--up)">▲ waits on ${UP[k].size} upstream</span> · <span style="color:var(--down)">▼ ${blast(k)} wait on it</span>`;
+  tip.hidden = false; placeTip();
+}
+function placeTip() {
+  const tip = $("tip"); if (tip.hidden) return; let x, y;
+  if (lastPtr) { x = lastPtr.clientX + 14; y = lastPtr.clientY + 14; } else { const L = obj[hover]?.label; if (!L) return; x = L.sx + L.w / 2 + 8; y = L.sy - 10; }
+  const w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.max(4, Math.min(innerWidth - w - 4, x)) + "px"; tip.style.top = Math.max(4, Math.min(innerHeight - h - 66, y)) + "px";
+}
+function select(k, flyThere = true) {
+  selected = k; styleLabels(); styleRings(); renderCard();
+  if (k && flyThere) { cancelTour(); const p = top(k), off = camera.position.clone().sub(controls.target); off.y = Math.max(off.y, 0); off.normalize(); off.y = Math.max(off.y, .42); off.normalize().multiplyScalar(62); flyTo(p.clone().add(off), p, 1.4); }
+}
+
+/* ───────────── apply state ───────────── */
+let step = 0, playT = 0, playing = false, dawn = 0, dawnT = 0;
+const stationName = s => s.station === "line" ? "in the line" : STN[s.station].name;
+function linkCol(a, b) {
+  if (hover) { const up = UP[hover], dn = DOWN[hover];
+    if ((b === hover || up.has(b)) && up.has(a)) return RC.up;
+    if ((a === hover || dn.has(a)) && dn.has(b)) return RC.down;
+    return RC.dim; }
+  const da = ST[a].s === "done", db = ST[b].s === "done";
+  return da && db ? RC.calm : da ? RC.flow : RC.dry;
+}
+function paintLinks() {
+  riverLinks.forEach(([a, b], i) => paint(riv, i, linkCol(a, b)));
+  critLinks.forEach(([a, b], i) => { const lit = !hover || linkCol(a, b) !== RC.dim; const c = hover && lit ? linkCol(a, b) : RC.crit; paint(tr, i, c, lit ? 1 : .18); paint(trG, i, hover && lit ? c : RC.critGlow, lit ? (hover ? .3 : 1) : .12); });
+  riv.g.attributes.aCol.needsUpdate = tr.g.attributes.aCol.needsUpdate = trG.g.attributes.aCol.needsUpdate = true;
+}
+function styleRings() {
+  const up = hover ? UP[hover] : null, dn = hover ? DOWN[hover] : null;
+  PK.forEach(p => { const o = obj[p.k], m = o.ring.material; let c = STC[ST[p.k].s], op = .95, sc = 1;
+    if (hover) { if (p.k === hover) { c = HC.self; sc = 1.35; } else if (up.has(p.k)) { c = HC.up; sc = 1.3; } else if (dn.has(p.k)) { c = HC.down; sc = 1.3; } else op = .22; }
+    if (p.k === selected) { c = HC.self; sc = 1.45; op = 1; }
+    m.color.copy(c); m.opacity = op; o.ring.scale.set(sc, 1, sc); });
+}
+function styleLabels() {
+  const up = hover ? UP[hover] : null, dn = hover ? DOWN[hover] : null;
+  PK.forEach(p => { const L = obj[p.k].label, cl = L.el.classList, s = ST[p.k];
+    ["s-ready", "s-blocked", "s-held", "s-sim", "s-done", "dim", "h-up", "h-down", "h-self", "sel"].forEach(c => cl.remove(c));
+    cl.add("s-" + s.s);
+    if (hover) cl.add(p.k === hover ? "h-self" : up.has(p.k) ? "h-up" : dn.has(p.k) ? "h-down" : "dim");
+    if (p.k === selected) cl.add("sel");
+    const base = s.s === "held" ? 70 : s.s === "sim" ? 62 : cpSet.has(p.k) ? 55 : s.s === "ready" ? 48 : s.s === "done" ? 18 : 24;
+    L.pr = (p.k === selected || p.k === hover ? 1000 : hover && (up.has(p.k) || dn.has(p.k)) ? 500 : 0) + base + blast(p.k) * .6; });
+  camDirty = true;
+}
+function applyState() {
+  ST = stateAt(step);
+  const projMode = step > 0;
+  PK.forEach(p => { const o = obj[p.k], s = ST[p.k], L = o.label;
+    o.fogT = s.fog * (s.s === "held" ? .95 : .85); o.beamT = s.s === "ready" ? 1 : 0;
+    const sim = s.s === "sim", st = s.station;
+    const wantRig = sim && (st === "build" || st === "verify" || st === "line"), wantCamp = sim && !wantRig, flag = wantCamp && STN[st]?.gate === "human";
+    if (wantRig) need(o, "rig", p); if (wantCamp) need(o, "camp", p, flag); if (s.s === "done") need(o, "flag", p);
+    if (o.rig) o.rig.visible = wantRig; if (o.camp) o.camp.visible = wantCamp && !flag; if (o.campF) o.campF.visible = wantCamp && flag; if (o.flag) o.flag.visible = s.s === "done";
+    let badge = "";
+    if (sim && !projMode) { const x = simT[p.k]; badge = `SIMULATED · ${STN[st].name}${x.round > 1 ? " r" + x.round : ""}${STN[st].gate === "human" ? " · human, " + x.since : ""}`; }
+    else if (sim) badge = "SIMULATED · drilling";
+    else if (s.s === "held") badge = "SAMPLE hold · " + held[p.k].by;
+    else if (s.s === "done") badge = "summited";
+    const html = `<b>${p.k}</b>` + (badge ? `<i>${badge}</i>` : "");
+    if (L.html !== html) { L.el.innerHTML = L.html = html; L.w = 0; }
+    L.pos.y = p.h + (sim ? 5.4 * Math.max(.72, p.rT / 3.2) + .6 : s.s === "done" ? 4.2 : 1.4);
+  });
+  gate.userData.set(projMode);
+  gateA.classList.toggle("open", projMode);
+  const gh = projMode ? `<b>${HOLDKEY}</b><i>SIMULATED: assumed agreed by ${fmt(addWd(0))}</i>` : `<b>${HOLDKEY}</b><i>SAMPLE hold · pass closed</i>`;
+  if (gateL.html !== gh) { gateA.innerHTML = gateL.html = gh; gateL.w = 0; }
+  recolor(); paintLinks(); styleLabels(); styleRings(); renderReport(); renderWhen(); renderCard();
+  dawnT = projMode ? T.filter(t => ST[t.key].s === "done").reduce((s, t) => s + t.points, 0) / T.reduce((s, t) => s + t.points, 0) : 0;
+}
+function setStep(s) { s = Math.max(0, Math.min(NSTEP, Math.round(s))); if (s === step && ST) { $("time").value = s; return; } step = s; $("time").value = s; applyState(); }
+
+/* ───────────── HUD ───────────── */
+const readAt = new Date(data.readAt);
+const fmtRead = readAt.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
+const statuses = [...new Set(T.map(t => t.status))];
+$("real").innerHTML = `<span class="pill real">SAMPLE</span> made-up data: ${statuses.length === 1 ? `all ${T.length} are “${esc(statuses[0])}” in the sample tracker` : `${T.length} tickets in the sample tracker`}, as of ${fmtRead} · ${data.counts.ready} ready · ${data.counts.blocked} blocked<span class="wide"> · nothing has started. Rigs, camps and the time slider are <span class="pill sim">SIMULATED</span></span>`;
+const keysOf = (c, cls) => { const ks = T.filter(t => ST[t.key].s === c).map(t => t.key); return ks.length ? ks.map(k => kA(k, cls)).join(" ") : "<small>none</small>"; };
+const LEGEND = `<details id="lg"><summary>How to read the land</summary><ul id="legend">
+  <li><span>▲</span><span><b>Height = blast radius</b>: tickets waiting on it, transitively. One contour per ticket, bold every 5.</span></li>
+  <li><span class="sw" style="border:2px solid #fff"></span><span><b>Summit ring = story points</b>; its colour is the state.</span></li>
+  <li><span>↔</span><span>West to east: wave 1 to 7. Across the water: Voice.</span></li>
+  <li><span class="c-crit">◆</span><span><b class="c-crit">Glowing crest</b>: critical path, longest by ticket count${maxPts > cpPts ? ` (${cpPts} pt; ${maxPtEnds.length} other chains reach ${maxPts} pt)` : ""}.</span></li>
+  <li><span style="color:var(--down)">≈</span><span>Streams run downhill, blocker to dependant.</span></li>
+  <li><span class="sw" style="background:var(--ready)"></span><span><b class="c-ready">Beacon</b> ready · <b class="c-blocked">fog</b> blocked, thins as blockers ship.</span></li>
+  <li><span class="sw" style="background:var(--sim)"></span><span><b class="c-sim">Rig or camp</b>: in a station, SIMULATED. White flag: a human gate.</span></li>
+  <li><span class="sw" style="background:var(--held)"></span><span><b class="c-held">Red gate</b>: the SAMPLE hold, ${HOLDKEY}.</span></li>
+  <li><span class="sw" style="background:var(--done)"></span><span><b class="c-done">Gold flag</b>: summited (SIMULATED); the sky dawns as points ship.</span></li>
+</ul></details>`;
+let legendOpen = innerHeight >= 740;
+function renderReport() {
+  const el = $("report"); const lg = el.querySelector("#lg"); if (lg) legendOpen = lg.open;
+  const hk = HP.k;
+  if (step === 0) {
+    const human = Object.entries(simT).filter(([, s]) => STN[s.station]?.gate === "human");
+    const inLine = Object.entries(simT).map(([k, s]) => `${kA(k, "c-sim")} <small>${STN[s.station].name}${s.round > 1 ? " r" + s.round : ""}</small>`).join(" · ");
+    el.innerHTML = `<h2>Field report <span>today</span></h2><dl>
+      <div><dt class="c-held">What's stuck</dt><dd>${kA(hk, "c-held")} behind gate ${kA(HOLDKEY, "c-held")} <span class="pill real">SAMPLE</span><br><small>a people agreement, still open. ${data.counts.blocked - 1} more under fog<span class="opt"> wait only on blockers</span>.</small></dd></div>
+      <div><dt class="c-ready">What's next</dt><dd>${keysOf("ready", "c-ready")}<small class="opt"><br>beacons lit, nothing in the way</small></dd></div>
+      <div><dt class="c-sim">In the line <span class="pill sim">SIMULATED</span></dt><dd>${inLine}</dd></div>
+      <div><dt>Whose move</dt><dd>Kettle Owners' Council: agree ${kA(HOLDKEY, "c-held")} <span class="pill real">SAMPLE</span><br>A human: approve ${human.map(([k, s]) => `${kA(k, "c-sim")}, waiting ${esc(s.since)}`).join("; ")} <span class="pill sim">SIMULATED</span></dd></div>
+      <div><dt class="c-done">When we finish</dt><dd><b>${FINISH}</b> <span class="pill sim">SIMULATED</span><br><small>${proj.daysPerPoint} working day per point, at most ${proj.maxParallel} agents, from ${fmt(addWd(0))}.<span class="opt"> Drag the slider.</span></small></dd></div></dl>${LEGEND}`;
+  } else {
+    const t = (step - 1) * Q, nDone = T.filter(x => ST[x.key].s === "done"), pts = nDone.reduce((s, x) => s + x.points, 0), all = T.reduce((s, x) => s + x.points, 0), nFog = T.filter(x => ST[x.key].s === "blocked").length;
+    el.innerHTML = `<h2>Field report <span class="pill sim">SIMULATED</span></h2><dl>
+      <div><dt class="c-done">Summited</dt><dd><b>${nDone.length} of ${T.length}</b> tickets · ${pts} of ${all} pt</dd></div>
+      <div><dt class="c-sim">Drilling now (at most ${proj.maxParallel})</dt><dd>${keysOf("sim", "c-sim")}</dd></div>
+      <div><dt class="c-ready">What's next</dt><dd>${keysOf("ready", "c-ready")}<br><small>${T.some(x => ST[x.key].s === "ready") ? "ready, waiting for a free agent" : "nothing is waiting for an agent"}</small></dd></div>
+      <div><dt class="c-blocked">What's stuck</dt><dd>${nFog ? `${nFog} under fog, waiting on blockers` : "nothing"}<br><small>Assumes ${kA(HOLDKEY, "c-held")} is agreed by ${fmt(addWd(0))}; in the tracker it is still open, so ${kA(hk, "c-held")} is really held.</small></dd></div>
+      <div><dt class="c-done">When we finish</dt><dd><b>${FINISH}</b>${t >= SCH.end - 1e-9 ? " · all summited" : ""}<br><small>${proj.daysPerPoint} working day per point, at most ${proj.maxParallel} agents, weekdays only.</small></dd></div></dl>${LEGEND}`;
+  }
+  el.querySelector("#lg").open = legendOpen;
+}
+function renderWhen() {
+  const w = $("when");
+  if (step === 0) w.innerHTML = `<b>Today · SAMPLE</b>slide for the <span class="c-sim">SIMULATED</span> projection`;
+  else { const t = (step - 1) * Q, d = t >= SCH.end - 1e-9 ? endDay(SCH.end) : startDay(t);
+    w.innerHTML = `<b>${fmtY(d)}</b><span class="c-sim">SIMULATED</span> · finish ${fmt(endDay(SCH.end))}`; }
+  $("time").setAttribute("aria-valuetext", w.textContent);
+}
+function renderCard() {
+  const el = $("card"); if (!selected) { el.hidden = true; return; }
+  const k = selected, t = by[k], s = ST[k], sim = simT[k], h = held[k];
+  const real = `<span class="pill real">SAMPLE</span> ${esc(t.status)}`;
+  let station;
+  if (step === 0) station = sim ? `<span class="pill sim">SIMULATED</span> ${STN[sim.station].name}${sim.round > 1 ? ", round " + sim.round : ""}, ${esc(sim.since)}` : h ? "Held behind " + h.by : t.state === "ready" ? "Ready (beacon lit)" : "Ready station, blocked (under fog)";
+  else station = `<span class="pill sim">SIMULATED</span> ` + ({ done: "Summited (deployed)", sim: "In the line, Build to Deploy", ready: "Ready, waiting for an agent", blocked: "Blocked, under fog" })[s.s];
+  const outs = (t.blockedBy || []).filter(b => !inF.has(b));
+  const blk = [...par[k].map(b => kA(b, ST[b].s === "done" ? "c-done" : "")), ...outs.map(b => `<a class="k ${outside[b]?.statusCategory === "done" ? "c-done" : "c-held"}" href="${jira(b)}" target="_blank" rel="noopener">${b}</a> <small>(outside, ${esc(outside[b]?.status || "?")})</small>`)];
+  el.innerHTML = `<button class="x" aria-label="Close">×</button>
+    <a class="jira" href="${t.url || jira(k)}" target="_blank" rel="noopener">${k}</a>${t.critical ? ` <span class="c-crit" style="font:700 10px var(--mono)">◆ CRITICAL RIDGE</span>` : ""}
+    <h3>${esc(t.title)}</h3>
+    ${step === 0 && sim ? `<p class="note"><b>SIMULATED:</b> ${esc(sim.detail)}. Session: ${esc(sim.session)}.</p>` : ""}
+    ${h ? `<p class="note real"><b>SAMPLE hold:</b> waits on <a href="${jira(h.by)}" target="_blank" rel="noopener">${h.by}</a>, a people agreement: ${esc(h.reason)}.${step > 0 ? " The projection assumes it is agreed by " + fmt(addWd(0)) + "." : ""}</p>` : ""}
+    <div class="grid">
+      <span>Station</span><span>${station}</span>
+      <span>Tracker</span><span>${real}</span>
+      <span>Points</span><span>${t.points} pt${t.size ? " · " + esc(t.size) : ""} <small style="color:var(--dim)">(ring size)</small></span>
+      <span>Height</span><span>${blast(k)} ticket${blast(k) === 1 ? "" : "s"} wait on it <small style="color:var(--dim)">(blast radius)</small></span>
+      <span>Where</span><span><a href="${EPIC[t.epic].url}" target="_blank" rel="noopener">${esc(EPIC[t.epic].name)}</a> · wave ${t.wave}${t.tprd ? " · " + esc(t.tprd) : ""}</span>
+      <span>Plan</span><span><span class="pill sim">SIMULATED</span> ${fmt(startDay(SCH.S[k]))} → ${fmt(endDay(SCH.E[k]))}</span>
+    </div>
+    <h4>Acceptance criteria (${t.criteria.length})</h4><ol>${t.criteria.map(c => `<li>${esc(c)}</li>`).join("")}</ol>
+    <h4 style="color:var(--up)">▲ Waits on (${blk.length})</h4><div class="keys">${blk.join("") || "<small>nothing: a headwater</small>"}</div>
+    <h4 style="color:var(--down)">▼ Blocks directly (${kid[k].length})</h4><div class="keys">${kid[k].map(b => kA(b)).join("") || "<small>nothing: the stream ends here</small>"}</div>`;
+  el.hidden = false; el.querySelector(".x").onclick = () => select(null);
+}
+
+/* time controls */
+const timeEl = $("time"); timeEl.max = NSTEP;
+timeEl.addEventListener("input", () => { stopPlay(); cancelTour(); playT = Math.max(0, (+timeEl.value - 1) * Q); setStep(+timeEl.value); });
+function stopPlay() { playing = false; $("play").textContent = "▶ Play"; $("play").setAttribute("aria-pressed", "false"); }
+$("play").onclick = () => { if (playing) return stopPlay(); cancelTour(); if (step >= NSTEP) { playT = 0; setStep(1); } else playT = Math.max(0, (step - 1) * Q); playing = true; $("play").textContent = "❚❚ Pause"; $("play").setAttribute("aria-pressed", "true"); };
+
+/* ───────────── frame loop ───────────── */
+let cw = 0, ch = 0;
+function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (w === cw && h === ch || !w || !h) return; cw = w; ch = h; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); camera.aspect = w / h; const rp = $("report").getBoundingClientRect(), off = w >= 700 ? rp.right / 2 : 0; camera.setViewOffset(w, h, -off, -8, w, h); camera.updateProjectionMatrix(); camDirty = true; }
+new ResizeObserver(resize).observe(canvas);
+const pv = new THREE.Vector3(); let lastCam = "";
+function updateLabels() {
+  const shown = [];
+  const list = labels.slice().sort((a, b) => b.pr - a.pr);
+  for (const L of list) {
+    if (!L.w) { L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; }
+    pv.copy(L.pos).project(camera);
+    let on = pv.z > -1 && pv.z < 1 && Math.abs(pv.x) < 1.05 && Math.abs(pv.y) < 1.15;
+    L.sx = (pv.x * .5 + .5) * cw; L.sy = (-pv.y * .5 + .5) * ch;
+    if (on && L.geo && (L.sy > ch - 68 || L.sy < 50)) on = false;
+    if (on && !L.geo) { const sl = cw < 1000 ? 5 : 0, r = [L.sx - L.w / 2 - 2 + sl, L.sy - L.h - 11 + sl / 2, L.sx + L.w / 2 + 2 - sl, L.sy - sl];
+      if (L.pr < 400) for (const q of shown) if (r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]) { on = false; break; }
+      if (on) shown.push(r); }
+    if (on) L.el.style.transform = L.geo ? `translate(${L.sx.toFixed(1)}px,${L.sy.toFixed(1)}px) translate(${L.el.classList.contains('r') ? '-100%' : '-50%'},-50%)` : `translate(${L.sx.toFixed(1)}px,${(L.sy - 9).toFixed(1)}px) translate(-50%,-100%)`;
+    if (on !== L.on) { L.on = on; L.el.classList.toggle("off", !on); }
+    L.el.style.zIndex = L.geo ? 0 : Math.round(L.pr) + 1;
+  }
+}
+const nightTop = C("#a9c4ff"), dayTop = C("#fff0d0"), hemiN = C("#8fb0ff"), hemiD = C("#ffe4c4");
+let last = performance.now(), fps = 60, frames = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (now - last) / 1000); last = now; fps += (1 / Math.max(dt, .001) - fps) * .05; frames++;
+  resize();
+  if (playing) { playT += dt * (reduced ? 2.2 : 1.25); const s = Math.min(NSTEP, Math.floor(playT / Q + 1e-9) + 1); if (s !== step) setStep(s); if (s >= NSTEP) stopPlay(); }
+  if (tween) { tween.el += dt; const u = Math.min(1, tween.el / tween.dur);
+    if (tween.cp) { const e = u * u * (3 - 2 * u); camera.position.copy(tween.cp.getPoint(e)); controls.target.copy(tween.ct.getPoint(e)); }
+    else { const e = ease(u); camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); }
+    if (u >= 1) { const r = tween.res; tween = null; r(); } }
+  fly(dt); clampCam(); controls.update();
+  if (ptrEvt && !down) { setHover(pickAt(ptrEvt)); ptrEvt = null; placeTip(); }
+  const time = reduced ? 0 : now / 1000; uTime.value = time;
+  const kf = reduced ? 1 : Math.min(1, dt * 2.4);
+  dawn += (dawnT - dawn) * (reduced ? 1 : Math.min(1, dt * 1.5));
+  $("dawn").style.opacity = dawn.toFixed(3);
+  scene.fog.color.copy(NIGHT).lerp(DAWN, dawn); scene.fog.density = .0023 - dawn * .0006;
+  sun.color.copy(nightTop).lerp(dayTop, dawn); sun.intensity = 3.2 + dawn * 1.2; hemi.color.copy(hemiN).lerp(hemiD, dawn); hemi.intensity = 1.15 + dawn * .6; stars.material.opacity = .9 * (1 - dawn);
+  PK.forEach(p => { const o = obj[p.k];
+    o.fog += (o.fogT - o.fog) * kf; o.beam += (o.beamT - o.beam) * kf;
+    if (o.fogM) { o.fogM.opacity = o.fog; const vis = o.fog > .01; o.puffs.forEach(s => { s.visible = vis; if (vis && !reduced) s.position.x = s.userData.x + Math.sin(time * .22 + s.userData.ph) * 1.6; }); }
+    const pulse = reduced ? 1 : .78 + .22 * Math.sin(time * 2.4 + p.x);
+    o.beamM.opacity = o.beam * .85 * pulse; o.beamMesh.visible = o.beam > .01; o.glowM.opacity = o.beam * .8 * pulse; o.glow.visible = o.beam > .01; });
+  anims.forEach(f => f(time));
+  renderer.render(scene, camera);
+  const cs = camera.matrixWorld.elements.map(v => v.toFixed(2)).join();
+  if (camDirty || cs !== lastCam) { lastCam = cs; camDirty = false; updateLabels(); }
+}
+if (renderer) {
+  renderer.setClearColor(0x000000, 0);
+  resize(); applyState(); camera.updateMatrixWorld(); controls.update();
+  requestAnimationFrame(frame);
+} else { ST = stateAt(0); renderReport(); renderWhen(); }
+window.__terrain = { THREE, camera, controls, scene, renderer, P, get fps() { return fps; }, get frames() { return frames; }, get step() { return step; }, NSTEP, FINISH, setStep, select, setHover, blast, H,
+  buried: PK.filter(p => H(p.x, p.z) > p.h + .01).map(p => p.k) };
+</script>
+<div id="kc-sample" role="note">Sample data: Kettle Cloud is made up.</div></body>
+</html>
