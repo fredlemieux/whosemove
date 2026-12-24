@@ -65,6 +65,7 @@ async function open(system: Scheme, viewport = { width: 1180, height: 820 }) {
 /** Presses the theme button until it says `choice`. */
 async function choose(choice: Choice) {
   for (let presses = 0; presses < 3 && (await label()) !== `Theme: ${choice}`; presses++) await page.locator("#theme").click();
+  if ((await label()) !== `Theme: ${choice}`) throw new Error(`the theme button never reached "${choice}": it says "${await label()}"`);
 }
 
 /** The device's own theme changes while the page is open. The browser tells the page on its next frame. */
