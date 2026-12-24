@@ -1,0 +1,1286 @@
+<!doctype html>
+<html lang="en">
+<head><style>:root{--background:#0b0d12;--foreground:#e6e8ee;--card:#12151c;--card-foreground:#e6e8ee;--muted:#1b1f29;--muted-foreground:#8b93a7;--faint:#5b6275;--accent:#1b1f29;--accent-foreground:#e6e8ee;--border:#262b38;--primary:#7c9cff;--primary-foreground:#0b0d12;--secondary:#1b1f29;--secondary-foreground:#e6e8ee;--ring:#7c9cff;--success:#34d399;--warning:#fbbf24;--destructive:#f87171;--info:#22d3ee;--popover:#12151c;--popover-foreground:#e6e8ee;--highlight:#2a3350;--radius:10px;--font-mono:ui-monospace,monospace;--font-sans:-apple-system,system-ui,sans-serif;color-scheme:dark}body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans)}</style>
+<meta charset="utf-8">
+<script type="importmap">{"imports":{"conductor":"../conductor.js"}}</script>
+<title>Kettle Cloud Brew Scheduler: god's-eye view</title>
+<meta name="conductor-embed-aspect" content="16:9">
+<style>
+:root{
+  --line:light-dark(#0f8f84,#2dd4bf);
+  --human:light-dark(#d02a7a,#f472b6);
+  --gold:light-dark(#b7791f,#fbbf24);
+  --up:light-dark(#2563eb,#60a5fa);
+  --down:light-dark(#7c3aed,#a78bfa);
+  --gs:light-dark(#6d28d9,#a78bfa);
+  --held:var(--destructive);
+  --done:var(--success);
+  --ink2:var(--muted-foreground);
+  --hair:color-mix(in oklab,var(--muted-foreground) 40%,transparent);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto auto;overflow:hidden;font-size:13px;line-height:1.35}
+#bar{grid-row:1}#strip{grid-row:2}#stage{grid-row:3}#scrub{grid-row:4}#legend{grid-row:5}
+a{color:inherit}
+button{font:inherit;color:inherit}
+.mono{font-family:var(--font-mono)}
+
+/* ───────── chrome ───────── */
+#bar{display:flex;align-items:center;gap:12px;padding:6px 14px;border-bottom:1px solid var(--border);min-height:38px;white-space:nowrap;overflow:hidden}
+.t{display:none!important}
+@media (max-width:1500px){#legend .hint{display:none!important}}
+@media (max-width:1300px){.stats{display:none!important}}
+@media (max-width:1000px){#depth,.w{display:none!important}.t{display:inline-block!important}#legend span:nth-child(n+7){display:none}#strip{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr) minmax(0,.85fr) auto!important;gap:6px!important}.it{padding:2px 6px 3px!important}.cell{padding:4px 7px 5px!important}}
+@media (max-width:640px){#simlabel{display:none}}
+@media (max-height:600px){#legend{display:none!important}#bar{min-height:34px;padding:4px 14px}#scrub{padding:4px 14px}}
+#find{display:inline-flex;align-items:center;gap:6px;padding:2px 7px;border-radius:8px;border:1px solid var(--border);background:var(--card);font-size:11.5px}
+#find:focus-within{border-color:var(--ring)}
+#q{all:unset;width:92px;font-size:12px}
+#q::placeholder{color:var(--ink2)}
+#qhit{font-size:10.5px;color:var(--ink2);white-space:nowrap}
+#qhit:empty{display:none}
+
+/* ───────── heads-up strip: five questions, no hover ───────── */
+#strip{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1.05fr) auto;gap:8px;padding:6px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+body[data-depth="2"] #strip,body[data-depth="3"] #strip,body[data-depth="2"] #scrub,body[data-depth="3"] #scrub{display:none}
+.cell{min-width:0;overflow:hidden;border:1px solid var(--border);border-radius:10px;padding:4px 9px 5px;background:color-mix(in oklab,var(--card) 85%,transparent);display:grid;gap:3px;align-content:start}
+.cell h5{margin:0;font-size:9.5px;font-weight:750;letter-spacing:.11em;text-transform:uppercase;color:var(--ink2);display:flex;gap:6px;align-items:center}
+.cell h5 em{font-style:normal;font-weight:500;letter-spacing:0;text-transform:none}
+.cell.who{border-color:color-mix(in oklab,var(--human) 60%,var(--border));background:color-mix(in oklab,var(--human) 9%,var(--card));box-shadow:inset 3px 0 0 var(--human)}
+.cell.who h5{color:var(--human)}
+.items{display:flex;gap:6px;min-width:0}
+.it{all:unset;box-sizing:border-box;cursor:pointer;min-width:0;display:grid;gap:0;padding:2px 8px 3px;border-radius:7px;background:color-mix(in oklab,var(--muted) 70%,transparent);border:1px solid transparent;text-decoration:none;color:inherit;position:relative}
+.it:hover,.it:focus-visible{border-color:var(--ring)}
+.it b{font-family:var(--font-mono);font-size:12px;font-weight:700;display:flex;gap:5px;align-items:center}
+.it small{font-size:10.5px;color:var(--ink2)}
+.it.held{background:color-mix(in oklab,var(--held) 13%,transparent)}.it.held b{color:var(--held)}
+.it.human{background:color-mix(in oklab,var(--human) 14%,transparent)}.it.human b{color:var(--human)}
+.it .bar{display:block;height:2px;border-radius:1px;background:var(--foreground);margin-top:1px;opacity:.7}
+.cell .l1x{font-size:12px}.cell .l1x b{font-family:var(--font-mono);font-weight:700}
+.cell .l2x{font-size:10.5px;color:var(--ink2)}
+.cell .l2x b{color:var(--foreground);font-weight:650}
+.hist{display:inline-flex;gap:2px;vertical-align:-1px;margin-right:5px}
+.hist i{width:5px;border-radius:1px;background:var(--ink2);align-self:flex-end}
+.cell.fin .date{font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
+.none{color:var(--ink2);font-size:11.5px}
+
+/* ───────── time scrubber ───────── */
+#scrub{display:grid;grid-template-columns:auto 132px minmax(0,1fr) auto;gap:10px;align-items:center;padding:5px 14px;border-top:1px solid var(--border);white-space:nowrap}
+#play{all:unset;cursor:pointer;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--gs);color:var(--background);font-size:11px}
+#play:hover{filter:brightness(1.12)}#play:focus-visible,#track:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+#when b{display:block;font-size:13px;font-weight:650;line-height:1.15}
+#when span{font-size:10px;color:var(--ink2)}
+#when .pips{letter-spacing:1px;color:var(--line)}
+#track{position:relative;height:32px;border-radius:8px;border:1px solid var(--border);background:var(--card);cursor:ew-resize;touch-action:none;user-select:none}
+#track svg{position:absolute;inset:0;width:100%;height:100%;border-radius:7px}
+.burn{fill:color-mix(in oklab,var(--done) 15%,transparent)}
+.burn.on{fill:color-mix(in oklab,var(--done) 50%,transparent)}
+.nowzone{position:absolute;left:0;top:0;bottom:0;display:grid;place-items:start center;padding-top:2px;font-size:9px;font-weight:800;letter-spacing:.12em;color:var(--ink2);border-right:1px dashed var(--hair);background:var(--muted);border-radius:7px 0 0 7px}
+#track.now .nowzone{color:var(--foreground)}
+.tick{position:absolute;top:22px;bottom:0;border-left:1px solid var(--hair)}
+.tick.wk{top:0;border-left-color:var(--ink2);opacity:.75}
+.tick span{position:absolute;left:4px;top:1px;font-size:9px;color:var(--ink2);font-style:normal}
+.mk{position:absolute;bottom:-4px;width:7px;height:7px;margin-left:-3.5px;transform:rotate(45deg);border-radius:1px}
+.mk.gold{background:var(--gold)}.mk.heldm{background:var(--held)}
+.endl{position:absolute;right:6px;bottom:2px;font-size:9px;font-weight:700;color:var(--foreground)}
+#thumb{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px solid var(--foreground);pointer-events:none}
+#track.now #thumb{border-left-color:transparent}
+#thumb::after{content:"";position:absolute;left:-7px;top:66%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:var(--foreground);box-shadow:0 0 0 4px color-mix(in oklab,var(--gs) 45%,transparent)}
+#agree{font-size:10.5px;color:var(--ink2);display:flex;gap:7px;align-items:center}
+#agree input{font:inherit;font-size:11px;color:var(--foreground);background:var(--card);border:1px solid var(--border);border-radius:6px;padding:2px 4px;width:112px}
+
+#crumbs{display:flex;align-items:center;gap:2px;font-size:13px}
+#crumbs button{all:unset;cursor:pointer;padding:3px 8px;border-radius:7px;color:var(--ink2)}
+#crumbs button:hover{background:var(--muted);color:var(--foreground)}
+#crumbs button.on{color:var(--foreground);font-weight:650;cursor:default;background:none}
+#crumbs .sep{color:var(--faint,var(--ink2));font-size:11px}
+#back{all:unset;cursor:pointer;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;border:1px solid var(--border);color:var(--ink2)}
+#back:hover{color:var(--foreground);border-color:var(--ring)}
+#back[disabled]{opacity:.3;pointer-events:none}
+#depth{display:flex;gap:5px;align-items:center;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+#depth i{width:16px;height:4px;border-radius:2px;background:var(--border);transition:background .4s,width .4s}
+#depth i.on{background:var(--foreground);width:24px}
+.grow{flex:1}
+.stats{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--ink2)}
+.stats b{color:var(--foreground);font-weight:650}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);font-size:11px}
+.tag{display:inline-block;font-size:9.5px;font-weight:750;letter-spacing:.07em;padding:1px 6px;border-radius:4px;vertical-align:1px}
+.tag.sim{background:color-mix(in oklab,var(--gs) 20%,transparent);color:var(--gs)}
+.tag.real{background:color-mix(in oklab,var(--held) 18%,transparent);color:var(--held)}
+#simtoggle{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:7px;padding:3px 9px 3px 4px;border-radius:999px;border:1px solid color-mix(in oklab,var(--gs) 50%,var(--border));font-size:11px}
+#simtoggle .sw{width:24px;height:14px;border-radius:7px;background:var(--gs);position:relative;transition:background .25s}
+#simtoggle .sw::after{content:"";position:absolute;top:2px;left:12px;width:10px;height:10px;border-radius:50%;background:var(--background);transition:left .25s}
+#simtoggle[aria-pressed=false] .sw{background:var(--border)}
+#simtoggle[aria-pressed=false] .sw::after{left:2px}
+#legend{display:flex;align-items:center;gap:14px;padding:6px 14px;border-top:1px solid var(--border);font-size:11px;color:var(--ink2);white-space:nowrap;overflow:hidden}
+#legend span{display:inline-flex;align-items:center;gap:5px}
+#legend i{width:14px;height:10px;border-radius:3px;border:1.4px solid var(--ink2);display:inline-block}
+#legend .hint{margin-left:auto;opacity:.85}
+kbd{font-size:10px;padding:0 4px;border:1px solid var(--border);border-radius:4px}
+
+/* ───────── the world ───────── */
+#stage{position:relative;min-height:0;overflow:hidden;background:
+  radial-gradient(1200px 500px at 50% 0%,color-mix(in oklab,var(--line) 7%,transparent),transparent 70%),
+  radial-gradient(color-mix(in oklab,var(--muted-foreground) 22%,transparent) 1px,transparent 1.2px) 0 0/22px 22px}
+#world{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;--d:0;transition:opacity .5s;touch-action:none;user-select:none}
+#world.drag{cursor:grabbing}
+#world.under{opacity:.22;pointer-events:none}
+#world text{font-family:var(--font-sans)}
+.l0{opacity:calc(1 - var(--d))}
+.l1{opacity:var(--d)}
+
+.band{fill:color-mix(in oklab,var(--card) 55%,transparent);stroke:var(--border);stroke-width:1}
+.bandlabel{font-size:10.5px;font-weight:750;letter-spacing:.12em;fill:var(--foreground)}
+.bandsub{font-size:9.5px;fill:var(--ink2);letter-spacing:.02em}
+.region{cursor:zoom-in}
+.region .hit{fill:transparent}
+.region:hover .wl,.epiclink:hover text{fill:var(--line)}
+.wl{font-size:10px;font-weight:750;letter-spacing:.14em;fill:var(--ink2)}
+.ws{font-size:9px;fill:var(--faint,var(--ink2))}
+.wguide{stroke:var(--hair);stroke-width:.6;stroke-dasharray:1 5}
+
+.edge{fill:none;stroke:var(--hair);stroke-width:1;transition:opacity .3s,stroke .2s}
+.edge.fed{stroke:color-mix(in oklab,var(--done) 60%,var(--hair))}
+.edge.crit{stroke:var(--gold);stroke-width:2.6}
+.edge.heldedge{stroke:var(--held);stroke-width:1.6;stroke-dasharray:3 3}
+.edge.feed{stroke:color-mix(in oklab,var(--line) 70%,transparent);stroke-dasharray:5 6;animation:flow 1.6s linear infinite}
+.edge.crit.feed{stroke:var(--gold);stroke-dasharray:none;animation:none}
+.edge.ptpath{stroke:var(--gold);stroke-width:1.7;stroke-dasharray:.1 5;stroke-linecap:round;opacity:.85;animation:none}
+.ptl{font-size:8.5px;font-weight:750;fill:var(--gold)}
+.ptl.faint{font-weight:600;opacity:.8}
+@keyframes flow{to{stroke-dashoffset:-22}}
+.spineglow{fill:none;stroke:var(--gold);stroke-width:11;opacity:.13;stroke-linecap:round}
+.spinepulse{fill:none;stroke:var(--foreground);stroke-width:2.6;stroke-linecap:round;stroke-dasharray:26 1400;animation:spine 5.5s linear infinite;opacity:.9}
+@keyframes spine{from{stroke-dashoffset:26}to{stroke-dashoffset:-1400}}
+.spinelabel{font-size:8.5px;font-weight:750;letter-spacing:.14em;fill:var(--gold)}
+
+.node{cursor:zoom-in;outline:none;transition:opacity .3s}
+.node.found{filter:drop-shadow(0 0 7px var(--primary))}
+.node.found .body{stroke:var(--primary);stroke-width:2.8;stroke-dasharray:none}
+.node .body{fill:var(--card);stroke:var(--border);stroke-width:1.2;transition:stroke .2s,stroke-width .2s}
+.node:hover .body,.node:focus-visible .body{stroke-width:2.2}
+.node .key{font-size:17px;font-weight:650;fill:var(--foreground);font-variant-numeric:tabular-nums}
+.node .pts{font-size:10px;fill:var(--ink2);font-weight:600}
+.node .k1{font-size:7.4px;font-weight:700;fill:var(--foreground);font-family:var(--font-mono)}
+.node .p1{font-size:6.6px;fill:var(--ink2)}
+.node .t1{font-size:7px;fill:var(--foreground)}
+.node .f1{font-size:6.2px;fill:var(--ink2)}
+.node .pip{fill:var(--border)}
+.node .pip.on{fill:var(--line)}
+.node .pip.now{fill:var(--foreground)}
+.v-blocked .body{stroke-dasharray:4 3;fill:color-mix(in oklab,var(--card) 50%,var(--background))}
+.v-blocked .key,.v-blocked .t1,.v-blocked .k1{fill:var(--ink2)}
+.v-ready .body{stroke:var(--foreground);stroke-width:1.5}
+.v-line .body{stroke:var(--line);stroke-width:1.6;fill:color-mix(in oklab,var(--line) 17%,var(--card))}
+.v-human .body{stroke:var(--human);stroke-width:1.6;fill:color-mix(in oklab,var(--human) 17%,var(--card))}
+.v-held .body{stroke:var(--held);stroke-width:1.6;fill:color-mix(in oklab,var(--held) 10%,var(--card))}
+.v-done .body{stroke:var(--done);fill:color-mix(in oklab,var(--done) 14%,var(--card))}
+.hatch{fill:url(#hatch);pointer-events:none}
+.critring{fill:none;stroke:var(--gold);stroke-width:1.5}
+.gl-ring{fill:none;stroke:var(--ink2);stroke-width:1.2}
+.gl-n{font-size:9.5px;font-weight:700;fill:var(--ink2);text-anchor:middle}
+.gl-ready{fill:var(--foreground)}
+.gl-readyt{fill:var(--card)}
+.gl-line{fill:none;stroke:var(--line);stroke-width:1.6}
+.gl-dot{fill:var(--line)}
+.gl-human{fill:var(--human)}
+.gl-held{fill:none;stroke:var(--held);stroke-width:1.5}
+.gl-heldb{fill:var(--held)}
+.gl-done{fill:var(--done)}
+.gl-check{fill:none;stroke:var(--card);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ntag rect{rx:3px}
+.ntag text{font-weight:800;letter-spacing:.08em;fill:var(--background)}
+.ntag.c-line rect{fill:var(--line)}.ntag.c-human rect{fill:var(--human)}.ntag.c-held rect{fill:var(--held)}.ntag.c-out rect{fill:var(--ink2)}
+#halos{pointer-events:none}
+.halo{fill:none;stroke:var(--line);stroke-width:2;transform-box:fill-box;transform-origin:center;animation:ping 1.9s ease-out infinite}
+.halo.c-human{stroke:var(--human);animation:breathe 3.4s ease-in-out infinite}
+@keyframes ping{0%{transform:scale(1);opacity:.75}100%{transform:scale(1.16,1.5);opacity:0}}
+@keyframes breathe{0%,100%{opacity:.15;transform:scale(1.02,1.08)}50%{opacity:.7;transform:scale(1.06,1.22)}}
+.spin{transform-box:fill-box;transform-origin:center;animation:spin 2.4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.blink{animation:blink 1.4s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
+
+/* hover lineage: blue feeds it, violet is freed by it */
+#world.hov .node{opacity:.2}
+#world.hov .node.me,#world.hov .node.up,#world.hov .node.down{opacity:1}
+#world.hov .edge{opacity:.05}
+#world.hov .edge.up{opacity:1;stroke:var(--up);stroke-width:1.8;stroke-dasharray:none;animation:none}
+#world.hov .edge.down{opacity:1;stroke:var(--down);stroke-width:1.8;stroke-dasharray:none;animation:none}
+#world.hov .node.up .body{stroke:var(--up);stroke-dasharray:none}
+#world.hov .node.down .body{stroke:var(--down);stroke-dasharray:none}
+#world.hov .node.me .body{stroke:var(--foreground);stroke-width:2.4;stroke-dasharray:none}
+#world.hov .spineglow,#world.hov .spinepulse{opacity:0}
+/* region focus */
+#world.focus:not(.hov) .node:not(.in){opacity:.22}
+#world.focus:not(.hov) .edge:not(.in){opacity:.05}
+#world.focus:not(.hov) .edge.in.fin{stroke:var(--up);stroke-width:1.5;opacity:.85}
+#world.focus:not(.hov) .edge.in.fout{stroke:var(--down);stroke-width:1.5;opacity:.85}
+#world.focus .bay:not(.in),#world.focus .conv,#world.focus .loop{opacity:.3}
+#world.focus-station .bay.in{opacity:1}
+#line{transition:opacity .4s}
+.bay,.conv,.loop{transition:opacity .3s}
+
+/* the line */
+.linetitle{font-size:10.5px;font-weight:800;letter-spacing:.16em;fill:var(--foreground)}
+.linesub{font-size:9.5px;fill:var(--ink2)}
+.bay{cursor:zoom-in;outline:none}
+.region{outline:none}
+.bay:focus-visible .bayb{stroke:var(--ring);stroke-width:2}
+.region:focus-visible text{fill:var(--line)}
+.bayb{fill:color-mix(in oklab,var(--card) 80%,transparent);stroke:var(--border);stroke-width:1.2;transition:stroke .2s}
+.bay:hover .bayb{stroke:var(--ring)}
+.bay.occ .bayb{stroke:color-mix(in oklab,var(--line) 65%,var(--border))}
+.bay.g-human .bayb{stroke:color-mix(in oklab,var(--human) 70%,var(--border));stroke-dasharray:6 4}
+.bay.g-hold .bayb{stroke:color-mix(in oklab,var(--held) 70%,var(--border));fill:color-mix(in oklab,var(--held) 6%,var(--card))}
+.bn{font-size:15px;font-weight:700;fill:var(--foreground)}
+.bc{font-size:10px;fill:var(--ink2);font-weight:600}
+.bw{font-size:7.2px;fill:var(--ink2)}
+.bempty{font-size:9px;fill:var(--faint,var(--ink2))}
+.lane{stroke:var(--hair);stroke-width:1;stroke-dasharray:2 4}
+.shipn{font-size:27px;font-weight:700;fill:var(--done)}
+.shipbar{fill:var(--border)}.shipbar.on{fill:var(--done)}
+.slot{fill:none;stroke:var(--hair);stroke-dasharray:2 3;stroke-width:1}
+.tok{cursor:zoom-in}
+.tok rect{fill:var(--card);stroke:var(--foreground);stroke-width:1.2}
+.tok text{font-size:10.5px;font-weight:650;fill:var(--foreground);font-variant-numeric:tabular-nums}
+.tok.c-line rect{stroke:var(--line);fill:color-mix(in oklab,var(--line) 22%,var(--card))}
+.tok.c-human rect{stroke:var(--human);fill:color-mix(in oklab,var(--human) 22%,var(--card))}
+.tok.c-held rect{stroke:var(--held);fill:color-mix(in oklab,var(--held) 14%,var(--card))}
+.tok:hover rect,.tok.me rect{stroke-width:2.2}
+.tok circle{fill:var(--line)}
+.tok.c-human circle{fill:var(--human)}
+.conv line{stroke:var(--hair);stroke-width:2.4;stroke-linecap:round}
+.conv polygon{fill:var(--ink2)}
+.conv.flow line{stroke:var(--line);stroke-dasharray:5 5;animation:flow 1s linear infinite}
+.conv.flow polygon{fill:var(--line)}
+.conv.shut line{stroke:var(--held);stroke-dasharray:2 4}
+.gatebar{stroke:var(--human);stroke-width:2.4;stroke-linecap:round}
+.gatebar.shut{stroke:var(--held)}
+.loop path{fill:none;stroke:var(--hair);stroke-width:1.4;stroke-dasharray:4 4}
+.loop.flow path{stroke:var(--line);animation:flow 1.3s linear infinite}
+.loop text{font-size:9px;fill:var(--ink2)}
+.loop polygon{fill:var(--ink2)}
+.loop.flow polygon{fill:var(--line)}
+.tether{fill:none;stroke:var(--foreground);stroke-width:1.2;stroke-dasharray:2 4;opacity:.8;pointer-events:none;animation:flow 1.2s linear infinite}
+
+/* ───────── floating things ───────── */
+#tip{position:absolute;z-index:6;pointer-events:none;max-width:300px;padding:8px 10px;border-radius:9px;background:var(--popover);color:var(--popover-foreground);border:1px solid var(--border);box-shadow:0 10px 30px rgb(0 0 0/.25);font-size:12px;opacity:0;transition:opacity .15s}
+#tip.on{opacity:1}
+#tip .k{font-family:var(--font-mono);font-size:11px;font-weight:700}
+#tip .m{color:var(--ink2);font-size:11px;margin-top:3px}
+#tip .lin{margin-top:4px;font-size:11px}
+#tip .lin b.u{color:var(--up)}#tip .lin b.d{color:var(--down)}
+
+#hud{position:absolute;z-index:4;right:14px;top:14px;width:320px;max-height:calc(100% - 28px);overflow:auto;padding:13px 14px;border-radius:14px;background:color-mix(in oklab,var(--popover) 92%,transparent);backdrop-filter:blur(10px);border:1px solid var(--border);box-shadow:0 18px 50px rgb(0 0 0/.25);opacity:0;transform:translateX(24px);pointer-events:none;transition:opacity .35s .2s,transform .5s .2s cubic-bezier(.2,.8,.2,1)}
+#hud.on{opacity:1;transform:none;pointer-events:auto}
+#hud h3{margin:2px 0 2px;font-size:16px}
+#hud .sub{font-size:11.5px;color:var(--ink2);margin-bottom:8px}
+.eyebrow{font-size:9.5px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:var(--ink2);margin:10px 0 5px}
+.eyebrow:first-child{margin-top:0}
+.kv{display:flex;gap:6px;flex-wrap:wrap}
+.kv .pill b{color:var(--foreground)}
+.rows{display:grid;gap:2px}
+.trow{all:unset;cursor:pointer;display:grid;grid-template-columns:10px 40px 1fr auto;gap:7px;align-items:center;padding:3px 6px;border-radius:6px;font-size:11.5px;text-decoration:none}
+.trow:hover{background:var(--muted)}
+.trow .d{width:9px;height:9px;border-radius:3px;border:1.4px solid var(--ink2)}
+.trow .kk{font-family:var(--font-mono);font-size:11px;font-weight:700}
+.trow .tt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
+.trow .rr{font-size:10px;color:var(--ink2);white-space:nowrap}
+.d.c-ready{border-color:var(--foreground);background:var(--foreground)}
+.d.c-line{border-color:var(--line);background:var(--line)}
+.d.c-human{border-color:var(--human);background:var(--human);transform:rotate(45deg) scale(.85)}
+.d.c-held{border-color:var(--held);background:repeating-linear-gradient(45deg,var(--held) 0 2px,transparent 2px 4px)}
+.d.c-done{border-color:var(--done);background:var(--done)}
+.d.c-blocked{border-style:dashed}
+
+/* ───────── rooms: ticket (depth 3) and session (depth 4) ───────── */
+.room{position:absolute;inset:0;z-index:5;padding:16px 22px 14px;overflow:hidden;display:grid;gap:11px;
+  background:color-mix(in oklab,var(--background) 86%,transparent);backdrop-filter:blur(14px);
+  opacity:0;visibility:hidden;transform:scale(.5);pointer-events:none;
+  transition:opacity .4s,transform .55s cubic-bezier(.2,.8,.2,1),visibility 0s .55s}
+.room.open{opacity:1;visibility:visible;transform:none;pointer-events:auto;transition-delay:.15s,.15s,0s}
+.room.behind{opacity:0;visibility:hidden;transform:scale(1.7)}
+.card{border:1px solid var(--border);border-radius:13px;background:color-mix(in oklab,var(--card) 88%,transparent);padding:11px 13px;min-height:0;min-width:0}
+.card h4{margin:0 0 7px;font-size:10px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:var(--ink2);display:flex;gap:7px;align-items:center}
+.card h4 .r{margin-left:auto;font-weight:500;letter-spacing:0;text-transform:none}
+
+#ticket{grid-template-rows:auto auto minmax(0,1fr)}
+.tk-head{display:grid;grid-template-columns:1fr auto;gap:4px 18px;align-items:start}
+.tk-id{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.jira{font-family:var(--font-mono);font-weight:700;font-size:14px;color:var(--primary);text-decoration:none;border-bottom:1px dashed color-mix(in oklab,var(--primary) 50%,transparent)}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:650;border:1.4px solid var(--ink2)}
+.chip.c-ready{border-color:var(--foreground)}
+.chip.c-line{border-color:var(--line);color:var(--line);background:color-mix(in oklab,var(--line) 12%,transparent)}
+.chip.c-human{border-color:var(--human);color:var(--human);background:color-mix(in oklab,var(--human) 12%,transparent)}
+.chip.c-held{border-color:var(--held);color:var(--held);background:color-mix(in oklab,var(--held) 10%,transparent)}
+.chip.c-blocked{border-style:dashed;color:var(--ink2)}
+.chip.c-crit{border-color:var(--gold);color:var(--gold)}
+.tk-head h2{margin:5px 0 3px;font-size:19px;line-height:1.25;font-weight:650;grid-column:1}
+.tk-meta{font-size:11.5px;color:var(--ink2);grid-column:1}
+.tk-meta a{color:var(--primary);text-decoration:none}
+.move{grid-column:2;grid-row:1/5;align-self:center;text-align:right;max-width:300px}
+.move small{display:block;font-size:9.5px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:var(--ink2)}
+.move b{font-size:15px;font-weight:650}
+.move span{display:block;font-size:11px;color:var(--ink2)}
+.move.c-line b{color:var(--line)}.move.c-human b{color:var(--human)}.move.c-held b{color:var(--held)}
+
+.track{position:relative;display:grid;grid-template-columns:repeat(8,1fr);padding-top:30px}
+.track .rail{position:absolute;left:6.25%;right:6.25%;top:43px;height:3px;border-radius:2px;background:var(--border)}
+.track .rail i{display:block;height:100%;border-radius:2px;background:var(--line)}
+.track .rail.live i{background:repeating-linear-gradient(90deg,var(--line) 0 6px,color-mix(in oklab,var(--line) 35%,transparent) 6px 12px);background-size:24px 100%;animation:rail 1s linear infinite}
+@keyframes rail{to{background-position:24px 0}}
+.track svg.arc{position:absolute;left:0;top:0;width:100%;height:32px;overflow:visible}
+.track svg.arc path{fill:none;stroke:var(--hair);stroke-width:1.4;stroke-dasharray:4 4}
+.track.looped svg.arc path{stroke:var(--line);animation:flow 1.3s linear infinite}
+.track .arclabel{position:absolute;left:31.25%;top:-2px;transform:translateX(-50%);font-size:10.5px;color:var(--ink2);background:var(--card);padding:1px 8px;border-radius:999px;border:1px solid var(--border);display:flex;gap:6px;align-items:center;white-space:nowrap}
+.rp{display:inline-flex;gap:3px}
+.rp i{width:9px;height:9px;border-radius:50%;border:1.4px solid var(--ink2)}
+.rp i.u{background:var(--gold);border-color:var(--gold)}
+.stn{position:relative;text-align:center;display:grid;justify-items:center;gap:2px}
+.stn .dot{width:28px;height:28px;border-radius:50%;border:2px solid var(--border);background:var(--card);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--ink2);position:relative}
+.stn.human .dot{border-radius:6px;transform:rotate(45deg) scale(.86)}
+.stn.human .dot span{transform:rotate(-45deg)}
+.stn.human .dot{border-color:color-mix(in oklab,var(--human) 55%,var(--border))}
+.stn.done .dot{background:var(--line);border-color:var(--line);color:var(--background)}
+.stn.now .dot{border-color:var(--line);color:var(--line);box-shadow:0 0 0 5px color-mix(in oklab,var(--line) 22%,transparent)}
+.stn.now.human .dot{border-color:var(--human);color:var(--human);background:color-mix(in oklab,var(--human) 18%,var(--card));box-shadow:0 0 0 5px color-mix(in oklab,var(--human) 22%,transparent)}
+.stn.now.live .dot::after{content:"";position:absolute;inset:-7px;border-radius:inherit;border:2px solid currentColor;animation:ping2 1.8s ease-out infinite}
+@keyframes ping2{0%{transform:scale(.8);opacity:.8}100%{transform:scale(1.5);opacity:0}}
+.stn b{font-size:12.5px;margin-top:5px}
+.stn small{font-size:10px;color:var(--ink2);line-height:1.2}
+.stn.future b{color:var(--ink2);font-weight:500}
+.now-cap{margin-top:9px;padding:8px 11px;border-radius:9px;background:var(--muted);font-size:12px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.now-cap b{font-weight:650}
+.now-cap .what{color:var(--ink2)}
+
+.tk-cols{display:grid;grid-template-columns:1.25fr .85fr 1.1fr;gap:11px;min-height:0}
+.tk-cols>.card,.col3{min-height:0;overflow:auto}
+.col3{display:grid;gap:11px;grid-template-rows:minmax(0,1fr) auto}
+.col3>.card{overflow:auto}
+ol.ac{margin:0;padding:0;list-style:none;display:grid;gap:5px;counter-reset:ac}
+ol.ac li{counter-increment:ac;display:grid;grid-template-columns:20px 1fr auto;gap:8px;align-items:start;font-size:12px;padding:5px 7px;border-radius:8px;background:color-mix(in oklab,var(--muted) 55%,transparent)}
+ol.ac li::before{content:counter(ac);font-family:var(--font-mono);font-size:10.5px;color:var(--ink2);padding-top:1px}
+.vd{font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;white-space:nowrap}
+.vd.pass{color:var(--done);background:color-mix(in oklab,var(--done) 15%,transparent)}
+.vd.fail{color:var(--held);background:color-mix(in oklab,var(--held) 15%,transparent)}
+.vd.run{color:var(--line);background:color-mix(in oklab,var(--line) 15%,transparent)}
+.vd.wait{color:var(--ink2);background:var(--muted)}
+.checks{display:grid;gap:5px}
+.chk{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:12px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);align-items:center}
+.deps{display:grid;gap:2px;margin-bottom:8px}
+.deps .none{font-size:11.5px;color:var(--ink2);padding:2px 6px}
+h4.u{color:var(--up)}h4.dn{color:var(--down)}
+.portal{border-color:color-mix(in oklab,var(--gs) 55%,var(--border));background:linear-gradient(135deg,color-mix(in oklab,var(--gs) 13%,var(--card)),var(--card))}
+.portal h4{color:var(--gs)}
+.portal p{margin:0 0 7px;font-size:11.5px;color:var(--ink2)}
+.portal p b{color:var(--foreground);font-weight:650}
+.gslink{display:block;font-family:var(--font-mono);font-size:10.5px;color:var(--gs);text-decoration:none;padding:5px 8px;border-radius:7px;border:1px dashed color-mix(in oklab,var(--gs) 55%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.enter{all:unset;cursor:pointer;margin-top:8px;display:inline-flex;gap:7px;align-items:center;padding:6px 12px;border-radius:8px;background:var(--gs);color:var(--background);font-weight:700;font-size:12px}
+.enter:hover{filter:brightness(1.1)}
+.enter:focus-visible,.trow:focus-visible,#crumbs button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+
+/* session */
+#session{grid-template-rows:auto auto minmax(0,1fr);background:linear-gradient(180deg,color-mix(in oklab,var(--gs) 9%,var(--background)),color-mix(in oklab,var(--background) 94%,transparent))}
+.cross{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch}
+.cross .side{padding:8px 12px;border-radius:11px;border:1px solid var(--border);background:var(--card)}
+.cross .side b{display:block;font-size:13.5px}
+.cross .side span{font-size:11px;color:var(--ink2)}
+.cross .wm{border-left:3px solid var(--line)}
+.cross .gsd{border-right:3px solid var(--gs);text-align:right}
+.cross .via{display:grid;justify-items:center;align-content:center;gap:3px}
+.cross .via small{font-size:9.5px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:var(--gs)}
+.cross .via .gslink{max-width:400px}
+.simbar{font-size:11.5px;color:var(--ink2);padding:6px 11px;border-radius:9px;border:1px dashed color-mix(in oklab,var(--gs) 60%,transparent);background:color-mix(in oklab,var(--gs) 7%,transparent)}
+.gs-main{display:grid;grid-template-columns:1fr 330px;gap:11px;min-height:0}
+.gs-side{display:grid;gap:11px;grid-template-rows:auto auto minmax(0,1fr);min-height:0}
+.gs-left{display:grid;gap:11px;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.feed{display:grid;gap:3px;align-content:start}
+.frow{display:grid;grid-template-columns:52px 1fr 64px 48px;gap:10px;align-items:center;padding:4px 8px;border-radius:7px;font-size:11.5px}
+.frow.sel{background:var(--muted);box-shadow:inset 2px 0 0 var(--gs)}
+.frow .n{font-family:var(--font-mono);font-size:10.5px;color:var(--ink2)}
+.frow .cs{display:flex;gap:5px;flex-wrap:wrap;min-width:0}
+.frow .cs span{display:inline-flex;gap:4px;align-items:center;padding:1px 7px;border-radius:999px;border:1px solid var(--border);white-space:nowrap;font-size:10.5px}
+.frow .cs i{width:6px;height:6px;border-radius:50%}
+.frow .cs code{color:var(--ink2);font-size:10px}
+.frow .num{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2);font-size:11px}
+.door{display:grid;gap:6px;font-size:11.5px}
+.door div{display:grid;grid-template-columns:86px 1fr;gap:8px}
+.door b.w{color:var(--line)}.door b.g{color:var(--gs)}.door span{color:var(--ink2)}
+.gs-side .card{overflow:auto}
+.tl{display:grid;gap:0;margin-top:4px}
+.tlrow{display:grid;grid-template-columns:104px 1fr;gap:10px;align-items:center}
+.tlrow .lab{font-size:11.5px;font-weight:650;line-height:1.2}
+.tlrow .lab small{display:block;font-weight:400;font-size:10px;color:var(--ink2)}
+.tltrack{position:relative;height:96px}
+.tlrow.st .tltrack{height:34px}
+.seg{position:absolute;top:3px;bottom:3px;border-radius:7px;padding:0 7px;display:flex;align-items:center;gap:5px;font-size:11px;font-weight:650;white-space:nowrap;overflow:hidden;border:1.4px solid var(--line);background:color-mix(in oklab,var(--line) 16%,var(--card));color:var(--line)}
+.seg small{font-weight:500;opacity:.85}
+.seg.human{border-color:var(--human);color:var(--human);background:repeating-linear-gradient(135deg,color-mix(in oklab,var(--human) 20%,var(--card)) 0 6px,color-mix(in oklab,var(--human) 8%,var(--card)) 6px 12px)}
+.seg.ci{background:repeating-linear-gradient(135deg,color-mix(in oklab,var(--line) 20%,var(--card)) 0 6px,color-mix(in oklab,var(--line) 8%,var(--card)) 6px 12px)}
+.seg.now{box-shadow:0 0 0 3px color-mix(in oklab,currentColor 25%,transparent)}
+.border-line{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:10px;letter-spacing:.06em;color:var(--ink2);margin:5px 0 3px}
+.border-line::before,.border-line::after{content:"";flex:1;border-top:1.4px dashed color-mix(in oklab,var(--gs) 60%,transparent)}
+.border-line b.w{color:var(--line)}.border-line b.g{color:var(--gs)}
+.sess{position:absolute;top:5px;bottom:5px;border-radius:8px;border:1.2px solid var(--border);background:var(--card);display:flex;gap:2px;padding:4px 4px 3px;align-items:flex-end}
+.sess.ver{border-color:color-mix(in oklab,var(--gs) 50%,var(--border))}
+.sess.live{border-color:var(--foreground)}
+.sess .cap{position:absolute;top:-1px;left:6px;transform:translateY(-55%);font-size:9px;background:var(--card);padding:0 4px;color:var(--ink2);white-space:nowrap;border-radius:3px}
+.idle{position:absolute;top:50%;border-top:1.4px dashed var(--hair)}
+.idle span{position:absolute;left:50%;top:-8px;transform:translateX(-50%);font-size:9.5px;color:var(--ink2);background:var(--card);padding:0 5px;white-space:nowrap;border-radius:3px}
+.turn{all:unset;cursor:pointer;flex:1;min-width:0;display:grid;gap:2px;align-content:end;height:100%}
+.turn .tb{display:block;border-radius:3px;background:color-mix(in oklab,var(--foreground) 26%,transparent);transition:background .15s}
+.sess.ver .turn .tb{background:color-mix(in oklab,var(--gs) 45%,transparent)}
+.turn:hover .tb,.turn.sel .tb{background:var(--foreground)}
+.turn .td{display:flex;gap:1.5px;height:6px;justify-content:center}
+.turn .td i{width:5px;height:5px;border-radius:50%;flex:none}
+.turn.cur .tb{animation:blink 1.2s ease-in-out infinite;background:var(--line)}
+.rmark{position:absolute;top:0;bottom:-16px;border-left:1.4px dashed var(--gold)}
+.rmark span{position:absolute;bottom:-2px;left:5px;font-size:9.5px;color:var(--gold);font-weight:700;white-space:nowrap}
+.tools{display:flex;gap:11px;flex-wrap:wrap;font-size:10.5px;color:var(--ink2);margin-top:10px}
+.tools span{display:inline-flex;gap:4px;align-items:center}
+.tools i{width:7px;height:7px;border-radius:50%}
+.t-Read{background:var(--up)}.t-Grep{background:var(--info)}.t-Edit{background:var(--gold)}.t-Write{background:var(--human)}.t-Bash{background:var(--line)}.t-Fetch{background:var(--gs)}
+table.cost{width:100%;border-collapse:collapse;font-size:11.5px}
+table.cost td,table.cost th{padding:3px 4px;text-align:right;font-variant-numeric:tabular-nums}
+table.cost th{font-size:9.5px;font-weight:600;color:var(--ink2)}
+table.cost td:first-child,table.cost th:first-child{text-align:left}
+table.cost tr.tot td{border-top:1px solid var(--border);font-weight:700}
+.big{font-size:24px;font-weight:700;letter-spacing:-.01em}
+.vm{display:grid;gap:4px}
+.vmr{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:11.5px;align-items:center}
+.vmr .c{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vmr .cells{display:flex;gap:4px}
+.calls{display:grid;gap:3px;font-size:11.5px}
+.calls div{display:grid;grid-template-columns:8px 44px 1fr;gap:7px;align-items:center}
+.calls i{width:7px;height:7px;border-radius:50%}
+.calls code{font-size:10.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+@media (max-width:1000px){.node .key{font-size:20px}.node .pts{font-size:11.5px}.bn{font-size:17px}.tok text{font-size:11.5px}.wl{font-size:11px}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+<style>#kc-sample{position:fixed;z-index:2147483000;left:50%;transform:translateX(-50%);bottom:6px;pointer-events:none;font:600 11px/1 -apple-system,system-ui,sans-serif;letter-spacing:.02em;color:#fff7e0;background:rgba(122,74,12,.92);border:1px solid #f0b54a;border-radius:999px;padding:5px 11px;box-shadow:0 2px 10px rgba(0,0,0,.35);white-space:nowrap}#kc-sample{position:static;transform:none;flex:none;font-size:10px;padding:3px 7px;box-shadow:none;letter-spacing:0}</style></head>
+<body>
+<header id="bar">
+  <button id="back" title="Up one level (Esc)" aria-label="Up one level" disabled>←</button>
+  <nav id="crumbs" aria-label="Depth"></nav>
+  <div id="depth" aria-hidden="true"><i></i><i></i><i></i><i></i><span id="depthname"></span></div>
+  <div id="kc-sample" role="note">Sample data: Kettle Cloud is made up.</div><div class="grow"></div>
+  <div class="stats" id="stats"></div>
+  <label id="find" title="Find a ticket by key or title"><input id="q" type="search" placeholder="Find a ticket" aria-label="Find a ticket by key or title" autocomplete="off"><span id="qhit"></span><kbd>/</kbd></label>
+  <button id="simtoggle" aria-pressed="true" title="Switch the simulated overlay off to see only what the tracker says today"><span class="sw"></span><span id="simlabel"></span></button>
+</header>
+<section id="strip" aria-label="Heads-up"></section>
+<main id="stage">
+  <svg id="world" role="img" aria-label="The Kettle Cloud Brew Scheduler factory: dependency graph above, station line below"></svg>
+  <aside id="hud"></aside>
+  <section id="ticket" class="room" aria-label="Ticket"></section>
+  <section id="session" class="room" aria-label="Session"></section>
+  <div id="tip"></div>
+</main>
+<section id="scrub" aria-label="Simulated projection">
+  <button id="play" aria-label="Play the simulated projection" title="Play the simulated projection">▶</button>
+  <div id="when"></div>
+  <div id="track" role="slider" tabindex="0" aria-label="Projected time, from now to the projected finish"></div>
+  <label id="agree"><span class="tag sim">SIMULATED PROJECTION</span><span><span class="w">assumes KTL-</span>77 agreed by</span><input id="agreed" type="date" aria-label="Assumed date KTL-77 is agreed"></label>
+</section>
+<footer id="legend"></footer>
+
+<script type="module">
+import { artifact } from "conductor";
+const { data } = await artifact.data();
+
+/* ───────── model ───────── */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const T = new Map(data.tickets.map(t => [t.key, t]));
+const OUT = new Map(data.outside.map(o => [o.key, o]));
+const ST = data.stations, SIDX = Object.fromEntries(ST.map((s, i) => [s.id, i]));
+const CP = data.criticalPath, MAXB = data.simulated.projection.maxParallel;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const short = k => k.replace(/^[A-Z]+-/, "");
+const jira = k => `${data.site}/browse/${k}`;
+const gsLink = k => data.greatScott.linkExample.replace(/ticket=.*/, "ticket=" + k);
+let simOn = true;
+let tau = null;   // null: now (the tracker, plus the overlay). A number: working days into the SIMULATED PROJECTION
+
+/* ───────── simulated projection: the river's list scheduler ───────── */
+const PJ = data.simulated.projection, DPP = PJ.daysPerPoint, KEYS = data.tickets.map(t => t.key);
+const par = k => T.get(k).blockedBy.filter(b => T.has(b)), kid = k => T.get(k).blocks.filter(b => T.has(b));
+const pts = k => T.get(k).points;
+const D = s => new Date(s + "T12:00:00Z");
+const isWd = d => { const w = d.getUTCDay(); return w > 0 && w < 6; };
+function addWd(n) { const x = D(PJ.start); let c = 0; while (c < n) { x.setUTCDate(x.getUTCDate() + 1); if (isWd(x)) c++; } return x; }
+function wdFromStart(s) { const x = D(PJ.start), to = D(s); let c = 0; while (x < to) { if (isWd(x)) c++; x.setUTCDate(x.getUTCDate() + 1); } return c; }
+const endDay = t => addWd(Math.max(0, Math.ceil(t - 1e-9) - 1));
+const fmtD = (d, y) => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...(y ? { year: "numeric" } : {}), timeZone: "UTC" }).replace(",", "");
+const days = n => `${+n.toFixed(2)} working day${n === 1 ? "" : "s"}`;
+function schedule(rel) {
+  const dur = k => pts(k) * DPP, tail = {}, S = {}, E = {}, slot = {}, done = new Set(), run = [];
+  const back = [...data.tickets].sort((a, b) => b.wave - a.wave).map(t => t.key);
+  back.forEach(k => (tail[k] = dur(k) + Math.max(0, ...kid(k).map(c => tail[c]))));
+  let t = 0;
+  while (done.size < KEYS.length) {
+    const ready = KEYS.filter(k => !(k in S) && par(k).every(q => done.has(q)) && (rel[k] ?? 0) <= t + 1e-9).sort((a, b) => tail[b] - tail[a] || a.localeCompare(b));
+    while (run.length < MAXB && ready.length) { const k = ready.shift(); S[k] = t; E[k] = t + dur(k); slot[k] = [...Array(MAXB).keys()].find(i => !run.some(r => slot[r] === i)); run.push(k); }
+    t = Math.min(...run.map(k => E[k]), ...KEYS.filter(k => !(k in S) && (rel[k] ?? 0) > t + 1e-9).map(k => rel[k]));
+    for (let i = run.length - 1; i >= 0; i--) if (E[run[i]] <= t + 1e-9) { done.add(run[i]); run.splice(i, 1); }
+  }
+  const end = Math.max(...Object.values(E)), LS = {}, slack = {};
+  back.forEach(k => { LS[k] = Math.min(end, ...kid(k).map(c => LS[c])) - dur(k); slack[k] = Math.max(0, LS[k] - S[k]); });
+  return { S, E, slot, end, slack, rel };
+}
+let agree = PJ.start;
+const relOf = () => Object.fromEntries(Object.keys(data.held).map(k => [k, wdFromStart(agree)]));
+let SCH = schedule(relOf());
+const BASE_END = SCH.end;
+/* a ticket's time on the line is cut into fixed shares: the model has no per-station timings */
+const SHARE = [["build", 0.46], ["settle", 0.16], ["verify", 0.14], ["proof", 0.08], ["approve", 0.16]];
+const PSESS = { build: "builder · running", settle: "builder · waiting on CI", verify: "verifier · running", proof: "builder · running", approve: "none — waiting on a human" };
+const PC = new Map();
+function pstate(k) {
+  let p = PC.get(k); if (p) return p;
+  const S = SCH.S[k], E = SCH.E[k];
+  if (tau >= E - 1e-9) p = { v: "done" };
+  else if (tau >= S - 1e-9) {
+    const f = clamp((tau - S) / (E - S), 0, 0.9999); let c = 0, i = 0;
+    while (i < SHARE.length - 1 && f >= c + SHARE[i][1]) c += SHARE[i++][1];
+    p = { v: SHARE[i][0] === "approve" ? "human" : "line", st: SHARE[i][0], i, sf: (f - c) / SHARE[i][1] };
+    p.sim = { station: p.st, round: 1, since: `${+(tau - S).toFixed(1)} of ${E - S} d`, session: PSESS[p.st], proj: true };
+  }
+  else if ((SCH.rel[k] ?? 0) > tau + 1e-9) p = { v: "held" };
+  else p = { v: par(k).every(q => tau >= SCH.E[q] - 1e-9) ? "ready" : "blocked" };
+  PC.set(k, p); return p;
+}
+const simOf = k => tau != null ? (T.has(k) && pstate(k).sim) || null : (simOn ? data.simulated.tickets[k] : null) || null;
+const settled = k => tau == null ? (T.get(k) || OUT.get(k)).statusCategory === "done" : T.has(k) ? pstate(k).v === "done" : OUT.get(k).statusCategory === "done" || wdFromStart(agree) <= tau + 1e-9;
+const simTag = () => `<span class="tag sim">${tau != null ? "SIMULATED PROJECTION" : "SIMULATED"}</span>`;
+function vis(t) {
+  if (tau != null) return pstate(t.key).v;
+  const s = simOf(t.key);
+  if (s) return ST[SIDX[s.station]].gate === "human" ? "human" : "line";
+  if (data.held[t.key]) return "held";
+  return t.state === "done" ? "done" : t.state === "ready" ? "ready" : "blocked";
+}
+const stationOf = t => { const s = simOf(t.key); return s ? s.station : vis(t) === "ready" ? "ready" : vis(t) === "held" ? "hold" : null; };
+const running = t => /running/.test(simOf(t.key)?.session || "");
+function stateWord(t) {
+  const s = simOf(t.key), v = vis(t);
+  if (s) return ST[SIDX[s.station]].name + (s.round > 1 ? ` · round ${s.round}` : "");
+  if (v === "held") return "Held";
+  if (v === "ready") return "Ready";
+  if (v === "done") return "Done";
+  return `Blocked by ${t.blockedBy.filter(b => !settled(b)).length}`;
+}
+function walk(k, f, acc = new Set()) { for (const n of f(k)) if (T.has(n) && !acc.has(n)) { acc.add(n); walk(n, f, acc); } return acc; }
+const ANC = new Map(), DESC = new Map();
+for (const t of data.tickets) { ANC.set(t.key, walk(t.key, k => T.get(k).blockedBy)); DESC.set(t.key, walk(t.key, k => T.get(k).blocks)); }
+/* the gold path is the longest by ticket count; weigh it by points and another chain is longer */
+const LEN = {}, PTE = new Set(), PTN = new Set();
+[...data.tickets].sort((a, b) => a.wave - b.wave).forEach(t => (LEN[t.key] = t.points + Math.max(0, ...par(t.key).map(q => LEN[q]))));
+const PTMAX = Math.max(...Object.values(LEN)), CPPTS = CP.reduce((a, k) => a + pts(k), 0), PTEND = KEYS.filter(k => LEN[k] === PTMAX);
+const backPt = k => { PTN.add(k); for (const q of par(k)) if (LEN[q] === LEN[k] - pts(k)) { PTE.add(q + ">" + k); backPt(q); } };
+if (PTMAX > CPPTS) PTEND.forEach(backPt);
+
+/* ───────── world layout ───────── */
+const WW = 1600, WH = 820, NW = 148, NH = 42, PITCH = 48, ROW0 = 88, SPINE = ROW0 + 4 * PITCH;
+const colX = w => 175 + (w - 1) * 203;
+const BAYY = 664, BAYW = 140, BAYH = 114, bayX = i => 20 + i * 177.5;
+const pos = new Map();
+{
+  const cy = new Map(data.tickets.map(t => [t.key, SPINE]));
+  const mq = data.tickets.filter(t => t.epic === "KTL-90");
+  for (let w = 1; w <= 7; w++) { const c = mq.filter(t => t.wave === w); c.forEach((t, i) => cy.set(t.key, c.length === 1 ? 575 : 551 + i * PITCH)); }
+  const lone = t => !t.blockedBy.some(b => T.has(b)) && !t.blocks.length;
+  for (let it = 0; it < 6; it++) for (let w = 1; w <= 7; w++) {
+    const col = data.tickets.filter(t => t.epic === "KTL-100" && t.wave === w && !t.critical);
+    const want = new Map(col.map(t => {
+      const n = [...t.blockedBy, ...t.blocks].filter(k => T.has(k));
+      return [t.key, lone(t) ? -1e4 : n.reduce((a, k) => a + cy.get(k), 0) / n.length];
+    }));
+    col.sort((a, b) => want.get(a.key) - want.get(b.key) || a.key.localeCompare(b.key));
+    let up = col.filter(t => want.get(t.key) < SPINE), dn = col.filter(t => want.get(t.key) >= SPINE);
+    while (up.length > 4) dn.unshift(up.pop());
+    while (dn.length > 4) up.push(dn.shift());
+    up.forEach((t, i) => cy.set(t.key, SPINE - (up.length - i) * PITCH));
+    dn.forEach((t, i) => cy.set(t.key, SPINE + (i + 1) * PITCH));
+  }
+  for (const t of data.tickets) pos.set(t.key, { x: colX(t.wave), y: cy.get(t.key) - NH / 2, w: NW, h: NH });
+  for (const o of data.outside) {
+    const child = data.tickets.find(t => t.blockedBy.includes(o.key));
+    pos.set(o.key, { x: 22, y: pos.get(child.key).y, w: 118, h: NH });
+  }
+}
+const mid = k => { const p = pos.get(k); return { l: p.x, r: p.x + p.w, y: p.y + p.h / 2, cx: p.x + p.w / 2 }; };
+/* an edge that would run behind the tickets in between is sent down a clear channel instead */
+const waveOf = k => (T.has(k) ? T.get(k).wave : 0);
+const ROUTE = new Map();
+{
+  const used = [], boxes = [...pos].map(([k, q]) => ({ w: waveOf(k), ...q }));
+  const links = [...data.links].sort((a, b) => waveOf(a[1]) - waveOf(a[0]) - (waveOf(b[1]) - waveOf(b[0])));
+  for (const [a, b] of links) {
+    const A = mid(a), B = mid(b), wa = waveOf(a), wb = waveOf(b), ci = CP.indexOf(a);
+    if (wb - wa < 2 || (ci >= 0 && CP[ci + 1] === b)) continue;
+    const between = boxes.filter(n => n.w > wa && n.w < wb), dx = Math.max(34, (B.l - A.r) * 0.45);
+    const X = [A.r, A.r + dx, B.l - dx, B.l], Y = [A.y, A.y, B.y, B.y];
+    const at = (P, t) => { const u = 1 - t; return u * u * u * P[0] + 3 * u * u * t * P[1] + 3 * u * t * t * P[2] + t * t * t * P[3]; };
+    let clear = true;
+    for (let i = 1; i < 48 && clear; i++) { const x = at(X, i / 48), y = at(Y, i / 48); clear = !between.some(n => x > n.x - 4 && x < n.x + n.w + 4 && y > n.y - 4 && y < n.y + n.h + 4); }
+    if (clear) continue;
+    const x1 = colX(wa + 1) - 9, x2 = colX(wb - 1) + NW + 9; let best = null;
+    for (let y = 52; y <= 628; y++) {
+      if (between.some(n => y > n.y - 2.5 && y < n.y + n.h + 2.5)) continue;
+      const clash = used.some(u => Math.abs(u.y - y) < 3 && u.a !== a && u.b !== b && u.x1 < x2 && x1 < u.x2);
+      const cost = Math.abs(y - A.y) + Math.abs(y - B.y) + (clash ? 400 : 0);
+      if (!best || cost < best.cost) best = { y, cost };
+    }
+    if (!best) continue;
+    used.push({ y: best.y, a, b, x1, x2 });
+    const y = best.y, c = 24;
+    ROUTE.set(a + ">" + b, `M${A.r} ${A.y}C${A.r + c} ${A.y},${x1 - c} ${y},${x1} ${y}H${x2}C${x2 + c} ${y},${B.l - c} ${B.y},${B.l} ${B.y}`);
+  }
+}
+function wrap(text, max, lines) {
+  const out = []; let cur = "";
+  for (const w of text.split(/\s+/)) {
+    if ((cur + " " + w).trim().length > max) { out.push(cur); cur = w; if (out.length === lines) break; }
+    else cur = (cur + " " + w).trim();
+  }
+  if (out.length < lines && cur) out.push(cur);
+  else if (out.length === lines) out[lines - 1] = out[lines - 1].replace(/.{0,2}$/, "…");
+  return out;
+}
+
+/* ───────── drawing the world ───────── */
+const world = $("#world"), stage = $("#stage");
+function glyph(t, v) {
+  const g = `transform="translate(19,21)"`;
+  if (v === "blocked") return `<g ${g}><circle r="9" class="gl-ring" stroke-dasharray="3 2.5"/><text class="gl-n" y="3.4">${t.blockedBy.filter(b => !settled(b)).length}</text></g>`;
+  if (v === "ready") return `<g ${g}><circle r="9" class="gl-ready"/><path class="gl-readyt" d="M-3-4.6 5 0-3 4.6z"/></g>`;
+  if (v === "human") return `<g ${g}><rect class="gl-human" x="-6.5" y="-6.5" width="13" height="13" rx="2" transform="rotate(45)"/></g>`;
+  if (v === "held") return `<g ${g}><path class="gl-held" d="M-4-1v-4a4 4 0 0 1 8 0v4"/><rect class="gl-heldb" x="-6.5" y="-1" width="13" height="9.5" rx="2"/></g>`;
+  if (v === "done") return `<g ${g}><circle r="9" class="gl-done"/><path class="gl-check" d="M-4 0l3 3 5-6"/></g>`;
+  return running(t)
+    ? `<g ${g}><circle r="9" class="gl-line"/><circle r="4" class="gl-dot blink"/></g>`
+    : `<g ${g}><circle r="9" class="gl-line spin" stroke-dasharray="14 8"/><circle r="2.6" class="gl-dot"/></g>`;
+}
+const tagSVG = (label, cls, x, y, fs) => { const w = label.length * fs * 0.72 + fs; return `<g class="ntag ${cls}" transform="translate(${x - w},${y})"><rect width="${w}" height="${fs + 4.5}"/><text x="${w / 2}" y="${fs + 0.6}" font-size="${fs}" text-anchor="middle">${label}</text></g>`; };
+function nodeSVG(t) {
+  const p = pos.get(t.key), v = vis(t), s = simOf(t.key), cur = s ? SIDX[s.station] : v === "ready" ? 0 : -1;
+  const label = s ? ST[cur].name.toUpperCase() : v === "held" ? "HELD" : "";
+  const lines = wrap(t.title, 37, 2);
+  const needs = t.blockedBy.length, frees = t.blocks.length;
+  return `<g class="node v-${v}${t.critical ? " crit" : ""}${found === t.key ? " found" : ""}" data-k="${t.key}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${t.key}: ${esc(t.title)}. ${esc(stateWord(t))}">
+    ${t.critical ? `<rect class="critring" x="-3.2" y="-3.2" width="${NW + 6.4}" height="${NH + 6.4}" rx="12"/>` : ""}
+    <rect class="body" width="${NW}" height="${NH}" rx="9"/>
+    ${v === "held" ? `<rect class="hatch" width="${NW}" height="${NH}" rx="9"/>` : ""}
+    <g class="l0">${glyph(t, v)}<text class="key" x="35" y="27">${short(t.key)}</text>
+      ${label ? tagSVG(label, "c-" + v, NW - 8, 14, 8.6) : `<text class="pts" x="${NW - 11}" y="25" text-anchor="end">${t.points} pt</text>`}</g>
+    <g class="l1"><text class="k1" x="8" y="11.5">${t.key}</text>${label ? tagSVG(label, "c-" + v, 93, 5, 5.6) : ""}
+      <text class="p1" x="${NW - 8}" y="11.5" text-anchor="end">${t.points} pt${t.critical ? " · critical" : ""}</text>
+      ${lines.map((l, i) => `<text class="t1" x="8" y="${21.5 + i * 8.4}">${esc(l)}</text>`).join("")}
+      ${ST.map((_, i) => `<rect class="pip${i < cur ? " on" : i === cur ? " now" : ""}" x="${8 + i * 8.5}" y="35" width="6.5" height="2.6" rx="1.3"/>`).join("")}
+      <text class="f1" x="${NW - 8}" y="38.2" text-anchor="end">needs ${needs} · frees ${frees}</text></g>
+  </g>`;
+}
+function outsideSVG(o) {
+  const p = pos.get(o.key), done = settled(o.key), v = done ? "done" : "held", real = o.statusCategory === "done";
+  return `<a href="${o.url}" target="_blank" rel="noreferrer"><g class="node out v-${v}" data-o="${o.key}" transform="translate(${p.x},${p.y})">
+    <rect class="body" width="${p.w}" height="${NH}" rx="9"/>
+    <g>${glyph({ blockedBy: [] }, v)}<text class="key" x="35" y="25" style="font-size:14.5px">${short(o.key)}</text>
+    <text class="pts" x="35" y="36" style="font-size:7.4px">${real ? "outside · done" : done ? "agreed (assumed)" : "outside · open · SAMPLE"}</text></g></g></a>`;
+}
+function edgeSVG(a, b) {
+  const A = mid(a), B = mid(b), dx = Math.max(34, (B.l - A.r) * 0.45);
+  const ci = CP.indexOf(a), crit = ci >= 0 && CP[ci + 1] === b;
+  const cls = ["edge", settled(a) && "fed", crit && "crit", !crit && PTE.has(a + ">" + b) && "ptpath", OUT.has(a) && !settled(a) && "heldedge", simOf(a) && "feed"].filter(Boolean).join(" ");
+  return `<path class="${cls}" data-a="${a}" data-b="${b}" d="${ROUTE.get(a + ">" + b) || `M${A.r} ${A.y}C${A.r + dx} ${A.y},${B.l - dx} ${B.y},${B.l} ${B.y}`}"/>`;
+}
+function occupants() {
+  const m = { hold: [] }; ST.forEach(s => (m[s.id] = []));
+  for (const t of data.tickets) { const s = stationOf(t); if (s) m[s].push(t); }
+  return m;
+}
+/* where a ticket's token sits: a slot in its bay now, or sliding along its agent's lane in the projection */
+function tokPos(k, occ) {
+  const t = T.get(k), p = tau != null ? pstate(k) : null;
+  if (p?.st) {
+    const i = p.i + 2, x0 = bayX(i) + 5, span = BAYW - 10 - 59, last = p.st === "approve", cut = last ? 1 : 0.86;
+    const q = Math.min(1, p.sf / cut), hop = p.sf > cut ? (p.sf - cut) / (1 - cut) : 0;
+    return { x: x0 + span * q + hop * (bayX(i + 1) - bayX(i) - span), y: BAYY + 33 + SCH.slot[k] * 20, lane: true };
+  }
+  const st = stationOf(t); if (!st) return null;
+  const i = st === "hold" ? 0 : SIDX[st] + 1, j = occ[st].indexOf(t);
+  if (j >= (occ[st].length > 6 ? 5 : 6)) return null;
+  return { x: bayX(i) + 9 + (j % 2) * 63, y: BAYY + 38 + Math.floor(j / 2) * 23 };
+}
+function flowSVG() {
+  const occ = occupants(); let h = "";
+  for (const t of data.tickets) {
+    const q = tokPos(t.key, occ); if (!q) continue;
+    const v = vis(t), hh = q.lane ? 17 : 19, dot = v === "line" || v === "human";
+    h += `<g class="tok c-${v}" data-k="${t.key}" transform="translate(${q.x.toFixed(1)},${q.y})"><rect width="59" height="${hh}" rx="6"/>${dot ? `<circle cx="10" cy="${hh / 2}" r="3" class="${running(t) ? "blink" : ""}"/>` : ""}<text x="${dot ? 18 : 10}" y="${hh / 2 + 4.1}">${short(t.key)}</text></g>`;
+  }
+  return h;
+}
+function moveTokens() {
+  const occ = occupants();
+  world.querySelectorAll("#flow .tok").forEach(el => { const q = tokPos(el.dataset.k, occ); if (q) el.setAttribute("transform", `translate(${q.x.toFixed(1)},${q.y})`); });
+}
+function lineSVG() {
+  const proj = tau != null, occ = occupants(), bays = [{ id: "hold", name: "Hold", who: "People, outside the line", gate: "hold" }, ...ST];
+  const far = Math.max(-1, ...data.tickets.map(t => (simOf(t.key) ? SIDX[simOf(t.key).station] : -1)));
+  const sub = proj
+    ? `SIMULATED PROJECTION · a ticket's ${DPP} d per point is split ${SHARE.map(([id, w]) => `${ST[SIDX[id]].name} ${Math.round(w * 100)}%`).join(" · ")}: fixed shares, not measured · an agent's lane stays taken from Build to Approve · Merge and Deploy take no time here`
+    : `continuous pull: a ticket starts once all its blockers have settled · at most ${MAXB} builders at once · ${data.tickets.filter(t => vis(t) === "blocked").length} tickets are still upstream, in the graph above`;
+  let h = `<text class="linetitle" x="20" y="652">THE LINE</text><text class="linesub" x="92" y="652">${sub}</text>`;
+  bays.forEach((b, i) => {
+    const x = bayX(i), ts = occ[b.id], human = b.gate === "human", cy = BAYY + BAYH / 2;
+    if (i > 0 && i < bays.length - 1) {
+      const flow = i - 1 < far, x1 = x + BAYW + 5, x2 = bayX(i + 1) - 5;
+      h += `<g class="conv${flow ? " flow" : ""}"><line x1="${x1}" y1="${cy}" x2="${x2 - 5}" y2="${cy}"/><polygon points="${x2},${cy} ${x2 - 7},${cy - 4.5} ${x2 - 7},${cy + 4.5}"/></g>`;
+    }
+    if (i === 0) h += `<g class="conv shut"><line x1="${x + BAYW + 5}" y1="${cy}" x2="${bayX(1) - 5}" y2="${cy}"/></g><line class="gatebar shut" x1="${x + BAYW + 18.5}" y1="${cy - 12}" x2="${x + BAYW + 18.5}" y2="${cy + 12}"/>`;
+    const lanes = proj && SHARE.some(([id]) => id === b.id);
+    const count = b.id === "build" && !proj ? `${ts.length}/${MAXB} builders` : ts.length ? String(ts.length) : "";
+    h += `<g class="bay g-${b.gate}${ts.length ? " occ" : ""}" data-st="${b.id}" transform="translate(${x},${BAYY})" tabindex="0" role="button" aria-label="${b.name} station: ${ts.length} tickets">
+      <rect class="bayb" width="${BAYW}" height="${BAYH}" rx="12"/>
+      ${human ? `<rect class="gl-human" x="12" y="9.5" width="11" height="11" rx="2" transform="rotate(45 17.5 15)"/>` : ""}
+      <text class="bn" x="${human ? 31 : 12}" y="21">${b.name}</text><text class="bc" x="${BAYW - 11}" y="20.5" text-anchor="end">${count}</text>
+      <text class="bw l1" x="12" y="31.5">${esc(b.who)}${human ? " · human gate" : ""}</text>`;
+    if (lanes) for (let j = 0; j < MAXB; j++) h += `<line class="lane" x1="6" x2="${BAYW - 6}" y1="${41.5 + j * 20}" y2="${41.5 + j * 20}"/>`;
+    else if (b.id === "build") { for (let j = ts.length; j < MAXB; j++) h += `<rect class="slot" x="${9 + (j % 2) * 63}" y="${38 + Math.floor(j / 2) * 23}" width="59" height="19" rx="6"/>`; }
+    else if (proj && b.id === "deploy") { const n = KEYS.filter(k => pstate(k).v === "done").length; h += `<text class="shipn" x="12" y="68">${n}</text><text class="bw" x="12" y="82" style="font-size:9px">of ${KEYS.length} shipped</text><rect class="shipbar" x="12" y="92" width="${BAYW - 24}" height="4" rx="2"/><rect class="shipbar on" x="12" y="92" width="${(BAYW - 24) * n / KEYS.length}" height="4" rx="2"/>`; }
+    else if (proj && b.id === "merge") h += `<text class="bempty" x="12" y="52">no time in this model</text>`;
+    else if (!ts.length) h += `<text class="bempty" x="12" y="52">${b.id === "hold" ? "nothing held" : "nothing here yet"}</text>`;
+    if (!lanes && ts.length > 6) h += `<text class="bempty" x="${9 + 63 + 8}" y="${38 + 2 * 23 + 13}">+${ts.length - 5} more</text>`;
+    if (b.id === "hold" && ts.length) h += `<text class="bw" x="12" y="${BAYH - 22}" style="fill:var(--held);font-weight:700">SAMPLE · held by ${data.held[ts[0].key].by}</text><text class="bw" x="12" y="${BAYH - 12}">${proj ? `assumed agreed ${fmtD(D(agree))}` : "a people agreement, still open"}</text>`;
+    if (human && ts.length && !proj) { const s = simOf(ts[0].key); h += `<text class="bw" x="12" y="${BAYH - 12}" style="fill:var(--human);font-weight:700">waiting on a human · ${s.since}</text>`; }
+    h += `</g>`;
+    if (human && b.id === "approve") h += `<line class="gatebar" x1="${x + BAYW + 18.5}" y1="${cy - 12}" x2="${x + BAYW + 18.5}" y2="${cy + 12}"/>`;
+  });
+  const xv = bayX(4) + BAYW / 2, xb = bayX(2) + BAYW / 2, y = BAYY + BAYH + 3;
+  const looping = data.tickets.filter(t => (simOf(t.key)?.round || 1) > 1);
+  h += `<g class="loop${looping.length ? " flow" : ""}"><path d="M${xv} ${y}C${xv} ${y + 34},${xb} ${y + 34},${xb} ${y + 6}"/><polygon points="${xb},${y} ${xb - 4.5},${y + 8} ${xb + 4.5},${y + 8}"/>
+    <text x="${(xv + xb) / 2}" y="${y + 37}" text-anchor="middle">verify fails → back to Build · at most 3 fix rounds${proj ? " · the projection assumes none" : ""}${looping.map(t => ` · ${t.key} is on round ${simOf(t.key).round}`).join("")}</text></g>`;
+  return h;
+}
+function renderWorld() {
+  const eps = Object.entries(data.epics), band = { "KTL-100": [44, 458], "KTL-90": [508, 120] };
+  let h = `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="6" fill="var(--held)" opacity=".28"/></pattern></defs>`;
+  for (const [k, e] of eps) {
+    const ts = data.tickets.filter(t => t.epic === k), [y, hh] = band[k];
+    h += `<rect class="band" x="8" y="${y}" width="${WW - 16}" height="${hh}" rx="16"/>
+      <a class="epiclink" href="${e.url}" target="_blank" rel="noreferrer" aria-label="${e.name} epic ${k} in the tracker"><rect class="hit" fill="transparent" x="12" y="${y + 3}" width="190" height="19"/>
+      <text class="bandlabel" x="22" y="${y + 16}">${e.name.toUpperCase()}</text><text class="bandsub" x="${22 + e.name.length * 8.6 + 8}" y="${y + 16}">${k} ↗ · ${ts.length} tickets</text></a>`;
+  }
+  for (let w = 1; w <= 7; w++) {
+    const ts = data.tickets.filter(t => t.wave === w), x = colX(w);
+    h += `<line class="wguide" x1="${x - 27.5}" y1="40" x2="${x - 27.5}" y2="632"/>
+      <g class="region" data-r="wave:${w}" tabindex="0" role="button" aria-label="Wave ${w}"><rect class="hit" x="${x - 10}" y="12" width="${NW + 20}" height="26"/>
+      <text class="wl" x="${x}" y="30">WAVE ${w}</text><text class="ws" x="${x + NW}" y="30" text-anchor="end">${ts.length} tickets · ${ts.reduce((a, t) => a + t.points, 0)} pt</text></g>`;
+  }
+  h += `<text class="ws" x="22" y="30">OUTSIDE</text>`;
+  const a = mid(CP[0]), z = mid(CP[CP.length - 1]);
+  h += `<path class="spineglow" d="M${a.l} ${a.y}H${z.r}"/><g id="edges">${data.links.map(([p, c]) => edgeSVG(p, c)).join("")}</g>
+    <path class="spinepulse" d="M${a.r} ${a.y}H${z.l}"/>
+    <text class="spinelabel" x="${z.r + 38}" y="${z.y - 22}" transform="rotate(90 ${z.r + 38} ${z.y - 22})">CRITICAL</text>
+    ${PTMAX > CPPTS ? `<text class="ptl" x="${z.r + 7}" y="${z.y + 3}">${CPPTS} pt</text>` + PTEND.map(k => { const m = mid(k); return `<text class="ptl faint" x="${m.r + 7}" y="${m.y + 3}">${PTMAX} pt</text>`; }).join("") : ""}
+    <g id="tether"></g><g id="halos">${data.tickets.filter(t => simOf(t.key)).map(t => { const q = pos.get(t.key); return `<rect class="halo c-${vis(t)}" x="${q.x}" y="${q.y}" width="${NW}" height="${NH}" rx="9"/>`; }).join("")}</g>
+    <g id="nodes">${data.outside.map(outsideSVG).join("")}${data.tickets.map(nodeSVG).join("")}</g><g id="line">${lineSVG()}</g><g id="flow">${flowSVG()}</g>`;
+  world.innerHTML = h; hovered = null;
+  applyFocus();
+}
+
+/* ───────── camera ───────── */
+const cam = { x: WW / 2, y: WH / 2, k: 1 }, HOME = { x: WW / 2, y: WH / 2, k: 1 };
+let base = 1, SW = 1, SH = 1, raf = 0;
+function measure() {
+  const r = stage.getBoundingClientRect(); SW = r.width || 1; SH = r.height || 1; base = Math.min(SW / WW, SH / WH);
+  const z = clamp(Math.min(SW / 1280, SH / 660), 0.5, 1);   // the rooms are laid out for a wide stage; shrink them whole in a small embed
+  for (const id of ["#ticket", "#session", "#hud"]) $(id).style.zoom = z;
+}
+function apply() {
+  const s = base * cam.k, w = SW / s, h = SH / s;
+  world.setAttribute("viewBox", `${cam.x - w / 2} ${cam.y - h / 2} ${w} ${h}`);
+  const d = clamp((cam.k - 1.14) / 0.12, 0, 1);
+  world.style.setProperty("--d", (d * d * (3 - 2 * d)).toFixed(3));
+}
+function fit(b, ins = {}, maxK = 8) {
+  const i = { l: 24, t: 24, r: 24, b: 24, ...ins }, aw = SW - i.l - i.r, ah = SH - i.t - i.b;
+  const s = Math.min(aw / b.w, ah / b.h, base * maxK);
+  return { k: s / base, x: b.x + b.w / 2 - (i.l + aw / 2 - SW / 2) / s, y: b.y + b.h / 2 - (i.t + ah / 2 - SH / 2) / s };
+}
+function fly(to, ms = 700) {
+  cancelAnimationFrame(raf);
+  if (reduce || !ms) { Object.assign(cam, to); apply(); return; }
+  const from = { ...cam }, t0 = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - t0) / ms), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const k = from.k * Math.pow(to.k / from.k, e), w0 = 1 / from.k, w1 = 1 / to.k;
+    const f = Math.abs(w0 - w1) < 1e-4 ? e : (w0 - 1 / k) / (w0 - w1);
+    cam.k = k; cam.x = from.x + (to.x - from.x) * f; cam.y = from.y + (to.y - from.y) * f; apply();
+    if (t < 1) raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+new ResizeObserver(() => { measure(); if (state.depth === 1) Object.assign(cam, regionCam(state.region)); else if (state.depth === 0 && cam.k === 1) Object.assign(cam, HOME); apply(); }).observe(stage);
+
+/* ───────── depth state ───────── */
+const state = { depth: 0, region: null, ticket: null };
+const NAMES = ["Factory", "Region", "Ticket", "Session"];
+function regionOf(r) {
+  const [type, id] = r.split(":");
+  if (type === "wave") return { type, id, title: `Wave ${id}`, members: data.tickets.filter(t => t.wave === +id) };
+  const b = id === "hold" ? { name: "Hold" } : ST[SIDX[id]];
+  return { type, id, title: b.name, members: data.tickets.filter(t => stationOf(t) === id) };
+}
+function regionCam(r) {
+  const R = regionOf(r);
+  if (R.type === "station") { const i = R.id === "hold" ? 0 : SIDX[R.id] + 1; return fit({ x: bayX(i) - 70, y: BAYY - 34, w: BAYW + 140, h: BAYH + 84 }, { r: 350 * (parseFloat($("#hud").style.zoom) || 1) }, 2.2); }
+  const ps = R.members.map(t => pos.get(t.key)), y0 = Math.min(...ps.map(p => p.y)), y1 = Math.max(...ps.map(p => p.y + p.h));
+  { const c = fit({ x: colX(+R.id) - 60, y: y0 - 16, w: NW + 120, h: y1 - y0 + 32 }, { r: 350 * (parseFloat($("#hud").style.zoom) || 1) }, 2.3); c.k = Math.max(c.k, 1.3); return c; }
+}
+function applyFocus() {
+  const R = state.depth === 1 && state.region ? regionOf(state.region) : null;
+  world.classList.toggle("focus", !!R);
+  world.classList.toggle("focus-station", R?.type === "station");
+  world.querySelectorAll(".in,.fin,.fout").forEach(e => e.classList.remove("in", "fin", "fout"));
+  if (!R) return;
+  const set = new Set(R.members.map(t => t.key));
+  world.querySelectorAll(".node[data-k]").forEach(n => n.classList.toggle("in", set.has(n.dataset.k)));
+  world.querySelectorAll(".edge").forEach(e => {
+    const a = set.has(e.dataset.a), b = set.has(e.dataset.b);
+    if (a || b) e.classList.add("in"); if (b && !a) e.classList.add("fin"); if (a && !b) e.classList.add("fout");
+  });
+  if (R.type === "station") world.querySelector(`.bay[data-st="${R.id}"]`)?.classList.add("in");
+  else world.querySelectorAll(".bay").forEach(b => b.classList.add("in"));
+}
+const rowHTML = (k, right = "") => {
+  const o = OUT.get(k), t = T.get(k);
+  if (o) return `<a class="trow" href="${o.url}" target="_blank" rel="noreferrer"><i class="d c-${settled(k) ? "done" : "held"}"></i><span class="kk">${short(k)}</span><span class="tt">${esc(o.title)}</span><span class="rr">outside · ${settled(k) ? "done" : "open"}</span></a>`;
+  return `<button class="trow" data-go="${k}" title="${esc(t.title)}"><i class="d c-${vis(t)}"></i><span class="kk">${short(k)}</span><span class="tt">${esc(t.title)}</span><span class="rr">${right || esc(stateWord(t))}</span></button>`;
+};
+function renderHud() {
+  const hud = $("#hud"), on = state.depth === 1;
+  hud.classList.toggle("on", on);
+  if (!on) return;
+  const R = regionOf(state.region), ms = R.members, pts = ms.reduce((a, t) => a + t.points, 0);
+  const count = v => ms.filter(t => vis(t) === v).length;
+  const pills = [["ready", "ready"], ["line", "on the line"], ["human", "at a human gate"], ["held", "held"], ["blocked", "blocked"]].filter(([v]) => count(v)).map(([v, l]) => `<span class="pill"><i class="d c-${v}" style="width:8px;height:8px;border-radius:2px;border:1.4px solid var(--ink2)"></i><b>${count(v)}</b> ${l}</span>`).join("");
+  let h = "";
+  if (R.type === "station") {
+    const b = R.id === "hold" ? { who: "People, outside the line", what: "A ticket whose blocker lives outside both epics waits here until that blocker is done.", gate: "hold" } : ST[SIDX[R.id]];
+    h = `<div class="eyebrow">Station${b.gate === "human" ? " · human gate" : ""}</div><h3>${R.title}</h3><div class="sub">${esc(b.who)}</div>
+      <div style="font-size:12px">${esc(b.what)}</div>
+      <div class="eyebrow">Here ${tau != null ? "then" : "now"} ${ms.some(t => simOf(t.key)) || tau != null ? simTag() : ms.some(t => data.held[t.key]) ? `<span class="tag real">SAMPLE</span>` : ""}</div>
+      <div class="rows">${ms.map(t => rowHTML(t.key, simOf(t.key)?.since || `${t.points} pt`)).join("") || `<div class="sub">Nothing here yet.</div>`}</div>
+      ${R.id === "build" ? `<div class="sub" style="margin-top:8px">${ms.length} of ${MAXB} builder slots in use.</div>` : ""}
+      ${R.id === "hold" && ms.length ? `<div class="eyebrow">Held by</div><div class="rows">${ms.map(t => rowHTML(data.held[t.key].by)).join("")}</div>` : ""}`;
+  } else {
+    const block = [...ms].sort((a, b) => DESC.get(b.key).size - DESC.get(a.key).size).filter(t => DESC.get(t.key).size).slice(0, 4);
+    h = `<div class="eyebrow">Wave · a planning layer, not a batch ${tau != null ? simTag() : ""}</div>
+      <h3>${R.title} <span style="font-weight:400;font-size:12px;color:var(--ink2)">${ms.length} tickets · ${pts} pt</span></h3>
+      <div class="kv">${pills}</div>
+      <div class="eyebrow">Who holds up the most</div>
+      <div class="rows">${block.map(t => rowHTML(t.key, `holds ${DESC.get(t.key).size}`)).join("") || `<div class="sub">These are leaves: nothing waits on them.</div>`}</div>
+      <div class="eyebrow">All ${ms.length}</div><div class="rows">${ms.map(t => rowHTML(t.key)).join("")}</div>`;
+  }
+  hud.innerHTML = h;
+}
+function renderChrome() {
+  const c = [["Kettle Cloud Brew Scheduler", () => go(0)]];
+  if (state.region) c.push([regionOf(state.region).title, () => go(1, state.region)]);
+  if (state.ticket) c.push([state.ticket, () => go(2, state.ticket)]);
+  if (state.depth === 3) c.push(["Session · Great Scott", null]);
+  const nav = $("#crumbs"); nav.innerHTML = "";
+  c.forEach(([label, fn], i) => {
+    if (i) nav.insertAdjacentHTML("beforeend", `<span class="sep">▸</span>`);
+    const b = document.createElement("button"); b.textContent = label;
+    if (i === c.length - 1) b.className = "on"; else b.onclick = fn;
+    nav.append(b);
+  });
+  document.querySelectorAll("#depth i").forEach((el, i) => el.classList.toggle("on", i <= state.depth));
+  $("#depthname").textContent = `${NAMES[state.depth]} · ${state.depth + 1}/4`;
+  $("#back").disabled = state.depth === 0 && !state.region;
+  const real = data.counts, nsim = Object.keys(data.simulated.tickets).length;
+  const at = new Date(data.readAt).toISOString().slice(0, 16).replace("T", " ");
+  $("#stats").innerHTML = `<span class="pill" title="Sample data, made up for this demo (as of ${at} UTC)"><span class="tag real">SAMPLE</span> <b>${real.ready}</b> ready · <b>${real.blocked}</b> blocked · made-up data</span>`;
+  $("#simlabel").innerHTML = simOn ? `<span class="tag sim">SIMULATED</span> ${nsim} tickets<span class="w"> shown</span> mid-process` : `Overlay off: <span class="w">this is </span>the tracker today`;
+  document.body.dataset.depth = state.depth;
+  $("#simtoggle").setAttribute("aria-pressed", simOn);
+}
+function go(depth, arg) {
+  hideTip(); clearHover();
+  if (!(depth === 0 && arg)) setFound(null);
+  const prev = state.depth;
+  if (depth === 0) { state.region = null; state.ticket = null; }
+  if (depth === 1) { state.region = arg; state.ticket = null; }
+  if (depth === 2) { state.ticket = arg; }
+  state.depth = depth;
+  applyFocus(); renderHud(); renderChrome();
+  world.classList.toggle("under", depth >= 2);
+  const tk = $("#ticket"), ss = $("#session");
+  if (depth >= 2) stop();
+  if (depth === 2) asNow(() => renderTicket(arg));
+  if (depth === 3) asNow(() => renderSession(state.ticket));
+  tk.classList.toggle("open", depth === 2); tk.classList.toggle("behind", depth === 3);
+  ss.classList.toggle("open", depth === 3);
+  if (depth === 0) fly(arg || HOME);
+  else if (depth === 1) fly(regionCam(arg));
+  else if (depth === 2 && prev !== 3) { const p = pos.get(arg); fly(fit({ x: p.x, y: p.y, w: p.w, h: p.h }, { l: SW * 0.2, r: SW * 0.2 }, 7), 650); }
+}
+const up = () => { if (state.depth === 3) go(2, state.ticket); else if (state.depth === 2) state.region ? go(1, state.region) : go(0); else if (state.depth === 1) go(0); else { setFound(null); fly(HOME); } };
+/* the rooms always show today: what the tracker says, plus the overlay */
+const asNow = fn => { const keep = tau; tau = null; PC.clear(); try { return fn(); } finally { tau = keep; PC.clear(); } };
+let found = null;
+function setFound(k) { found = k; world.querySelectorAll(".node.found").forEach(n => n.classList.remove("found")); if (k) world.querySelector(`.node[data-k="${k}"]`)?.classList.add("found"); }
+function jump(k) {
+  const q = pos.get(k); state.region = null; state.ticket = null;
+  go(0, fit({ x: q.x - 190, y: q.y - 120, w: q.w + 380, h: q.h + 240 }, {}, 3.2)); setFound(k);
+}
+$("#back").onclick = up;
+addEventListener("keydown", e => {
+  if (e.key === "Escape") up();
+  if ((e.key === "Enter" || e.key === " ") && e.target.closest?.(".node,.bay,.region")) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+});
+$("#simtoggle").onclick = () => { simOn = !simOn; PC.clear(); sig = sigOf(); renderWorld(); renderHud(); renderChrome(); renderStrip(); renderScrub(); if (state.depth === 2) asNow(() => renderTicket(state.ticket)); if (state.depth === 3) go(2, state.ticket); };
+
+/* ───────── pointer: pan, zoom, hover, dive ───────── */
+let dragging = null, moved = false;
+world.addEventListener("pointerdown", e => { dragging = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, id: e.pointerId }; moved = false; });
+world.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y;
+  if (!moved && Math.hypot(dx, dy) < 5) return;
+  if (!moved) { moved = true; world.setPointerCapture(dragging.id); world.classList.add("drag"); cancelAnimationFrame(raf); hideTip(); }
+  const s = base * cam.k; cam.x = clamp(dragging.cx - dx / s, 0, WW); cam.y = clamp(dragging.cy - dy / s, 0, WH); apply();
+});
+const endDrag = () => { dragging = null; world.classList.remove("drag"); };
+world.addEventListener("pointerup", endDrag); world.addEventListener("pointercancel", endDrag);
+stage.addEventListener("wheel", e => {
+  if (state.depth >= 2) return;
+  e.preventDefault(); cancelAnimationFrame(raf);
+  const r = stage.getBoundingClientRect(), mx = e.clientX - r.left - SW / 2, my = e.clientY - r.top - SH / 2;
+  const s0 = base * cam.k, raw = cam.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0022)), k = clamp(raw, 0.8, 6.5), s1 = base * k;
+  cam.x = clamp(cam.x + mx / s0 - mx / s1, 0, WW); cam.y = clamp(cam.y + my / s0 - my / s1, 0, WH); cam.k = k; apply();
+  const n = e.target.closest?.(".node[data-k]");   // keep zooming into a ticket and you fall through into it
+  if (raw > 6.6 && n) go(2, n.dataset.k);
+}, { passive: false });
+world.addEventListener("click", e => {
+  if (moved) { moved = false; e.preventDefault(); return; }
+  const n = e.target.closest(".node[data-k],.tok"), b = e.target.closest(".bay"), r = e.target.closest(".region");
+  if (n) go(2, n.dataset.k); else if (b) go(1, "station:" + b.dataset.st); else if (r) go(1, r.dataset.r);
+});
+const tip = $("#tip");
+function hideTip() { tip.classList.remove("on"); }
+function clearHover() { world.classList.remove("hov"); world.querySelectorAll(".me,.up,.down").forEach(e => e.classList.remove("me", "up", "down")); const t = $("#tether"); if (t) t.innerHTML = ""; }
+function showTip(html, e) {
+  tip.innerHTML = html; tip.classList.add("on");
+  const r = stage.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+  let x = e.clientX - r.left + 16, y = e.clientY - r.top + 16;
+  if (x + tw > SW - 8) x = e.clientX - r.left - tw - 14; if (y + th > SH - 8) y = e.clientY - r.top - th - 14;
+  tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, y) + "px";
+}
+let hovered = null;
+world.addEventListener("pointerover", e => {
+  if (dragging && moved) return;
+  const el = e.target.closest(".node,.tok"), k = el?.dataset.k || el?.dataset.o || null;
+  if (k === hovered) return;
+  hovered = k; clearHover();
+  if (!k) return hideTip();
+  if (OUT.has(k)) { const o = OUT.get(k); return showTip(`<div class="k">${k} · outside both epics</div>${esc(o.title)}<div class="m">${esc(o.status)}${settled(k) ? "" : " · SAMPLE: holds " + o.key.replace(k, Object.keys(data.held).find(h => data.held[h].by === k) || "")}</div>`, e); }
+  const t = T.get(k), a = ANC.get(k), d = DESC.get(k);
+  world.classList.add("hov");
+  world.querySelectorAll(".node[data-k]").forEach(n => { const nk = n.dataset.k; n.classList.toggle("me", nk === k); n.classList.toggle("up", a.has(nk)); n.classList.toggle("down", d.has(nk)); });
+  world.querySelectorAll(".node[data-o]").forEach(n => n.classList.toggle("up", t.blockedBy.includes(n.dataset.o)));
+  world.querySelectorAll(".edge").forEach(ed => { const A = ed.dataset.a, B = ed.dataset.b; ed.classList.toggle("up", B === k || a.has(B)); ed.classList.toggle("down", A === k || d.has(A)); });
+  world.querySelectorAll(".tok").forEach(n => n.classList.toggle("me", n.dataset.k === k));
+  const tp = tokPos(k, occupants());
+  if (tp) { const tx = tp.x + 29.5, ty = tp.y, m = mid(k), y0 = m.y + NH / 2;
+    $("#tether").innerHTML = `<path class="tether" d="M${m.cx} ${y0}C${m.cx} ${y0 + 120},${tx} ${ty - 140},${tx} ${ty}"/>`; }
+  const s = simOf(k), sl = SCH.slack[k];
+  const longer = PTMAX > CPPTS, ends = PTEND.map(short).join(", ");
+  const path = t.critical ? `Gold path: the longest by ticket count (${CP.length} tickets, ${CPPTS} pt).${longer ? ` By points the chain to ${ends} is longer (${PTMAX} pt), so on dependencies alone the gold path's tail has ${days((PTMAX - CPPTS) * DPP)} of float.` : ""}`
+    : PTN.has(k) && longer ? `On the longest chain by points: ${PTMAX} pt, ${days((PTMAX - CPPTS) * DPP)} longer than the gold path (${CPPTS} pt).` : "";
+  showTip(`<div class="k">${k} · ${t.points} pt · wave ${t.wave}${t.critical ? " · critical path" : ""}</div>${esc(t.title)}
+    <div class="m">${esc(stateWord(t))}${s ? ` · ${esc(s.since)} · ${esc(s.session)} ${simTag()}` : vis(t) === "held" ? ` by ${data.held[k].by} <span class="tag real">SAMPLE</span>` : ""}</div>
+    <div class="lin"><b class="u">${a.size} upstream</b> · <b class="d">${d.size} downstream</b></div>
+    <div class="m">Builds ${fmtD(addWd(Math.floor(SCH.S[k] + 1e-9)))} → ships ${fmtD(endDay(SCH.E[k]))}${sl > 0 ? ` · ${days(sl)} of slack` : " · no slack"} <span class="tag sim">SIMULATED PROJECTION</span></div>
+    ${path ? `<div class="m">${path}</div>` : ""}`, e);
+});
+world.addEventListener("pointerleave", () => { hovered = null; clearHover(); hideTip(); });
+document.addEventListener("click", e => { const g = e.target.closest("[data-go]"), j = e.target.closest("[data-jump]"), r = e.target.closest("[data-region]"); if (g) go(2, g.dataset.go); else if (j) jump(j.dataset.jump); else if (r) go(1, r.dataset.region); });
+
+/* ───────── depth 3: one ticket's process ───────── */
+function whoseMove(t) {
+  const s = simOf(t.key), v = vis(t);
+  if (s) { const st = ST[SIDX[s.station]]; return [st.who, `${s.session} · ${s.since} in ${st.name}`]; }
+  if (v === "held") return ["People outside the factory", `${data.held[t.key].by} is open; no agent can move this`];
+  if (v === "ready") return ["The factory", `every blocker settled; next free builder (max ${MAXB})`];
+  return ["Upstream tickets", `${t.blockedBy.filter(b => !settled(b)).length} blocker(s) must settle first`];
+}
+const FAIL = t => Math.min(2, t.criteria.length - 1);
+function renderTicket(k) {
+  const t = T.get(k), s = simOf(k), v = vis(t), cur = s ? SIDX[s.station] : v === "ready" ? 0 : -1, [who, why] = whoseMove(t);
+  const ep = data.epics[t.epic], at = new Date(data.readAt).toISOString().slice(0, 16).replace("T", " ");
+  const vIdx = SIDX.verify, sIdx = SIDX.settle, live = running(t), fixes = s ? s.round - 1 : 0;
+  const verdict = i => {
+    if (!s || cur < vIdx) return `<span class="vd wait">not checked yet</span>`;
+    if (cur > vIdx) return `<span class="vd pass">pass</span>`;
+    return (fixes && i === FAIL(t) ? `<span class="vd fail">round 1: fail</span> ` : "") + `<span class="vd run">round ${s.round}: checking</span>`;
+  };
+  const chk = (name, i) => {
+    let c = "wait", l = "not started";
+    if (s && cur > sIdx) { c = "pass"; l = ["green", "deployed and checked", "clear", "CLEAN"][i]; }
+    else if (s && cur === sIdx) { c = i === 2 ? "fail" : "run"; l = ["running", "deploying", "2 open comments", "queued"][i]; }
+    return `<div class="chk"><span>${name}</span><span class="vd ${c}">${l}</span></div>`;
+  };
+  const detail = s ? (s.station === "verify" && fixes ? `Round 1 failed criterion ${FAIL(t) + 1} of ${t.criteria.length}; the builder fixed it; a fresh verifier is re-running.` : s.detail) : "";
+  const cap = s ? `<b>Now: ${ST[cur].name}${s.round > 1 ? ` · round ${s.round}` : ""}</b><span>${esc(s.since)} · ${esc(s.session)}</span><span class="what">${esc(detail)}</span>`
+    : v === "held" ? `<b>Not on the line: held</b><span class="what">${esc(data.held[k].reason)} (${data.held[k].by}, a ${data.held[k].kind} agreement outside both epics).</span>`
+    : v === "ready" ? `<b>Now: Ready</b><span class="what">${esc(ST[0].what)}. The line pulls it as soon as a builder is free.</span>`
+    : `<b>Not on the line yet</b><span class="what">It enters Ready the moment its last blocker settles: no wave boundary to wait for.</span>`;
+  const deps = (keys, empty) => keys.length ? keys.map(d => rowHTML(d)).join("") : `<div class="none">${empty}</div>`;
+  $("#ticket").innerHTML = `
+  <div class="tk-head">
+    <div class="tk-id"><a class="jira" href="${t.url}" target="_blank" rel="noreferrer" title="${t.url}">${k} ↗</a>
+      <span class="chip c-${v}">${esc(stateWord(t))}</span>${t.critical ? `<span class="chip c-crit">◆ critical path</span>` : ""}
+      ${s ? `<span class="tag sim">SIMULATED STATION</span>` : v === "held" ? `<span class="tag real">SAMPLE HOLD</span>` : ""}</div>
+    <h2>${esc(t.title)}</h2>
+    <div class="tk-meta">${ep.name} <a class="mono" href="${ep.url}" target="_blank" rel="noreferrer">${t.epic}</a> · wave ${t.wave} · ${t.points} pt${t.size ? " · " + t.size : ""} · tracker says “${esc(t.status)}” <span class="tag real">SAMPLE</span> as of ${at} UTC</div>
+    <div class="tk-meta"><span class="tag sim">SIMULATED PROJECTION</span> builds ${fmtD(addWd(Math.floor(SCH.S[k] + 1e-9)))} → ships ${fmtD(endDay(SCH.E[k]))} · ${SCH.slack[k] > 0 ? days(SCH.slack[k]) + " of slack" : "no slack"}${t.critical ? ` · on the gold path (${CPPTS} pt)` : ""}${PTN.has(k) && PTMAX > CPPTS ? ` · on the longest chain by points (${PTMAX} pt)` : ""}</div>
+    <div class="move c-${v}"><small>Whose move</small><b>${esc(who)}</b><span>${esc(why)}</span></div>
+  </div>
+  <div class="card">
+    <h4>Its way down the line ${s ? `<span class="tag sim">SIMULATED</span>` : ""}<span class="r">${cur < 0 ? "0" : cur + 1} of ${ST.length} stations · ◆ human gate</span></h4>
+    <div class="track${fixes ? " looped" : ""}">
+      <svg class="arc" viewBox="0 0 800 32" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M350 32C350 2,150 2,150 32"/></svg>
+      <div class="arclabel">verify fails → back to Build · fix rounds <span class="rp">${[0, 1, 2].map(i => `<i class="${i < fixes ? "u" : ""}"></i>`).join("")}</span> ${fixes} of 3 used</div>
+      <div class="rail${live ? " live" : ""}"><i style="width:${cur <= 0 ? 0 : (cur / 7) * 100}%"></i></div>
+      ${ST.map((st, i) => `<div class="stn ${i < cur ? "done" : i === cur ? "now" + (live ? " live" : "") : "future"}${st.gate === "human" ? " human" : ""}" title="${esc(st.what)}">
+        <span class="dot"><span>${i < cur ? "✓" : i + 1}</span></span><b>${st.name}</b><small>${esc(st.who)}</small></div>`).join("")}
+    </div>
+    <div class="now-cap">${cap}</div>
+  </div>
+  <div class="tk-cols">
+    <div class="card"><h4>Acceptance criteria <span class="r">${t.criteria.length} from the tracker${s ? ` · verdicts <span class="tag sim">SIMULATED</span>` : ""}</span></h4>
+      <ol class="ac">${t.criteria.map((c, i) => `<li><span>${esc(c)}</span><span>${verdict(i)}</span></li>`).join("")}</ol></div>
+    <div class="card"><h4>Settle checks ${s ? `<span class="tag sim">SIMULATED</span>` : ""}</h4>
+      <div class="checks">${["CI", "PR environment", "CodeRabbit", "/unclebob"].map(chk).join("")}</div>
+      <h4 style="margin-top:12px">Fix rounds</h4>
+      <div style="display:flex;gap:8px;align-items:center;font-size:12px"><span class="rp">${[0, 1, 2].map(i => `<i class="${i < fixes ? "u" : ""}" style="width:13px;height:13px"></i>`).join("")}</span>${fixes} of 3 used${s ? ` · verify round ${s.round}` : ""}</div>
+      ${s?.pr ? `<div class="tk-meta" style="margin-top:10px">${esc(s.pr)}${s.branch ? " · " + esc(s.branch) : ""}</div>` : ""}</div>
+    <div class="col3">
+      <div class="card"><h4 class="u">Needs · ${t.blockedBy.length}</h4><div class="deps">${deps(t.blockedBy, "Nothing: it can start on its own.")}</div>
+        <h4 class="dn">Unblocks · ${t.blocks.length} direct, ${DESC.get(k).size} downstream</h4><div class="deps" style="margin:0">${deps(t.blocks, "Nothing waits on it.")}</div></div>
+      <div class="card portal"><h4>Inside this station → Great Scott ${s ? `<span class="tag sim">SIMULATED</span>` : ""}</h4>
+        ${s ? `<p><b>${esc(s.session)}</b>. whosemove stops at the station door; the turns, tool calls and cost are Great Scott's.</p>` : `<p>No session yet: nothing to step into until a builder picks this up. This is the link that would carry you across.</p>`}
+        <a class="gslink" href="${gsLink(k)}" target="_blank" rel="noreferrer">${gsLink(k)}</a>
+        ${s ? `<button class="enter" id="enter-session">Step inside the session ▸</button>` : ""}</div>
+    </div>
+  </div>`;
+  const b = $("#enter-session"); if (b) b.onclick = () => go(3);
+}
+
+/* ───────── depth 4: inside the session (all simulated) ───────── */
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const POOL = {
+  build: [["Read", "a source file"], ["Grep", "find where brews are planned"], ["Edit", "change a source file"], ["Edit", "change a test"], ["Write", "add a test file"], ["Bash", "bun run lint"], ["Bash", "bun run build && bun test"], ["Bash", "git commit"]],
+  fix: [["Read", "the verifier's report"], ["Read", "a source file"], ["Edit", "change a source file"], ["Bash", "bun test"], ["Bash", "git push"]],
+  proof: [["Bash", "exercise the PR environment"], ["Write", "the proof artifact"], ["Bash", "gh pr edit: Tested in the PR environment"]],
+  verify: [["Read", "the acceptance criteria"], ["Read", "the diff"], ["Grep", "look for the evidence"], ["Bash", "run the tests"], ["Fetch", "the PR environment"]],
+};
+function scenario(k) {
+  const s = data.simulated.tickets[k], R = rng(+short(k) * 7919);
+  const seg = (st, dur, who, o = {}) => ({ st, dur, who, round: 1, ...o });
+  const segs = s.station === "build" ? [seg("build", 42, "builder", { run: 1 })]
+    : s.station === "settle" ? [seg("build", 55, "builder"), seg("settle", 18, "ci", { run: 1 })]
+    : s.station === "verify" ? [seg("build", 24, "builder"), seg("settle", 12, "ci"), seg("verify", 8, "verifier", { verdict: "fail" }), seg("build", 12, "builder", { round: 2, fix: 1 }), seg("settle", 9, "ci", { round: 2 }), seg("verify", 7, "verifier", { round: 2, run: 1 })]
+    : [seg("build", 48, "builder"), seg("settle", 14, "ci"), seg("verify", 11, "verifier", { verdict: "pass" }), seg("proof", 9, "builder"), seg("approve", 180, "human", { run: 1 })];
+  const tot = segs.reduce((a, g) => a + (g.w = clamp(g.dur, 12, 40)), 0); let x = 0;
+  for (const g of segs) {
+    g.x = (x / tot) * 100; g.pw = (g.w / tot) * 100; x += g.w;
+    g.label = g.dur >= 120 ? `${g.dur / 60} h` : `${g.dur} min`;
+    if (g.who !== "builder" && g.who !== "verifier") continue;
+    const pool = POOL[g.fix ? "fix" : g.st], n = clamp(Math.round(g.dur / 3.4), 3, 13);
+    g.turns = Array.from({ length: n }, (_, i) => {
+      const calls = Array.from({ length: 1 + Math.floor(R() * 3.4) }, () => pool[Math.floor(R() * pool.length)]);
+      if (i === n - 1 && g.st === "build" && !g.run) calls.splice(0, 9, ["Bash", g.fix ? "git push" : "gh pr create"]);
+      const tokens = Math.round(5 + R() * 30 + calls.length * 4);
+      return { calls, tokens, cost: tokens * 0.0115 };
+    });
+  }
+  const mk = (id, name, gs, note) => { const turns = gs.flatMap(g => g.turns); return { id, name, note, gs, turns: turns.length, calls: turns.reduce((a, t) => a + t.calls.length, 0), tokens: turns.reduce((a, t) => a + t.tokens, 0), cost: turns.reduce((a, t) => a + t.cost, 0), live: gs.some(g => g.run) }; };
+  const ver = segs.filter(g => g.who === "verifier");
+  const sessions = [mk("builder", "Builder", segs.filter(g => g.who === "builder"), "one writer, own worktree"), ...ver.map((g, i) => mk("verifier-" + (i + 1), `Verifier ${i + 1}`, [g], "fresh session"))];
+  return { s, segs, sessions, ver };
+}
+let SC = null;
+function renderSession(k) {
+  const t = T.get(k), sc = (SC = scenario(k)), s = sc.s, stn = id => ST[SIDX[id]];
+  const maxTok = Math.max(...sc.segs.flatMap(g => (g.turns || []).map(u => u.tokens)));
+  const bar = (g, si, cls, cap) => `<div class="sess ${cls}${g.run ? " live" : ""}" style="left:${g.x}%;width:calc(${g.pw}% - 4px)"><span class="cap">${cap}</span>${g.turns.map((u, ti) => `<button class="turn${g.run && ti === g.turns.length - 1 ? " cur" : ""}" data-s="${si}" data-t="${ti}" aria-label="Turn ${ti + 1}"><span class="tb" style="height:${14 + (u.tokens / maxTok) * 50}px"></span><span class="td">${u.calls.slice(0, 4).map(c => `<i class="t-${c[0]}"></i>`).join("")}</span></button>`).join("")}</div>`;
+  const idle = sc.segs.map((g, i) => g.who === "builder" ? "" : `<div class="idle" style="left:${g.x}%;width:calc(${g.pw}% - 4px)"><span>${g.who === "ci" ? (g.run ? "waiting on CI" : "idle: CI + reviewers") : g.who === "human" ? "no session: a human's move" : "idle: verifier's turn"}</span></div>`).join("");
+  const marks = sc.segs.filter(g => g.fix).map(g => `<div class="rmark" style="left:${g.x}%"><span>fix round ${g.round - 1}</span></div>`).join("");
+  const tot = sc.sessions.reduce((a, x) => ({ turns: a.turns + x.turns, calls: a.calls + x.calls, tokens: a.tokens + x.tokens, cost: a.cost + x.cost }), { turns: 0, calls: 0, tokens: 0, cost: 0 });
+  const cell = (g, i) => g.run ? `<span class="vd run">checking</span>` : g.verdict === "fail" && i === FAIL(t) ? `<span class="vd fail">fail</span>` : `<span class="vd pass">pass</span>`;
+  $("#session").innerHTML = `
+  <div class="cross">
+    <div class="side wm"><b>whosemove</b><span>owns the floor: which station, what is held, whose move it is</span></div>
+    <div class="via"><small>the handoff: one link per ticket</small><a class="gslink" href="${gsLink(k)}" target="_blank" rel="noreferrer">${gsLink(k)}</a></div>
+    <div class="side gsd"><b>Great Scott</b><span>owns the inside of one station: sessions, rounds, tool calls, cost</span></div>
+  </div>
+  <div class="simbar"><span class="tag sim">SIMULATED</span> Everything below is invented to show the shape. Great Scott has no Brew Scheduler run yet: the run file <span class="mono">${esc(data.greatScott.runFile.split(" ")[0])}</span> is planned, not built. <a class="mono" href="${t.url}" target="_blank" rel="noreferrer" style="color:var(--primary)">${k} ↗</a> ${esc(t.title)}</div>
+  <div class="gs-main">
+    <div class="gs-left"><div class="card">
+      <h4>${k} · ${stn(s.station).name}${s.round > 1 ? ` · round ${s.round}` : ""} · ${esc(s.session)} <span class="r">widths compressed: long waits are not to scale</span></h4>
+      <div class="tl">
+        <div class="tlrow st"><div class="lab">Station<small>what whosemove sees</small></div><div class="tltrack">${sc.segs.map(g => `<div class="seg ${stn(g.st).gate === "human" ? "human" : g.who === "ci" ? "ci" : ""}${g.run ? " now" : ""}" style="left:${g.x}%;width:calc(${g.pw}% - 4px)">${stn(g.st).name}<small>${g.label}${g.round > 1 ? " · r" + g.round : ""}</small></div>`).join("")}</div></div>
+        <div class="border-line"><b class="w">▲ whosemove</b> the station door <b class="g">Great Scott ▼</b></div>
+        <div class="tlrow"><div class="lab">Builder<small>one session, resumed</small></div><div class="tltrack">${marks}${idle}${sc.segs.map((g, i) => g.who === "builder" ? bar(g, i, "", g.fix ? "fix" : g.st === "proof" ? "proof" : "build") : "").join("")}</div></div>
+        <div class="tlrow"><div class="lab">Verifier<small>fresh session each round</small></div><div class="tltrack">${sc.segs.map((g, i) => g.who === "verifier" ? bar(g, i, "ver", `round ${g.round}`) : "").join("") || `<div class="idle" style="left:0;width:100%"><span>no verifier yet: verify comes after settle</span></div>`}</div></div>
+      </div>
+      <div class="tools"><span>each bar is a turn, taller is more tokens; dots are its tool calls:</span>${["Read", "Grep", "Edit", "Write", "Bash", "Fetch"].map(n => `<span><i class="t-${n}"></i>${n}</span>`).join("")}</div>
+    </div><div class="card" id="turncard" style="overflow:auto"></div></div>
+    <div class="gs-side">
+      <div class="card"><h4>Cost <span class="tag sim">SIMULATED</span></h4>
+        <div style="display:flex;align-items:baseline;gap:10px"><span class="big">$${tot.cost.toFixed(2)}</span><span class="tk-meta">${tot.turns} turns · ${tot.calls} tool calls · ${tot.tokens}k tokens</span></div>
+        <table class="cost"><tr><th>session</th><th>turns</th><th>calls</th><th>tokens</th><th>cost</th></tr>
+        ${sc.sessions.map(x => `<tr><td>${x.name}${x.live ? " ●" : ""}</td><td>${x.turns}</td><td>${x.calls}</td><td>${x.tokens}k</td><td>$${x.cost.toFixed(2)}</td></tr>`).join("")}</table></div>
+      <div class="card"><h4>Verdict per criterion <span class="tag sim">SIMULATED</span></h4>
+        <div class="vm">${t.criteria.map((c, i) => `<div class="vmr"><span class="c" title="${esc(c)}">${i + 1}. ${esc(c)}</span><span class="cells">${sc.ver.map(g => cell(g, i)).join("") || `<span class="vd wait">not verified yet</span>`}</span></div>`).join("")}</div></div>
+      <div class="card"><h4>What crosses the station door</h4><div class="door">
+        <div><b class="w">whosemove →</b><span>the run and the ticket key, in one link. It never reads a transcript.</span></div>
+        <div><b class="g">← Great Scott</b><span>nothing live. It draws sessions; it has no tracker and no idea what is held.</span></div>
+        <div><b>shared</b><span>the run file: each ticket's station, PR, fix rounds, verified commit, session ids and cost (planned).</span></div></div></div>
+    </div>
+  </div>`;
+  const ss = $("#session");
+  const pick = el => { ss.querySelectorAll(".turn.sel").forEach(e => e.classList.remove("sel")); el.classList.add("sel"); const g = sc.segs[+el.dataset.s], u = g.turns[+el.dataset.t];
+    $("#turncard").innerHTML = `<h4>Transcript · ${g.who}${g.fix ? " · fix" : ""}${g.round > 1 ? ` · round ${g.round}` : ""} · ${g.turns.length} turns <span class="tag sim">SIMULATED</span><span class="r">hover a turn above</span></h4><div class="feed">${g.turns.map((x, i) => `<div class="frow${x === u ? " sel" : ""}"><span class="n">turn ${i + 1}</span><span class="cs">${x.calls.map(c => `<span><i class="t-${c[0]}"></i>${c[0]} <code>${esc(c[1])}</code></span>`).join("")}</span><span class="num">${x.tokens}k tok</span><span class="num">$${x.cost.toFixed(2)}</span></div>`).join("")}</div>`;
+    $("#turncard .sel")?.scrollIntoView({ block: "nearest" }); };
+  ss.querySelectorAll(".turn").forEach(el => { el.onpointerenter = () => pick(el); el.onfocus = () => pick(el); });
+  const all = ss.querySelectorAll(".turn"); pick(ss.querySelector(".turn.cur") || all[all.length - 1]);
+}
+
+/* ───────── heads-up strip ───────── */
+function renderStrip() {
+  const proj = tau != null, by = v => data.tickets.filter(t => vis(t) === v), tag = proj ? "PROJECTED" : "SIMULATED";
+  const held = by("held"), human = by("human"), blocked = by("blocked"), done = by("done"), line = by("line");
+  const ready = by("ready").sort((a, b) => DESC.get(b.key).size - DESC.get(a.key).size || a.key.localeCompare(b.key));
+  const moves = [
+    ...held.map(t => { const h = data.held[t.key], o = OUT.get(h.by); return `<a class="it held" href="${o.url}" target="_blank" rel="noreferrer" title="${esc(o.title)}"><b>${short(o.key)} ↗ <span class="tag real">SAMPLE</span></b><small><span class="w">${h.kind === "people" ? "owners must agree" : "outside blocker"} · </span>holds ${short(t.key)}</small></a>`; }),
+    ...human.slice(0, 2).map(t => `<button class="it human" data-jump="${t.key}" title="${esc(t.title)}"><b>${short(t.key)} <span class="tag sim">${tag}</span></b><small>Approve<span class="w"> · a human writer</span>${proj ? "" : " · " + esc(simOf(t.key).since)}</small></button>`),
+    human.length > 2 ? `<button class="it human" data-region="station:approve"><b>+${human.length - 2}</b><small>at Approve</small></button>` : "",
+    done.length < KEYS.length ? `<button class="it human" data-region="station:deploy" title="${esc(ST[SIDX.deploy].what)}"><b>Deploy</b><small>${esc(ST[SIDX.deploy].who)}'s<span class="w">, every time</span></small></button>` : ""].filter(Boolean);
+  const left = n => blocked.filter(t => { const c = t.blockedBy.filter(b => !settled(b)).length; return n === 3 ? c >= 3 : c === n; }).length;
+  const hist = [left(1), left(2), left(3)], hm = Math.max(1, ...hist);
+  const top = ready.slice(0, 3), mx = Math.max(1, ...top.map(t => DESC.get(t.key).size));
+  const end = SCH.end, delta = end - BASE_END;
+  $("#strip").innerHTML = `
+    <div class="cell who"><h5>Whose move <em>${held.length + human.length} waiting on a person${proj ? " · " + fmtD(dayAt(tau)) : ""}</em></h5><div class="items">${moves.join("") || `<span class="none">Nobody: everything has shipped.</span>`}</div></div>
+    <div class="cell"><h5>Stuck <em>and why</em></h5>
+      <div class="l1x">${held.length ? held.map(t => `<b style="color:var(--held)">${short(t.key)}</b> held by ${short(data.held[t.key].by)} <span class="tag real">SAMPLE</span>`).join(" ") : `<span class="none">nothing held${proj && Object.keys(data.held).length ? `<span class="w"> (agreement assumed)</span>` : ""}</span>`}</div>
+      <div class="l2x">${blocked.length ? "" : `<span class="none">nothing blocked</span></div><div class="l2x" hidden>`}<span class="hist">${hist.map(n => `<i style="height:${3 + (n / hm) * 8}px"></i>`).join("")}</span><b>${blocked.length}</b> blocked<span class="w">: <b>${hist[0]}</b> one away · <b>${hist[1]}</b> two · <b>${hist[2]}</b> more</span></div></div>
+    <div class="cell"><h5>Start next <em>${ready.length} ready<span class="w">, ranked by tickets freed</span></em></h5><div class="items">${top.map(t => `<button class="it" data-jump="${t.key}" title="${esc(t.title)}"><b>${short(t.key)}</b><small>frees ${DESC.get(t.key).size}</small><i class="bar" style="width:${(DESC.get(t.key).size / mx) * 100}%"></i></button>`).map((x, i) => (i === 2 ? x.replace('class="it"', 'class="it w"') : x)).join("") || `<span class="none">${done.length === KEYS.length ? `All ${KEYS.length} shipped.` : `Nothing waiting: ${line.length + human.length} on the line.`}</span>`}</div></div>
+    <div class="cell fin"><h5>Finish <span class="tag sim w">SIMULATED PROJECTION</span><em class="t">${+end.toFixed(1)} working days</em></h5><div class="date">${fmtD(endDay(end), true)}</div>
+      <div class="l2x"><span class="tag sim t">SIMULATED PROJECTION</span><span class="w">${+end.toFixed(1)} working days from ${fmtD(D(PJ.start))}</span>${delta > 1e-9 ? ` · <b>+${+delta.toFixed(1)} d</b> from the KTL-77 date` : ""}</div></div>`;
+}
+
+/* ───────── time scrubber ───────── */
+const NOWF = 0.085, track = $("#track");
+const fracOf = v => (v == null ? NOWF / 2 : NOWF + (1 - NOWF) * (v / SCH.end));
+const dayAt = v => addWd(Math.min(Math.floor(v + 1e-9), Math.ceil(SCH.end - 1e-9) - 1));
+function buildTrack() {
+  const X = v => (fracOf(v) * 1000).toFixed(1), es = KEYS.map(k => SCH.E[k]).sort((a, b) => a - b);
+  let d = `M${X(0)} 32`, n = 0;
+  for (const e of es) d += `H${X(e)}V${(32 - (++n / es.length) * 25).toFixed(1)}`;
+  d += `H1000V32Z`;
+  let h = `<svg viewBox="0 0 1000 32" preserveAspectRatio="none" aria-hidden="true"><path class="burn" d="${d}"/><path class="burn on" id="burnon" d="${d}"/></svg><div class="nowzone" style="width:${NOWF * 100}%">NOW</div>`;
+  for (let i = 0; i < SCH.end; i++) { const day = addWd(i), mon = day.getUTCDay() === 1; h += `<i class="tick${mon ? " wk" : ""}" style="left:${fracOf(i) * 100}%">${mon ? `<span>${day.getUTCDate()} ${day.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" })}</span>` : ""}</i>`; }
+  h += `<i class="mk gold" style="left:${fracOf(SCH.E[CP[CP.length - 1]]) * 100}%" title="The gold path's last ticket ships"></i>`;
+  for (const [k, r] of Object.entries(SCH.rel)) if (r > 0) h += `<i class="mk heldm" style="left:${fracOf(Math.min(r, SCH.end)) * 100}%" title="${k} is released"></i>`;
+  h += `<span class="endl">finish ${fmtD(endDay(SCH.end))}</span><div id="thumb"></div>`;
+  track.innerHTML = h;
+}
+function renderScrub() {
+  const f = fracOf(tau) * 100, proj = tau != null;
+  $("#thumb").style.left = f + "%";
+  $("#burnon").style.clipPath = `inset(0 ${proj ? 100 - f : 100}% 0 0)`;
+  track.classList.toggle("now", !proj);
+  let label, sub;
+  if (!proj) { label = "Now"; sub = `${fmtD(new Date(data.readAt))} · sample${simOn ? " + overlay" : " only"}`; }
+  else {
+    const done = KEYS.filter(k => SCH.E[k] <= tau + 1e-9).length, busy = KEYS.filter(k => SCH.S[k] <= tau + 1e-9 && SCH.E[k] > tau + 1e-9).length;
+    label = fmtD(dayAt(tau)); sub = `${done}/${KEYS.length} shipped · <span class="pips" title="${busy} of ${MAXB} agents busy · working day ${tau.toFixed(1)}">${"●".repeat(busy)}${"○".repeat(MAXB - busy)}</span>`;
+  }
+  $("#when").innerHTML = `<b>${label}</b><span>${sub}</span>`;
+  track.setAttribute("aria-valuemin", -1); track.setAttribute("aria-valuemax", SCH.end); track.setAttribute("aria-valuenow", proj ? +tau.toFixed(2) : -1);
+  track.setAttribute("aria-valuetext", proj ? `Simulated projection, ${label}, working day ${tau.toFixed(1)}` : "Now: the tracker today");
+  $("#play").textContent = playing ? "❚❚" : "▶";
+}
+let sig = "", playing = 0;
+const sigOf = () => (tau == null ? "now" + simOn : KEYS.map(k => { const q = pstate(k); return q.v[0] + (q.i ?? ""); }).join("") + (wdFromStart(agree) <= tau + 1e-9));
+function setTau(v) {
+  tau = v == null ? null : clamp(v, 0, SCH.end); PC.clear();
+  const n = sigOf();
+  if (n !== sig) { sig = n; hideTip(); renderWorld(); renderHud(); renderStrip(); } else moveTokens();
+  renderScrub();
+}
+function stop() { if (!playing) return; cancelAnimationFrame(playing); clearInterval(playing); playing = 0; renderScrub(); }
+function play() {
+  if (playing) return stop();
+  if (tau == null || tau >= SCH.end - 1e-6) setTau(0);
+  if (reduce) playing = setInterval(() => { setTau(tau + 0.5); if (tau >= SCH.end - 1e-9) stop(); }, 700);   // no glide: half-day steps
+  else { let last = performance.now(); const step = now => { setTau(tau + ((now - last) / 1000) * (SCH.end / 20)); last = now; if (tau >= SCH.end - 1e-9) return stop(); playing = requestAnimationFrame(step); }; playing = requestAnimationFrame(step); }
+  renderScrub();
+}
+$("#play").onclick = play;
+const scrubTo = e => { const r = track.getBoundingClientRect(), f = clamp((e.clientX - r.left) / r.width, 0, 1); stop(); setTau(f < NOWF ? null : ((f - NOWF) / (1 - NOWF)) * SCH.end); };
+track.addEventListener("pointerdown", e => { track.setPointerCapture(e.pointerId); scrubTo(e); track.onpointermove = scrubTo; });
+track.addEventListener("pointerup", () => (track.onpointermove = null)); track.addEventListener("pointercancel", () => (track.onpointermove = null));
+track.addEventListener("keydown", e => {
+  const step = { ArrowRight: 0.25, ArrowUp: 0.25, ArrowLeft: -0.25, ArrowDown: -0.25, PageUp: 1, PageDown: -1 }[e.key];
+  if (step) { e.preventDefault(); stop(); const v = (tau ?? -0.25) + step; setTau(v < 0 ? null : v); }
+  if (e.key === "Home") { e.preventDefault(); stop(); setTau(null); }
+  if (e.key === "End") { e.preventDefault(); stop(); setTau(SCH.end); }
+});
+const agreed = $("#agreed"); agreed.value = agree; agreed.min = PJ.start;
+agreed.onchange = () => { stop(); agree = agreed.value && agreed.value > PJ.start ? agreed.value : PJ.start; agreed.value = agree; SCH = schedule(relOf()); buildTrack(); setTau(tau == null ? null : Math.min(tau, SCH.end)); sig = ""; setTau(tau); };
+
+/* ───────── find a ticket ───────── */
+const q = $("#q"), qhit = $("#qhit");
+function matches(v) { v = v.trim().toLowerCase(); if (!v) return []; const k = KEYS.filter(x => x.toLowerCase().includes(v)); return k.length ? k : data.tickets.filter(t => t.title.toLowerCase().includes(v)).map(t => t.key); }
+q.addEventListener("input", () => {
+  const m = matches(q.value);
+  qhit.textContent = !q.value.trim() ? "" : m.length === 1 ? `${m[0]} · ↵ opens it` : m.length ? `${m.length} match` : "no match";
+  if (m.length === 1) jump(m[0]); else setFound(null);
+});
+q.addEventListener("keydown", e => {
+  e.stopPropagation();
+  if (e.key === "Enter") { const m = matches(q.value); if (!m[0]) return; if (found === m[0]) { q.blur(); go(2, m[0]); } else jump(m[0]); }
+  if (e.key === "Escape") { q.value = ""; qhit.textContent = ""; q.blur(); up(); }
+});
+addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); if (state.depth >= 2) go(0); q.focus(); q.select(); } });
+
+/* ───────── boot ───────── */
+$("#legend").innerHTML = `
+  <span><i style="border-style:dashed"></i>blocked (number: blockers left)</span>
+  <span><i style="border-color:var(--foreground)"></i>ready</span>
+  <span><i style="border-color:var(--line);background:color-mix(in oklab,var(--line) 30%,transparent)"></i>on the line</span>
+  <span><i style="border-color:var(--human);background:color-mix(in oklab,var(--human) 30%,transparent)"></i>human gate</span>
+  <span><i style="border-color:var(--held);background:repeating-linear-gradient(45deg,var(--held) 0 2px,transparent 2px 4px)"></i>held</span>
+  <span><i style="border:0;height:3px;background:var(--gold)"></i>critical path (most tickets)</span>
+  ${PTMAX > CPPTS ? `<span><i style="border:0;height:0;border-top:2.4px dotted var(--gold);width:18px"></i>longest by points: ${PTMAX} pt against ${CPPTS}</span>` : ""}
+  <span><i style="border:0;height:3px;background:var(--up)"></i>hover: what it needs</span>
+  <span><i style="border:0;height:3px;background:var(--down)"></i>what it frees</span>
+  <span class="hint"><kbd>scroll</kbd> zoom · <kbd>drag</kbd> pan · <kbd>click</kbd> dive · <kbd>esc</kbd> climb · <kbd>/</kbd> find</span>`;
+sig = sigOf(); measure(); renderWorld(); renderChrome(); renderStrip(); buildTrack(); renderScrub(); apply();
+</script>
+</body>
+</html>

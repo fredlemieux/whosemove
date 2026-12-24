@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>whosemove: what needs you next, ranked</title>
+<meta name="description" content="One ranked list of what needs you next across pull requests, CI, tickets, worktrees and AI coding-agent sessions. A plain CLI, deterministic, zero tokens.">
+<meta property="og:title" content="whosemove: whose move is it?">
+<meta property="og:description" content="One ranked list of what needs you next across pull requests, CI, tickets, worktrees and AI coding-agent sessions.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://fredlemieux.github.io/whosemove/">
+<meta property="og:image" content="https://fredlemieux.github.io/whosemove/assets/dashboard.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11100e">
+<link rel="icon" href="assets/favicon.ico">
+<link rel="apple-touch-icon" href="assets/icon-256.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,400..600,0,0..1;1,9..144,400..600,0,0..1&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="pawn" viewBox="0 0 24 34">
+    <circle cx="12" cy="7.2" r="6.2"/>
+    <path d="M12 10.5c-1.9 0-2.7 1.5-3.2 3.6L4.3 30.2C3.9 32 4.9 33 6.6 33h10.8c1.7 0 2.7-1 2.3-2.8l-4.5-16.1c-.5-2.1-1.3-3.6-3.2-3.6z"/>
+  </symbol>
+</svg>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="whosemove, home">
+      <img src="assets/icon-64.png" width="30" height="30" alt="">
+      <span>whosemove</span>
+    </a>
+    <nav aria-label="Site">
+      <ul class="tabs">
+        <li><a href="index.html" aria-current="page">Home</a></li>
+        <li><a href="factory-pages.html">Factory pages</a></li>
+        <li><a class="ext" href="https://github.com/fredlemieux/whosemove">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <p class="eyebrow">For developers running several agents at once</p>
+        <h1>Whose <em>move</em> is it?</h1>
+        <p class="lede">The work isn't the hard part any more. Knowing which of the twelve things in flight is waiting on <em>you</em> is. <strong>whosemove</strong> answers that in one ranked list, across pull requests, CI, tickets, worktrees and coding-agent sessions.</p>
+        <div class="cta">
+          <a class="btn primary" href="#install">Get started <span class="arrow" aria-hidden="true">&rarr;</span></a>
+          <a class="btn" href="https://github.com/fredlemieux/whosemove">View on GitHub</a>
+        </div>
+      </div>
+
+      <div class="term" role="img" aria-label="Terminal output of the work next command: a ranked list of six things that need you. A review you owe, a PR with changes requested, a PR with failing CI, an agent asking a question, an approved PR ready to merge, and a ticket gone stale.">
+        <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>kettle-cloud</span></div>
+        <div class="term-body" aria-hidden="true">
+          <p class="prompt">$ <b>work next</b></p>
+          <p class="head">Needs you · 6 · updated just now</p>
+          <ol class="queue">
+            <li><span class="n">1</span><span>⏳</span><span class="k review">REVIEW</span><span class="key">KTL-41</span><span class="t">Add the strength-preset picker</span><span class="d">cloud #873 by teammate</span></li>
+            <li><span class="n">2</span><span>✋</span><span class="k changes">CHANGES</span><span class="key">KTL-12</span><span class="t">Paginate the kettles endpoint</span><span class="d">cloud #870 changes requested by reviewer</span></li>
+            <li><span class="n">3</span><span>🔴</span><span class="k ci">CI</span><span class="key">KTL-17</span><span class="t">Split the boil-events table</span><span class="d">cloud #864 CI failing</span></li>
+            <li><span class="n">4</span><span>💬</span><span class="k agent">AGENT</span><span class="key">KTL-20</span><span class="t">Snooze descale reminders</span><span class="d">asks: Snooze for 3 days or 7?</span></li>
+            <li><span class="n">5</span><span>✅</span><span class="k merge">MERGE</span><span class="key">KTL-9</span><span class="t">Cache device lookups</span><span class="d">cloud #861 approved, green</span></li>
+            <li><span class="n">6</span><span>💤</span><span class="k stale">STALE</span><span class="key">KTL-3</span><span class="t">Kettle clock drift check</span><span class="d">no commits for 4d, still In Progress</span></li>
+          </ol>
+          <p class="hint">  work go &lt;n&gt; to jump</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="rank" aria-hidden="true">
+      <figure><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></figure>
+      <figure><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></figure>
+      <figure><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></figure>
+      <figure class="you-wrap"><svg class="pawn you breathe" viewBox="0 0 24 34"><use href="#pawn"/></svg></figure>
+      <figure><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></figure>
+      <figure><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></figure>
+      <figure><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></figure>
+      <figure><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></figure>
+    </div>
+    <div class="rank-labels" aria-hidden="true">
+      <span>reviewer</span><span>CI</span><span>agent</span><span class="you">you</span><span>agent</span><span>bot</span><span>teammate</span><span>agent</span>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="now" aria-labelledby="now-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="move"><b>1.</b> What it does now <span class="status shipped">Shipped</span></p>
+      <h2 id="now-h">Three commands. The first one is the whole idea.</h2>
+    </div>
+
+    <ol class="moves">
+      <li>
+        <span class="no">1.</span>
+        <span class="cmd">work next</span>
+        <p><strong>One ranked list of what needs you.</strong> Reviews you owe, PRs where CI broke or a reviewer asked for changes, agents waiting on your answer, approved PRs ready to merge, and tickets that have gone quiet.</p>
+      </li>
+      <li>
+        <span class="no">2.</span>
+        <span class="cmd">work go &lt;n&gt;</span>
+        <p><strong>Opens each item where it lives:</strong> the PR in the browser, the agent's terminal tab, a stale branch's worktree. Add <code>--session</code> and it hands the item to an agent session instead, with a playbook prompt that fits it: review this PR, address these comments, fix this CI failure.</p>
+      </li>
+      <li>
+        <span class="no">3.</span>
+        <span class="cmd">work serve</span>
+        <p><strong>The same state, live, on a tablet beside your keyboard.</strong> Agents waiting on you glow with their question. Tap one to read its terminal and reply, without touching your computer.</p>
+      </li>
+    </ol>
+
+    <div class="shots">
+      <figure class="shot">
+        <div class="tablet"><img src="assets/dashboard.png" width="1600" height="1112" loading="lazy" alt="The whosemove dashboard on a tablet: two agents waiting on you glow with their questions, needs shown as tiles, your PRs listed below, counters across the top."></div>
+        <figcaption><code>work serve</code>: agents on the left, what needs you as tiles, your PRs below, counters across the top.</figcaption>
+      </figure>
+      <figure class="shot">
+        <div class="tablet"><img src="assets/dashboard-inbox.png" width="1600" height="1112" loading="lazy" alt="The agent inbox: the agent's terminal, quick keys 1 to 4, arrows, Tab, Esc and Enter, and a reply box."></div>
+        <figcaption>The agent inbox. Read the terminal, press a key, or type (or dictate) a reply. It goes straight into that agent's tab.</figcaption>
+      </figure>
+    </div>
+
+    <p class="note">Everything is joined on the <strong>ticket key</strong> in the branch name (<code>KTL-12-paginate</code> &rarr; <code>KTL-12</code>), so a ticket, its worktrees, its PRs and the agent working in it become one item.</p>
+  </div>
+</section>
+
+<section class="section alt" id="why" aria-labelledby="why-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="move"><b>2.</b> Why a plain CLI</p>
+      <h2 id="why-h">No model in the loop. That's the feature.</h2>
+    </div>
+
+    <div class="split">
+      <div class="claim">
+        <h3>Deterministic, zero tokens.</h3>
+        <p>Working out what needs you is plain API calls and git, not a model. Same inputs, same list. Tokens are spent on the work, not on finding it.</p>
+      </div>
+      <div class="claim">
+        <h3>One tool for you and your agents.</h3>
+        <p>You run <code>work next</code> in a terminal; an agent runs <code>work status --json</code> from inside its session. Tell your agent "there's a <code>work</code> command" and it can see the same queue you do.</p>
+      </div>
+    </div>
+
+    <div class="facts">
+      <div>
+        <h4>It reads reviews properly</h4>
+        <p>GitHub's overall review status hides approvals as soon as anyone requests changes. <code>work</code> reads the individual reviews, so it knows whether it's your move or the author's.</p>
+      </div>
+      <div>
+        <h4>Adapters, not lock-in</h4>
+        <p>Built in: git worktrees, GitHub, Jira, cmux and a Claude Code hook. A <code>command</code> adapter on every port connects Linear, GitLab, tmux or an internal tracker.</p>
+      </div>
+      <div>
+        <h4>Everything is JSON</h4>
+        <p>Whatever <code>work</code> shows and does is available as JSON, so a menu-bar app, an editor panel or a web page can sit on top without reimplementing anything.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="tools" aria-labelledby="tools-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="move"><b>3.</b> Plays well with others <span class="status shipped">Shipped</span></p>
+      <h2 id="tools-h">Your other local tools, <em>one tap away</em>.</h2>
+      <p class="lede">Other web apps running on your computer, such as a session replayer or a diff reviewer, can sit alongside the dashboard without whosemove changing them. List them under <code>tools</code> and they show up where you'd reach for them.</p>
+    </div>
+
+    <div class="tools">
+      <div>
+        <figure class="mock" role="img" aria-label="Sketch of the dashboard with two tools configured. The header has a Great Scott tab next to whosemove and a Review button. An agent row carries a Great Scott chip. A pull request row carries a Review chip.">
+          <div class="mock-in" aria-hidden="true">
+            <div class="mock-head">
+              <span class="m-brand"><img src="assets/icon-64.png" width="18" height="18" alt=""> whosemove</span>
+              <span class="m-tab hl">Great Scott</span>
+              <span class="m-btn hl">Review &#8599;</span>
+              <span class="m-count"><b>2</b> agents waiting</span>
+            </div>
+            <p class="m-label">Agents</p>
+            <div class="m-row glow">
+              <span class="m-pill wait">waiting</span>
+              <span class="m-text"><b>KTL-20</b> Snooze for 3 days or 7?</span>
+              <span class="m-chip hl">Great Scott</span>
+            </div>
+            <p class="m-label">Your PRs</p>
+            <div class="m-row">
+              <span class="m-pill">you</span>
+              <span class="m-text"><b>#870</b> KTL-12 · changes requested by reviewer</span>
+              <span class="m-chip hl">Review</span>
+            </div>
+          </div>
+          <figcaption>A sketch, not a screenshot. In amber: what the config on this page adds.</figcaption>
+        </figure>
+
+        <dl class="tool-list">
+          <div>
+            <dt>Great Scott <span>shown as a tab</span></dt>
+            <dd>A session replayer (coming soon): timeline, replay, flow and summary views of Claude Code sessions. Each agent row gets a chip that opens that session's timeline. It's also where the agent-level detail of the factory goes.</dd>
+          </div>
+          <div>
+            <dt><a href="https://github.com/llanicm/worktree-review">Worktree Review</a> <span>shown as a button</span></dt>
+            <dd>A local, GitHub-style review screen for the git worktrees Claude Code is working in. You comment on lines and the review goes back to the session. Each PR with a worktree here gets a chip that opens its review.</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div>
+        <div class="code">
+          <pre tabindex="0" aria-label="The tools block of the config file"><code><span class="c">// ~/.config/work/config.json</span>
+"tools": {
+  "great-scott": {
+    "name": "Great Scott",
+    "url": "http://127.0.0.1:4777",
+    "show": "tab", "remote": true,
+    "links": { "agent": "/#/{project}/{sessionId}/timeline" }
+  },
+  "worktree-review": {
+    "name": "Review",
+    "url": "http://localhost:4747",
+    "links": { "worktree": "/#/{pathHash}" }
+  }
+}</code></pre>
+        </div>
+        <ul class="points tool-points">
+          <li><b><code>show</code>: a tab or a button.</b> <code>"tab"</code> puts the tool in the header and shows it under whosemove's own header, so one tap takes you straight back and the tool stays loaded behind it. <code>"button"</code>, the default, opens it in a browser tab of its own.</li>
+          <li><b><code>links</code>: chips on the rows.</b> <code>agent</code> puts a chip on each agent (<code>{sessionId}</code>, <code>{project}</code>, <code>{cwd}</code>); <code>worktree</code> puts one on each PR with a worktree here (<code>{path}</code>, <code>{branch}</code>, <code>{pathHash}</code>). Each takes you to the right page in the tool.</li>
+          <li><b>Only while it answers.</b> A tool appears only while it's running, so a colleague without it never sees it.</li>
+          <li><b><code>"remote": true</code>: on the tablet too.</b> On a phone or tablet, a tool opens on your computer by default. With this, the server passes it through on a separate port, so its pages never share an origin with the dashboard's token.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="building" aria-labelledby="building-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="move"><b>4.</b> What we're building now <span class="status building">In progress, not in main yet</span></p>
+      <h2 id="building-h">The feature view: a big piece of work, laid out in <em>waves</em>.</h2>
+      <p class="lede">A feature is a set of tickets that block one another, such as an epic built over weeks, often by several agents at once. A ranked list can't show you that shape. Waves can.</p>
+    </div>
+
+    <div class="two">
+      <ul class="points">
+        <li><b>Waves from the dependencies.</b> Wave 1 holds what nothing in the feature blocks. Every other ticket sits one wave after its latest blocker. The waves come from the tracker's Blocks links each time, so they follow the tracker as links change.</li>
+        <li><b>The critical path, outlined.</b> The longest chain still to finish.</li>
+        <li><b>What's ready to start.</b> Each card says where its ticket is: done, needs you, in review, building, ready or blocked.</li>
+        <li><b>What an outside ticket is holding up.</b> A blocker from outside the feature that isn't done gets a warning that names what it holds.</li>
+      </ul>
+      <figure class="shot">
+        <div class="frame"><img src="assets/feature-view.png" width="1600" height="1000" loading="lazy" alt="A feature's tab with demo data: 40 tickets in seven wave columns, each card with its state, one card tapped to light up what it waits on and what waits on it, and the critical path outlined."></div>
+        <figcaption>Demo data. One card is tapped, lighting up everything it waits on and everything waiting on it.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="factory" aria-labelledby="factory-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="move"><b>5.</b> Where we're going <span class="status direction">Direction, not shipped</span></p>
+      <h2 id="factory-h">The engineering factory, seen from above.</h2>
+      <p class="lede">The plan: coding agents carry tickets down a line of stations, and humans step in only where a human is needed. whosemove becomes the <strong>god's-eye view</strong> of that line. None of this is in the tool today. It's what the feature view is a step towards.</p>
+    </div>
+
+    <figure class="line-board" aria-labelledby="line-cap">
+      <ol class="line">
+        <li><span class="file">a</span><span><span class="name">Ready</span><span class="who"></span></span>
+          <span class="pieces" aria-hidden="true"><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></span></li>
+        <li><span class="file">b</span><span><span class="name">Build</span><span class="who">agents, at most 4 at once</span></span>
+          <span class="pieces" aria-hidden="true"><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></span></li>
+        <li><span class="file">c</span><span><span class="name">Settle</span><span class="who">CI and review bots</span></span>
+          <span class="pieces" aria-hidden="true"><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></span></li>
+        <li><span class="file">d</span><span><span class="name">Verify</span><span class="who">independent checker, up to 3 fix rounds</span></span>
+          <span class="pieces" aria-hidden="true"><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></span></li>
+        <li><span class="file">e</span><span><span class="name">Proof</span><span class="who"></span></span>
+          <span class="pieces" aria-hidden="true"><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></span></li>
+        <li class="human"><span class="file">f</span><span><span class="name">Approve</span><span class="who">a human</span></span>
+          <span class="pieces" aria-hidden="true"><svg class="pawn you" viewBox="0 0 24 34"><use href="#pawn"/></svg></span></li>
+        <li><span class="file">g</span><span><span class="name">Merge</span><span class="who"></span></span>
+          <span class="pieces" aria-hidden="true"><svg class="pawn" viewBox="0 0 24 34"><use href="#pawn"/></svg></span></li>
+        <li class="human"><span class="file">h</span><span><span class="name">Deploy</span><span class="who">the owner</span></span>
+          <span class="pieces" aria-hidden="true"><svg class="pawn you" viewBox="0 0 24 34"><use href="#pawn"/></svg></span></li>
+      </ol>
+      <figcaption id="line-cap" class="line-key">
+        <span><svg class="pawn" viewBox="0 0 24 34" aria-hidden="true"><use href="#pawn"/></svg> a ticket, carried by an agent</span>
+        <span><svg class="pawn you" style="filter:none" viewBox="0 0 24 34" aria-hidden="true"><use href="#pawn"/></svg> a ticket waiting on a person</span>
+        <span>Eight stations, a to h. The pieces are illustrative.</span>
+      </figcaption>
+    </figure>
+
+    <ul class="asks" aria-label="The four questions the god's-eye view answers at a glance">
+      <li><small>1</small>What's stuck?</li>
+      <li><small>2</small>What's next?</li>
+      <li class="you"><small>3</small>Whose move is it?</li>
+      <li><small>4</small>When will we finish?</li>
+    </ul>
+    <p class="muted" style="margin-top:14px;max-width:44em">Its whole job is to answer those four at a glance. The answer to the third is often a human.</p>
+
+    <div class="gods">
+      <div class="gods-head">
+        <div>
+          <h3>God's-eye: the design direction</h3>
+          <p>Zoom out to see the whole line and what depends on what. Zoom in to a station, a ticket, then the agent session itself.</p>
+        </div>
+        <a class="btn primary" href="factory-pages/gods-eye/index.html">Open the sketch <span class="arrow" aria-hidden="true">&rarr;</span></a>
+      </div>
+      <a class="preview big" href="factory-pages/gods-eye/index.html" data-thumb>
+        <span class="fallback" aria-hidden="true">factory-pages/gods-eye</span>
+        <img src="factory-pages/gods-eye/preview.png" loading="lazy" alt="The god's-eye sketch: a factory line of stations with tickets moving through it, a heads-up strip across the top and a time scrubber along the bottom.">
+        <span class="tag">Interactive sketch · made-up data</span>
+      </a>
+      <ul class="zoom" aria-label="Zoom levels">
+        <li>factory</li><li>station</li><li>ticket</li><li>session</li><li>plus a heads-up strip and a time scrubber. Interactive sketch, made-up data.</li>
+      </ul>
+    </div>
+
+    <div class="aside-cards">
+      <div class="aside-card">
+        <h3>Where whosemove stops</h3>
+        <p>What happens inside an agent (orchestrator to agents to subagents, live transcripts) belongs to a companion tool, <strong>Great Scott</strong>, a session replayer (coming soon). whosemove hands off to it rather than duplicating it, <a href="#tools">as it already does today</a>.</p>
+        <p class="muted">whosemove: the work, and whose move it is. Great Scott: the session.</p>
+      </div>
+      <div class="aside-card wink">
+        <h3>There are other ways to look at a factory</h3>
+        <p>A night island. A city under construction. A fungal culture. A 170 BPM jungle track. A solar system. We built those too, and they say a lot about a person.</p>
+        <p><a href="factory-pages.html">What does your factory say about you? &rarr;</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="install" aria-labelledby="install-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="move"><b>6.</b> Get started</p>
+      <h2 id="install-h">Your move.</h2>
+      <p class="lede">Needs <a href="https://bun.sh">Bun</a> 1.1+. Runs on macOS and Linux. MIT licensed.</p>
+    </div>
+
+    <div class="install">
+      <div class="code">
+        <button class="copy" type="button" data-copy="install-code">Copy</button>
+        <pre id="install-code" tabindex="0" aria-label="Install commands"><code>git clone https://github.com/fredlemieux/whosemove.git ~/dev/whosemove
+cd ~/dev/whosemove && bun install
+ln -s "$PWD/src/cli.ts" ~/.local/bin/work      <span class="c"># anywhere on your PATH</span>
+mkdir -p ~/.config/work && cp work.config.example.json ~/.config/work/config.json</code></pre>
+      </div>
+      <ol class="steps">
+        <li>Edit <code>~/.config/work/config.json</code>: point the adapters at your repos, your code host and your tracker.</li>
+        <li>Run <code>work next</code>.</li>
+        <li>Optional: register the Claude Code hook, so agents and their questions show up.</li>
+        <li>Optional: <code>work serve</code> for the tablet dashboard.</li>
+      </ol>
+    </div>
+    <p class="note">The <a href="https://github.com/fredlemieux/whosemove#readme">README</a> has the rest: every command, the adapters, the hook, the dashboard's setup and its security model.</p>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="assets/icon-64.png" width="30" height="30" alt=""> <span>whosemove</span></a>
+    <ul>
+      <li><a href="https://github.com/fredlemieux/whosemove">GitHub</a></li>
+      <li><a href="https://github.com/fredlemieux/whosemove#readme">README</a></li>
+      <li><a href="factory-pages.html">Factory pages</a></li>
+      <li>MIT</li>
+    </ul>
+  </div>
+</footer>
+
+<script src="site.js" defer></script>
+</body>
+</html>

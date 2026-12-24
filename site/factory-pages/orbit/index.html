@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head><style>:root{--background:#0b0d12;--foreground:#e6e8ee;--card:#12151c;--card-foreground:#e6e8ee;--muted:#1b1f29;--muted-foreground:#8b93a7;--faint:#5b6275;--accent:#1b1f29;--accent-foreground:#e6e8ee;--border:#262b38;--primary:#7c9cff;--primary-foreground:#0b0d12;--secondary:#1b1f29;--secondary-foreground:#e6e8ee;--ring:#7c9cff;--success:#34d399;--warning:#fbbf24;--destructive:#f87171;--info:#22d3ee;--popover:#12151c;--popover-foreground:#e6e8ee;--highlight:#2a3350;--radius:10px;--font-mono:ui-monospace,monospace;--font-sans:-apple-system,system-ui,sans-serif;color-scheme:dark}body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans)}</style>
+<meta charset="utf-8">
+<script type="importmap">{"imports":{"conductor":"../conductor.js"}}</script>
+<meta name="conductor-embed-aspect" content="16:9">
+<title>Kettle Cloud Brew Scheduler · orbit view</title>
+<style>
+:root{
+  --wh: light-dark(#0891b2,#22d3ee);
+  --mq: light-dark(#d97706,#fbbf24);
+  --crit: light-dark(#ca8a04,#facc15);
+  --st-build: light-dark(#7c3aed,#a78bfa);
+  --st-settle: light-dark(#0e7490,#67e8f9);
+  --st-verify: light-dark(#2563eb,#93c5fd);
+  --st-approve: light-dark(#db2777,#f472b6);
+  --held: var(--warning);
+  --ready: var(--success);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,34%);height:100vh}
+.sky{position:relative;min-width:0;min-height:0;background:radial-gradient(circle at 50% 50%,color-mix(in oklab,var(--crit) 7%,transparent) 0,transparent 45%)}
+svg{width:100%;height:100%;display:block}
+.side{border-left:1px solid var(--border);padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+h1{font-size:16px;margin:0;letter-spacing:-.01em}
+.pitch{margin:2px 0 0;color:var(--muted-foreground);font-size:12px;line-height:1.4}
+.real{border:1px solid color-mix(in oklab,var(--success) 40%,var(--border));background:color-mix(in oklab,var(--success) 8%,transparent);border-radius:calc(var(--radius)*.8);padding:6px 9px;font-size:11.5px;line-height:1.4}
+.sim{display:inline-block;font:700 9.5px var(--font-mono);letter-spacing:.06em;padding:1px 5px;border-radius:4px;background:color-mix(in oklab,var(--st-approve) 22%,transparent);color:var(--st-approve)}
+.k{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted-foreground);margin:0 0 4px;font-weight:600}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
+.card h3{margin:2px 0 6px;font-size:13.5px;line-height:1.35}
+.card ul{margin:4px 0 0;padding-left:16px}
+.card li{margin:2px 0;line-height:1.35}
+.meta{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;border:1px solid var(--border);background:var(--muted)}
+.small{font-size:11.5px;color:var(--muted-foreground);line-height:1.4}
+a{color:var(--primary)}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:11px;color:var(--muted-foreground)}
+.legend span{display:flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+button.pause{all:unset;cursor:pointer;position:absolute;left:12px;top:10px;font-size:11.5px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--foreground)}
+button.pause:hover{border-color:var(--primary)}
+.caption{position:absolute;left:12px;bottom:10px;max-width:46%;font-size:11px;color:var(--muted-foreground);line-height:1.4}
+/* svg */
+.ring{fill:none;stroke:var(--border);stroke-width:1}
+.ringlbl{font:600 9.5px var(--font-mono);fill:var(--muted-foreground);letter-spacing:.05em}
+.edge{fill:none;stroke:var(--muted-foreground);stroke-opacity:.22;stroke-width:1}
+.edge.crit{stroke:var(--crit);stroke-opacity:.55;stroke-width:1.4}
+.well{fill:none;stroke:var(--crit);stroke-width:3;stroke-linecap:round;opacity:.85;filter:url(#glow)}
+.welltrack{fill:none;stroke:var(--crit);stroke-width:14;stroke-linecap:round;opacity:.08}
+.planet{cursor:pointer}
+.planet text{font:600 8.5px var(--font-mono);fill:var(--muted-foreground);pointer-events:none}
+.planet.crit text{fill:var(--crit)}
+.planet .body{stroke-width:1.4}
+.comet{cursor:pointer}
+.comet text{font:600 8.5px var(--font-mono);pointer-events:none}
+.tether{fill:none;stroke-dasharray:3 3;stroke-width:1.2}
+svg.focus .planet,svg.focus .comet{opacity:.16;transition:opacity .15s}
+svg.focus .edge,svg.focus .tether{stroke-opacity:.05}
+svg.focus .well{opacity:.25}
+svg.focus .planet.hl,svg.focus .comet.hl{opacity:1}
+svg.focus .edge.hl{stroke-opacity:.9;stroke:var(--foreground);stroke-width:1.5}
+svg.focus .edge.hl.up{stroke:var(--info)}
+svg.focus .edge.hl.down{stroke:var(--st-approve)}
+svg.focus .tether.hl{stroke-opacity:1}
+.planet.self .body{stroke:var(--foreground);stroke-width:2.4}
+.sun text{font:700 11px var(--font-sans);fill:var(--crit);text-anchor:middle}
+.sector{font:700 10px var(--font-sans);letter-spacing:.14em;text-anchor:middle}
+@media (prefers-reduced-motion: reduce){svg.focus .planet{transition:none}}
+</style>
+<style>#kc-sample{position:fixed;z-index:2147483000;left:50%;transform:translateX(-50%);bottom:6px;pointer-events:none;font:600 11px/1 -apple-system,system-ui,sans-serif;letter-spacing:.02em;color:#fff7e0;background:rgba(122,74,12,.92);border:1px solid #f0b54a;border-radius:999px;padding:5px 11px;box-shadow:0 2px 10px rgba(0,0,0,.35);white-space:nowrap}#kc-sample{left:auto;right:24px;bottom:16px;transform:none}</style></head>
+<body>
+<div class="app">
+  <div class="sky">
+    <svg id="sky" viewBox="-600 -490 1200 980" aria-label="Orbit view of the Kettle Cloud Brew Scheduler tickets"></svg>
+    <button class="pause" id="pause">❚❚ Pause drift</button>
+    <div class="caption" id="caption"></div>
+  </div>
+  <aside class="side">
+    <div>
+      <h1>Kettle Cloud Brew Scheduler · orbit view</h1>
+      <p class="pitch">Work falls inward. Each wave is an orbit, shipping is the sun, and the gold spiral is the gravity well: the longest chain still to fall.</p>
+    </div>
+    <div class="real" id="real"></div>
+    <div class="card" id="detail"></div>
+    <div>
+      <p class="k">Legend</p>
+      <div class="legend" id="legend"></div>
+    </div>
+  </aside>
+</div>
+<script type="module">
+import { artifact } from "conductor";
+const { data } = await artifact.data();
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("sky");
+const el = (tag, attrs = {}, parent) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (parent) parent.appendChild(n); return n; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const md = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
+
+const T = data.tickets, byKey = Object.fromEntries(T.map(t => [t.key, t]));
+const outside = Object.fromEntries(data.outside.map(t => [t.key, t]));
+const sim = data.simulated.tickets, held = data.held;
+const crit = data.criticalPath, critSet = new Set(crit);
+const epicName = k => data.epics[k]?.name ?? k;
+const WAVES = Math.max(...T.map(t => t.wave));
+const links = data.links; // [blocker, blocked]
+const parents = k => links.filter(l => l[1] === k).map(l => l[0]);
+const kids = k => links.filter(l => l[0] === k).map(l => l[1]);
+const walk = (k, f, acc = new Set()) => { for (const x of f(k)) if (!acc.has(x)) { acc.add(x); walk(x, f, acc); } return acc; };
+const readAt = new Date(data.readAt);
+const readStr = readAt.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
+const statuses = [...new Set(T.map(t => t.status))];
+
+/* ---------- geometry: wave 7 innermost (closest to shipping) ---------- */
+const R_SUN = 46, R_IN = 96, R_OUT = 400;
+const ringR = w => R_IN + (WAVES - w) * (R_OUT - R_IN) / (WAVES - 1);
+const deg = d => d * Math.PI / 180;
+// Scheduler gets the big western sector, Voice the eastern one (sized to their share).
+const SECT = { "KTL-90": [-46, 46], "KTL-100": [64, 296] };
+const critTarget = w => 262 - (w - 1) * 28; // the well spirals counter-clockwise inward through the west
+const size = p => 5.5 + (p ?? 1) * 1.55;
+
+const angle = {};
+function layoutRing(w, orderKey) {
+  for (const epic of Object.keys(SECT)) {
+    const [a0, a1] = SECT[epic];
+    const ts = T.filter(t => t.wave === w && t.epic === epic);
+    if (!ts.length) continue;
+    const n = ts.length, span = a1 - a0, step = span / n;
+    let slots = ts.map((_, i) => a0 + (i + 0.5) * step);
+    const c = ts.find(t => critSet.has(t.key));
+    let best = -1, delta = 0;
+    if (c) { const tgt = critTarget(w); best = slots.reduce((b, v, i) => Math.abs(v - tgt) < Math.abs(slots[b] - tgt) ? i : b, 0); delta = tgt - slots[best]; }
+    else if (epic === "KTL-90") delta = -26 + (w - 1) * 8; // the Voice chain curls too
+    // rotate the even slots so the anchor lands on its target, wrapping inside the sector
+    slots = slots.map(v => Math.min(a1 - 3, Math.max(a0 + 3, a0 + ((((v + delta - a0) % span) + span) % span))));
+    if (c) angle[c.key] = slots[best];
+    let free = [...slots.keys()].filter(i => i !== best).sort((x, y) => slots[x] - slots[y]);
+    const rest = ts.filter(t => t !== c).sort((x, y) => orderKey(x) - orderKey(y) || x.key.localeCompare(y.key));
+    rest.forEach((t, i) => { angle[t.key] = slots[free[i]]; });
+  }
+}
+const mean = (ks, fallback) => { const a = ks.map(k => angle[k]).filter(v => v !== undefined); return a.length ? a.reduce((s, v) => s + v, 0) / a.length : fallback; };
+for (let w = 1; w <= WAVES; w++) layoutRing(w, t => w === 1 ? 0 : mean(parents(t.key), 180));
+layoutRing(1, t => mean(kids(t.key), 180));
+for (let w = 2; w <= WAVES; w++) layoutRing(w, t => mean(parents(t.key), 180));
+
+/* ---------- drift: each ring librates gently, inner rings faster ---------- */
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let paused = reduce, t0 = performance.now(), tAcc = 0, frozen = false;
+const sway = (w, t) => 5 * Math.sin(t / (9000 + w * 2600) * Math.PI * 2 + w * 1.3);
+const pos = (k, t) => {
+  const tk = byKey[k];
+  if (!tk) return cometPos[k];
+  const a = deg(angle[k] + sway(tk.wave, t)), r = ringR(tk.wave);
+  return { x: r * Math.cos(a), y: r * Math.sin(a), a, r };
+};
+
+/* ---------- static layers ---------- */
+const defs = el("defs", {}, svg);
+defs.innerHTML = `
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<radialGradient id="sunG"><stop offset="0" stop-color="var(--crit)" stop-opacity=".55"/><stop offset=".6" stop-color="var(--crit)" stop-opacity=".18"/><stop offset="1" stop-color="var(--crit)" stop-opacity="0"/></radialGradient>
+<linearGradient id="tailG" x1="0" x2="1"><stop offset="0" stop-color="var(--held)" stop-opacity=".7"/><stop offset="1" stop-color="var(--held)" stop-opacity="0"/></linearGradient>
+<linearGradient id="tailD" x1="0" x2="1"><stop offset="0" stop-color="var(--success)" stop-opacity=".45"/><stop offset="1" stop-color="var(--success)" stop-opacity="0"/></linearGradient>`;
+
+// sector wedges
+const wedge = (a0, a1, r0, r1) => {
+  const p = (r, a) => `${(r * Math.cos(deg(a))).toFixed(1)},${(r * Math.sin(deg(a))).toFixed(1)}`;
+  const large = a1 - a0 > 180 ? 1 : 0;
+  return `M${p(r0, a0)} L${p(r1, a0)} A${r1},${r1} 0 ${large} 1 ${p(r1, a1)} L${p(r0, a1)} A${r0},${r0} 0 ${large} 0 ${p(r0, a0)} Z`;
+};
+el("path", { d: wedge(SECT["KTL-100"][0] - 4, SECT["KTL-100"][1] + 4, R_SUN + 14, R_OUT + 34), fill: "color-mix(in oklab, var(--wh) 5%, transparent)" }, svg);
+el("path", { d: wedge(SECT["KTL-90"][0] - 4, SECT["KTL-90"][1] + 4, R_SUN + 14, R_OUT + 34), fill: "color-mix(in oklab, var(--mq) 6%, transparent)" }, svg);
+for (let w = 1; w <= WAVES; w++) el("circle", { class: "ring", cx: 0, cy: 0, r: ringR(w), "stroke-dasharray": w === 1 ? "" : "2 4" }, svg);
+// sector names + ring labels in the upper gap between the sectors
+let tx = el("text", { class: "sector", x: -R_OUT - 40, y: R_OUT + 50, fill: "var(--wh)" }, svg); tx.textContent = "SCHEDULER · KTL-100";
+tx = el("text", { class: "sector", x: R_OUT + 40, y: -R_OUT - 40, fill: "var(--mq)" }, svg); tx.textContent = "VOICE · KTL-90";
+for (let w = 1; w <= WAVES; w++) {
+  const a = deg(-55), r = ringR(w);
+  tx = el("text", { class: "ringlbl", x: (r * Math.cos(a)).toFixed(1), y: (r * Math.sin(a) + 3).toFixed(1), "text-anchor": "middle" }, svg);
+  tx.textContent = "W" + w;
+  const bg = tx.getBBox?.();
+}
+// sun
+const sun = el("g", { class: "sun" }, svg);
+el("circle", { r: R_SUN + 30, fill: "url(#sunG)" }, sun);
+el("circle", { r: R_SUN - 8, fill: "color-mix(in oklab, var(--crit) 22%, var(--card))", stroke: "var(--crit)", "stroke-width": 1.5 }, sun);
+const done = T.filter(t => t.statusCategory === "done").length;
+tx = el("text", { y: -2 }, sun); tx.textContent = "SHIPPED";
+tx = el("text", { y: 13, style: "font-weight:500;font-size:10px;fill:var(--muted-foreground)" }, sun); tx.textContent = `${done} of ${T.length}`;
+
+const edgeLayer = el("g", {}, svg);
+const wellLayer = el("g", {}, svg);
+const welltrack = el("path", { class: "welltrack" }, wellLayer);
+const well = el("path", { class: "well" }, wellLayer);
+const tetherLayer = el("g", {}, svg);
+const planetLayer = el("g", {}, svg);
+
+/* ---------- comets: outside tickets beyond the outer ring ---------- */
+const cometPos = {};
+const comets = {};
+for (const o of data.outside) {
+  const targets = links.filter(l => l[0] === o.key).map(l => l[1]);
+  const open = o.statusCategory !== "done";
+  const g = el("g", { class: "comet", "data-key": o.key }, svg);
+  const tail = el("path", { fill: open ? "url(#tailG)" : "url(#tailD)" }, g);
+  const head = el("circle", { r: open ? 7 : 5.5, fill: open ? "var(--held)" : "color-mix(in oklab, var(--success) 70%, var(--card))", stroke: "var(--background)", "stroke-width": 1.5 }, g);
+  const lbl = el("text", { fill: open ? "var(--held)" : "var(--success)" }, g);
+  lbl.textContent = `${o.key} · ${open ? "open, outside" : "done, outside"}`;
+  const tethers = targets.map(k => ({ k, p: el("path", { class: "tether", stroke: open ? "var(--held)" : "var(--success)", "stroke-opacity": open ? .8 : .35 }, tetherLayer) }));
+  comets[o.key] = { o, g, tail, head, lbl, tethers, open, targets };
+  g.addEventListener("mouseenter", () => focus(o.key));
+  g.addEventListener("click", () => focus(o.key, true));
+}
+
+/* ---------- edges ---------- */
+const edges = links.map(([a, b]) => {
+  if (outside[a]) return null; // drawn as comet tethers
+  const p = el("path", { class: "edge" + (critSet.has(a) && critSet.has(b) && crit.indexOf(b) === crit.indexOf(a) + 1 ? " crit" : "") }, edgeLayer);
+  return { a, b, p };
+}).filter(Boolean);
+
+/* ---------- planets ---------- */
+const STC = { build: "var(--st-build)", settle: "var(--st-settle)", verify: "var(--st-verify)", approve: "var(--st-approve)" };
+const STN = Object.fromEntries(data.stations.map(s => [s.id, s.name]));
+const planets = {};
+for (const t of T) {
+  const s = sim[t.key], h = held[t.key];
+  const g = el("g", { class: "planet" + (critSet.has(t.key) ? " crit" : ""), "data-key": t.key }, planetLayer);
+  const r = size(t.points);
+  let fill, stroke;
+  if (s) { fill = `color-mix(in oklab, ${STC[s.station]} 55%, var(--card))`; stroke = STC[s.station]; }
+  else if (h) { fill = "color-mix(in oklab, var(--held) 60%, var(--card))"; stroke = "var(--held)"; }
+  else if (t.state === "ready") { fill = "color-mix(in oklab, var(--ready) 45%, var(--card))"; stroke = "var(--ready)"; }
+  else { fill = "color-mix(in oklab, var(--muted-foreground) 22%, var(--card))"; stroke = "color-mix(in oklab, var(--muted-foreground) 70%, transparent)"; }
+  if (critSet.has(t.key)) el("circle", { r: r + 4, fill: "none", stroke: "var(--crit)", "stroke-width": 1.4, opacity: .9, filter: "url(#glow)" }, g);
+  el("circle", { class: "body", r, fill, stroke }, g);
+  if (h) { // eclipse: a dark moon slides over the held planet
+    el("circle", { r: r * .92, cx: r * .55, cy: -r * .25, fill: "var(--background)", opacity: .92 }, g);
+  }
+  if (s) { // simulated station ring + label
+    const ring = el("circle", { r: r + 7, fill: "none", stroke: STC[s.station], "stroke-width": 1.3, "stroke-dasharray": "3 2.5" }, g);
+    if (!reduce) { const an = el("animateTransform", { attributeName: "transform", type: "rotate", from: "0", to: "360", dur: "12s", repeatCount: "indefinite" }, ring); }
+  }
+  const lbl = el("text", {}, g);
+  lbl.textContent = t.key.replace("KTL-", "") + (s ? ` · SIM ${STN[s.station]}${s.round > 1 ? " r" + s.round : ""}` : "") + (h ? " · HELD" : "");
+  if (s) lbl.style.fill = STC[s.station];
+  if (h) lbl.style.fill = "var(--held)";
+  planets[t.key] = { t, g, r, lbl };
+  g.addEventListener("mouseenter", () => focus(t.key));
+  g.addEventListener("click", () => focus(t.key, true));
+}
+
+/* ---------- frame ---------- */
+const curve = (p, q) => { // bend toward the centre
+  const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, k = .78;
+  return `M${p.x.toFixed(1)},${p.y.toFixed(1)} Q${(mx * k).toFixed(1)},${(my * k).toFixed(1)} ${q.x.toFixed(1)},${q.y.toFixed(1)}`;
+};
+const catmull = pts => {
+  let d = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] ?? pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] ?? p2;
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 }, c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+    d += ` C${c1.x.toFixed(1)},${c1.y.toFixed(1)} ${c2.x.toFixed(1)},${c2.y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+  }
+  return d;
+};
+function draw(t) {
+  const P = {};
+  for (const k in planets) {
+    const p = pos(k, t); P[k] = p;
+    const { g, r, lbl } = planets[k];
+    g.setAttribute("transform", `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
+    // label sits radially outward; flip anchor on the west side
+    const ux = Math.cos(p.a), uy = Math.sin(p.a), off = r + (sim[k] ? 10 : 5);
+    lbl.setAttribute("x", (ux * off).toFixed(1));
+    lbl.setAttribute("y", (uy * off + 3).toFixed(1));
+    lbl.setAttribute("text-anchor", Math.abs(ux) < .3 ? "middle" : ux < 0 ? "end" : "start");
+  }
+  for (const c of Object.values(comets)) {
+    const tgt = P[c.targets[0]];
+    const a = tgt ? tgt.a + (c.open ? -0.16 : 0.2) : 0, r = R_OUT + 58;
+    const cx = r * Math.cos(a), cy = r * Math.sin(a);
+    cometPos[c.o.key] = { x: cx, y: cy, a, r };
+    c.head.setAttribute("cx", cx.toFixed(1)); c.head.setAttribute("cy", cy.toFixed(1));
+    // tail streams away from the sun
+    const ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux, L = c.open ? 44 : 30, W = c.open ? 6 : 4;
+    c.tail.setAttribute("d", `M${cx + nx * W},${cy + ny * W} L${cx + ux * L},${cy + uy * L} L${cx - nx * W},${cy - ny * W} Z`);
+    const lx = cx + (ux < 0 ? 4 : -4), ly = cy + (uy < 0 ? -12 : 18);
+    c.lbl.setAttribute("x", lx.toFixed(1)); c.lbl.setAttribute("y", ly.toFixed(1));
+    c.lbl.setAttribute("text-anchor", ux < 0 ? "end" : "start");
+    for (const th of c.tethers) { const q = P[th.k]; th.p.setAttribute("d", `M${cx.toFixed(1)},${cy.toFixed(1)} L${q.x.toFixed(1)},${q.y.toFixed(1)}`); }
+  }
+  for (const e of edges) e.p.setAttribute("d", curve(P[e.a], P[e.b]));
+  const lastP = P[crit.at(-1)], ll = Math.hypot(lastP.x, lastP.y) || 1;
+  const pts = [...crit.map(k => P[k]), { x: lastP.x / ll * (R_SUN - 6), y: lastP.y / ll * (R_SUN - 6) }];
+  // pull the last leg into the sun along a soft spiral
+  const d = catmull(pts);
+  well.setAttribute("d", d); welltrack.setAttribute("d", d);
+}
+function tick(now) {
+  if (!paused && !frozen) tAcc += now - t0;
+  t0 = now;
+  draw(tAcc);
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+const pauseBtn = document.getElementById("pause");
+const setPauseLabel = () => pauseBtn.textContent = paused ? "▶ Resume drift" : "❚❚ Pause drift";
+setPauseLabel();
+pauseBtn.onclick = () => { paused = !paused; setPauseLabel(); };
+
+/* ---------- focus ---------- */
+let pinned = null;
+const detail = document.getElementById("detail");
+function summary() {
+  const h = Object.entries(held)[0];
+  detail.innerHTML = `<p class="k">The system</p>
+    <h3>${T.length} planets on ${WAVES} orbits, ${links.length} Blocks links</h3>
+    <p class="small" style="margin:0 0 6px">${data.counts.ready} ready to launch, ${data.counts.blocked} waiting on an inner pull. Hover a planet to light what it needs (blue) and what it unblocks (pink); click to pin.</p>
+    <p class="k" style="margin-top:8px">Gravity well · critical path</p>
+    <div class="small">${crit.map(k => `<a href="${byKey[k].url}">${k}</a>`).join(" → ")}</div>
+    ${h ? `<p class="k" style="margin-top:8px">Held by an outside blocker · sample tracker</p>
+    <div class="small"><a href="${byKey[h[0]].url}">${h[0]}</a> is eclipsed by <a href="${outside[h[1].by].url}">${h[1].by}</a>: ${esc(h[1].reason)}.</div>` : ""}
+    <p class="k" style="margin-top:8px">Mid-process <span class="sim">SIMULATED</span></p>
+    <div class="small">${Object.entries(sim).map(([k, s]) => `<a href="${byKey[k].url}">${k}</a> in ${STN[s.station]}${s.round > 1 ? ` (round ${s.round})` : ""}`).join(" · ")}</div>`;
+}
+function focus(k, pin = false) {
+  if (pin) pinned = pinned === k ? null : k;
+  if (pinned && pinned !== k && !pin) return;
+  frozen = true;
+  const up = walk(k, parents), down = walk(k, kids), on = new Set([k, ...up, ...down]);
+  svg.classList.add("focus");
+  for (const [pk, p] of Object.entries(planets)) { p.g.classList.toggle("hl", on.has(pk)); p.g.classList.toggle("self", pk === k); }
+  for (const c of Object.values(comets)) {
+    const lit = on.has(c.o.key); c.g.classList.toggle("hl", lit);
+    c.tethers.forEach(th => th.p.classList.toggle("hl", lit && on.has(th.k)));
+  }
+  for (const e of edges) {
+    const isUp = (up.has(e.a)) && (up.has(e.b) || e.b === k);
+    const isDown = (down.has(e.b)) && (down.has(e.a) || e.a === k);
+    e.p.classList.toggle("hl", isUp || isDown);
+    e.p.classList.toggle("up", isUp); e.p.classList.toggle("down", isDown);
+  }
+  const t = byKey[k];
+  if (!t) {
+    const o = outside[k];
+    detail.innerHTML = `<p class="k">Comet · outside the feature · ${esc(o.type ?? "")}</p>
+      <h3><a href="${o.url}">${o.key}</a> · ${md(o.title)}</h3>
+      <div class="meta"><span class="pill">${esc(o.status)}</span><span class="pill">holds ${kids(k).map(x => x).join(", ")}</span></div>
+      <p class="small">${o.statusCategory === "done" ? "Done, so its tether is slack: nothing waits on it." : "Open, so its tether is taut: the planet it holds can't launch until this is done. A ticket and Blocks link from the sample tracker."}</p>`;
+    return;
+  }
+  const s = sim[k], h = held[k];
+  const stateTxt = s ? `${STN[s.station]}${s.round > 1 ? " · round " + s.round : ""}` : h ? "held" : t.state;
+  detail.innerHTML = `<p class="k">${epicName(t.epic)} · ${t.epic} · wave ${t.wave} · ${t.points ?? "?"} pt${t.points === 1 ? "" : "s"}${t.tprd ? " · " + t.tprd : ""}</p>
+    <h3><a href="${t.url}">${t.key}</a> · ${md(t.title)}</h3>
+    <div class="meta">
+      <span class="pill">Tracker: ${esc(t.status)}</span>
+      <span class="pill">line: ${esc(stateTxt)}${s ? ' <span class="sim">SIMULATED</span>' : ""}</span>
+      ${critSet.has(k) ? '<span class="pill" style="color:var(--crit);border-color:var(--crit)">critical path</span>' : ""}
+    </div>
+    ${s ? `<p class="small" style="margin:4px 0"><span class="sim">SIMULATED</span> ${esc(s.detail)} · ${esc(s.session)} · ${esc(s.since)}</p>` : ""}
+    ${h ? `<p class="small" style="margin:4px 0;color:var(--held)">Held (sample tracker) by <a href="${outside[h.by].url}">${h.by}</a>: ${esc(h.reason)}</p>` : ""}
+    <p class="small" style="margin:4px 0">Needs <b>${parents(k).length}</b>${parents(k).length ? ": " + parents(k).map(x => `<a href="${(byKey[x] ?? outside[x]).url}">${x}</a>`).join(", ") : ""} · unblocks <b>${down.size}</b> ticket${down.size === 1 ? "" : "s"} (${kids(k).length} direct) · ${up.size} upstream in all</p>
+    <p class="k" style="margin-top:8px">Acceptance criteria (${t.criteria.length})</p>
+    <ul class="small">${t.criteria.map(c => `<li>${md(c)}</li>`).join("")}</ul>`;
+}
+function unfocus() {
+  if (pinned) return;
+  frozen = false;
+  svg.classList.remove("focus");
+  for (const p of Object.values(planets)) p.g.classList.remove("hl", "self");
+  for (const c of Object.values(comets)) { c.g.classList.remove("hl"); c.tethers.forEach(th => th.p.classList.remove("hl")); }
+  for (const e of edges) e.p.classList.remove("hl", "up", "down");
+  summary();
+}
+for (const p of Object.values(planets)) p.g.addEventListener("mouseleave", unfocus);
+for (const c of Object.values(comets)) c.g.addEventListener("mouseleave", unfocus);
+svg.addEventListener("click", e => { if (e.target === svg) { pinned = null; unfocus(); } });
+summary();
+
+/* ---------- side text ---------- */
+document.getElementById("real").innerHTML = `<b>Sample · made-up data:</b> all ${T.length} are “${esc(statuses.join(", "))}” in the sample tracker, as of ${readStr}. Links, waves, points, the critical path and the ${Object.keys(held).length} held ticket come from the sample tracker. Anything in a station is <span class="sim">SIMULATED</span>.`;
+document.getElementById("caption").innerHTML = `Wave 1 is the outer orbit and wave ${WAVES} the inner one: work falls toward the sun as its blockers land, so distance from the centre is distance from shipping. Planet size = story points.`;
+document.getElementById("legend").innerHTML = [
+  ["var(--ready)", "ready to launch"],
+  ["color-mix(in oklab, var(--muted-foreground) 50%, var(--card))", "blocked by an inner pull"],
+  ["var(--held)", "held · eclipsed (sample)"],
+  ["var(--crit)", "gravity well · critical path"],
+  ["var(--st-build)", "Build (sim)"],
+  ["var(--st-settle)", "Settle (sim)"],
+  ["var(--st-verify)", "Verify (sim)"],
+  ["var(--st-approve)", "Approve (sim)"],
+].map(([c, l]) => `<span><i class="dot" style="background:${c}"></i>${l}</span>`).join("") +
+  `<span><i class="dot" style="background:var(--held);border-radius:2px;width:14px;height:4px"></i>comet · outside blocker</span><span><i class="dot" style="background:var(--info)"></i>on hover: what it needs</span><span><i class="dot" style="background:var(--st-approve)"></i>on hover: what it unblocks</span><span><i class="dot" style="background:var(--wh)"></i>/<i class="dot" style="background:var(--mq)"></i>Scheduler / Voice</span>`;
+</script>
+<div id="kc-sample" role="note">Sample data: Kettle Cloud is made up.</div></body>
+</html>
