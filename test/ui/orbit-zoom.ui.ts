@@ -20,7 +20,7 @@ describe("A pinch on the orbit chart, on an iPad on its side", () => {
     expect(await zoom()).toBe(1);
   });
 
-  test("shows the key to the chart", async () => {
+  test("leaves the key to the chart unfaded", async () => {
     expect(await legend().evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
   });
 

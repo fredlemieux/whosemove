@@ -78,8 +78,9 @@ const card = (key) => S.cards.get(key);
 const outsideTicket = (key) => S.outside.get(key);
 const stateOf = (key) => card(key)?.state ?? (outsideTicket(key)?.statusCategory === "done" ? "done" : "held");
 const who = (c) => (c.move ? (c.move.who === "person" && c.move.name ? c.move.name : S.host.labels.MOVE_WHO[c.move.who]) : "Nobody");
-/** Orbit is an Easter egg: drawn only when the config offers it, whatever this device remembered. */
-const inOrbit = () => !!S.host?.orbit && S.picture === "orbit";
+/** Orbit is an Easter egg: offered only when the config turns it on, and drawn only then, whatever this device remembered. */
+const orbitOffered = () => !!S.host.orbit;
+const inOrbit = () => orbitOffered() && S.picture === "orbit";
 /** The picture on show: what it's drawn in, each ticket's element by key, and each link's. */
 const picture = () => (inOrbit() ? { root: S.orbit.svg, nodes: S.orbit.nodes, edges: S.orbit.edges } : { root: S.world, nodes: S.nodes, edges: S.edges });
 const goLabel = (c) => (c.prs?.[0] ? `PR #${c.prs[0].number}` : c.key);
@@ -667,7 +668,7 @@ function drawCards() {
     b.setAttribute("aria-pressed", String(on));
   }
   S.orbit.svg.classList.toggle("by-key", !S.titles);
-  S.pictureSwitch.hidden = !S.host?.orbit;
+  S.pictureSwitch.hidden = !orbitOffered();
   for (const b of S.pictureSwitch.querySelectorAll("button")) {
     const on = (b.dataset.picture === "orbit") === inOrbit();
     b.classList.toggle("on", on);
