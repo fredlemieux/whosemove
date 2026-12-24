@@ -1,0 +1,374 @@
+// The light and dark themes, and the header button that chooses between them, in a real browser against the real routes.
+// Run with `bun run test:ui`.
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { type Browser, chromium, type Page } from "playwright";
+import type { SessionSource } from "../../src/adapters/types";
+import { handle, type ServeDeps, state } from "../../src/serve/app";
+import type { Snapshot } from "../../src/types";
+
+const ROOT = join(import.meta.dir, "../..");
+const TOKEN = "ui-test-token";
+const READ = "2026-12-01T12:00:00.000Z";
+const PHONE = { width: 390, height: 844 };
+type Scheme = "light" | "dark";
+type Choice = "system" | Scheme;
+
+let browser: Browser;
+let server: ReturnType<typeof Bun.serve> | undefined;
+let page: Page;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser.close();
+});
+
+afterEach(async () => {
+  await page?.close();
+  server?.stop(true);
+  server = undefined;
+});
+
+const rendered = () => page.locator("#updated").filter({ hasText: /\d/ }).waitFor();
+
+/** Serves an empty dashboard and opens it on a device whose system theme is `system`. */
+async function open(system: Scheme, viewport = { width: 1180, height: 820 }) {
+  const snapshot: Snapshot = { schemaVersion: 3, generatedAt: READ, items: [], reviewRequests: [], needs: [], myPrs: [], sessions: [], errors: [] };
+  const adapter: SessionSource = { collect: async () => [] };
+  const deps: ServeDeps = {
+    token: TOKEN,
+    snapshot: () => snapshot,
+    playbookKinds: [],
+    go: async () => ({ ok: false, error: "unused" }),
+    sessions: { adapter, ctx: { now: 0, env: {} }, label: "sessions (stub)" },
+    openUrl: async () => {},
+    changed: () => {},
+    webDir: join(ROOT, "web"),
+    assetsDir: join(ROOT, "assets"),
+    refreshNow: async () => READ,
+    update: () => ({ kind: "update", behind: 3 }), // the header at its fullest
+  };
+  server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: (req, srv) => (new URL(req.url).pathname === "/ws" ? (srv.upgrade(req, { data: undefined }) ? undefined : new Response("no", { status: 400 })) : handle(req, deps)),
+    websocket: { open: (ws) => void ws.send(JSON.stringify({ type: "state", ...state(deps) })), message: () => {} },
+  });
+  page = await browser.newPage({ timezoneId: "UTC", locale: "en-GB", colorScheme: system, viewport });
+  await page.goto(`http://127.0.0.1:${server.port}/#token=${TOKEN}`);
+  await rendered();
+}
+
+/** Presses the theme button until it says `choice`. */
+async function choose(choice: Choice) {
+  for (let presses = 0; presses < 3 && (await label()) !== `Theme: ${choice}`; presses++) await page.locator("#theme").click();
+}
+
+/** The device's own theme changes while the page is open. The browser tells the page on its next frame. */
+async function deviceTurns(scheme: Scheme) {
+  await page.emulateMedia({ colorScheme: scheme });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+
+const theme = () => page.locator("html").getAttribute("data-theme");
+const label = () => page.locator("#theme").getAttribute("aria-label");
+/** What the page paints behind everything, as the browser resolved it. */
+const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+/** The colours the browser is told to draw its own chrome in: one per system theme. */
+const chrome = () => page.locator('meta[name="theme-color"]').evaluateAll((metas) => metas.map((m) => (m as HTMLMetaElement).content));
+const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/** A token's colour as the browser resolved it, as [r, g, b]. */
+function resolved(token: string) {
+  return page.evaluate((name) => {
+    const probe = document.createElement("i");
+    probe.style.color = `var(${name})`;
+    document.body.append(probe);
+    const rgb = getComputedStyle(probe).color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    probe.remove();
+    return rgb;
+  }, token);
+}
+
+/** WCAG relative luminance of an sRGB colour. */
+function luminance(rgb: number[]) {
+  const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast of one token against another, in the page as it is now. */
+async function contrast(token: string, against: string) {
+  const [a, b] = [luminance(await resolved(token)), luminance(await resolved(against))];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+const LIGHT_BG = "rgb(239, 232, 217)";
+const DARK_BG = "rgb(7, 10, 17)";
+const LIGHT_CHROME = ["#efe8d9", "#efe8d9"];
+const DARK_CHROME = ["#070a11", "#070a11"];
+
+describe("The theme", () => {
+  describe("on a device set to light", () => {
+    beforeEach(() => open("light"));
+
+    test("is light", async () => {
+      expect(await theme()).toBe("light");
+    });
+
+    test("paints the page in the light background", async () => {
+      expect(await background()).toBe(LIGHT_BG);
+    });
+
+    test("tells the browser to draw its controls light", async () => {
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("light");
+    });
+
+    test("gives the browser's chrome the light background", async () => {
+      expect(await chrome()).toEqual(LIGHT_CHROME);
+    });
+
+    test("says the button follows the system", async () => {
+      expect(await label()).toBe("Theme: system");
+    });
+
+    describe("when the device turns dark", () => {
+      beforeEach(() => deviceTurns("dark"));
+
+      test("turns dark with it", async () => {
+        expect(await theme()).toBe("dark");
+      });
+
+      test("gives the browser's chrome the dark background", async () => {
+        expect(await chrome()).toEqual(DARK_CHROME);
+      });
+    });
+
+    describe("once Dark is chosen", () => {
+      beforeEach(() => choose("dark"));
+
+      test("is dark", async () => {
+        expect(await theme()).toBe("dark");
+      });
+
+      test("paints the page in the dark background", async () => {
+        expect(await background()).toBe(DARK_BG);
+      });
+
+      test("gives the browser's chrome the dark background", async () => {
+        expect(await chrome()).toEqual(DARK_CHROME);
+      });
+
+      test("says the button is on dark", async () => {
+        expect(await label()).toBe("Theme: dark");
+      });
+    });
+  });
+
+  describe("on a device set to dark", () => {
+    beforeEach(() => open("dark"));
+
+    test("is dark", async () => {
+      expect(await theme()).toBe("dark");
+    });
+
+    test("paints the page in the dark background", async () => {
+      expect(await background()).toBe(DARK_BG);
+    });
+
+    test("tells the browser to draw its controls dark", async () => {
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("dark");
+    });
+
+    test("gives the browser's chrome the dark background", async () => {
+      expect(await chrome()).toEqual(DARK_CHROME);
+    });
+
+    describe("once Light is chosen", () => {
+      beforeEach(() => choose("light"));
+
+      test("is light", async () => {
+        expect(await theme()).toBe("light");
+      });
+
+      test("paints the page in the light background", async () => {
+        expect(await background()).toBe(LIGHT_BG);
+      });
+
+      test("gives the browser's chrome the light background", async () => {
+        expect(await chrome()).toEqual(LIGHT_CHROME);
+      });
+
+      test("says the button is on light", async () => {
+        expect(await label()).toBe("Theme: light");
+      });
+
+      test("stays light when the device's own theme changes", async () => {
+        await deviceTurns("light");
+        expect(await theme()).toBe("light");
+      });
+
+      describe("after a reload", () => {
+        beforeEach(async () => {
+          await page.reload();
+          await rendered();
+        });
+
+        test("is still light", async () => {
+          expect(await theme()).toBe("light");
+        });
+
+        test("still says the button is on light", async () => {
+          expect(await label()).toBe("Theme: light");
+        });
+
+        test("still gives the browser's chrome the light background", async () => {
+          expect(await chrome()).toEqual(LIGHT_CHROME);
+        });
+      });
+
+      describe("after a reload in which app.js never runs", () => {
+        beforeEach(async () => {
+          await page.route("**/app.js", (route) => route.abort());
+          await page.reload();
+        });
+
+        test("is already light, so the dark theme never flashes", async () => {
+          expect(await theme()).toBe("light");
+        });
+
+        test("already gives the browser's chrome the light background", async () => {
+          expect(await chrome()).toEqual(LIGHT_CHROME);
+        });
+      });
+
+      describe("then System is chosen again", () => {
+        beforeEach(() => choose("system"));
+
+        test("goes back to the device's dark", async () => {
+          expect(await theme()).toBe("dark");
+        });
+
+        test("says the button follows the system", async () => {
+          expect(await label()).toBe("Theme: system");
+        });
+
+        test("follows the device when it turns light", async () => {
+          await deviceTurns("light");
+          expect(await theme()).toBe("light");
+        });
+
+        test("follows the device after a reload", async () => {
+          await page.reload();
+          await rendered();
+          expect(await theme()).toBe("dark");
+        });
+      });
+    });
+  });
+
+  describe("the button", () => {
+    beforeEach(() => open("dark"));
+
+    test("steps from system to light first", async () => {
+      await page.locator("#theme").click();
+      expect(await label()).toBe("Theme: light");
+    });
+
+    test("steps from light to dark", async () => {
+      await choose("light");
+      await page.locator("#theme").click();
+      expect(await label()).toBe("Theme: dark");
+    });
+
+    test("steps from dark back to system", async () => {
+      await choose("dark");
+      await page.locator("#theme").click();
+      expect(await label()).toBe("Theme: system");
+    });
+
+    test("draws only the icon of the theme chosen", async () => {
+      await choose("light");
+      const shown = await page.locator("#theme g").evaluateAll((icons) => icons.filter((g) => getComputedStyle(g).display !== "none").map((g) => g.getAttribute("class")));
+      expect(shown).toEqual(["i-light"]);
+    });
+
+    test("says what it changed to", async () => {
+      await page.locator("#theme").click();
+      expect(await page.locator("#toast").textContent()).toBe("Theme: light");
+    });
+  });
+
+  describe("on a phone, 390px wide, with every header button showing", () => {
+    for (const system of ["light", "dark"] as const) {
+      describe(`in ${system}`, () => {
+        beforeEach(() => open(system, PHONE));
+
+        test("doesn't overflow the page sideways", async () => {
+          expect(await overflow()).toBe(0);
+        });
+
+        test("keeps the name and the header's buttons on one line", async () => {
+          const tops = await page.locator("#home, .conn").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
+          expect(tops[1]).toBe(tops[0]!);
+        });
+
+        test("keeps the theme button inside the screen", async () => {
+          const box = (await page.locator("#theme").boundingBox())!;
+          expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
+        });
+
+        test("gives the theme button a 44px area to hit, across", async () => {
+          expect(await page.locator("#theme").evaluate((b) => parseFloat(getComputedStyle(b, "::before").width))).toBeGreaterThanOrEqual(44);
+        });
+
+        test("gives the theme button a 44px area to hit, down", async () => {
+          expect(await page.locator("#theme").evaluate((b) => parseFloat(getComputedStyle(b, "::before").height))).toBeGreaterThanOrEqual(44);
+        });
+      });
+    }
+  });
+
+  for (const viewport of [{ width: 820, height: 1180 }, { width: 1180, height: 820 }]) {
+    describe(`on an iPad, ${viewport.width}px wide, in light`, () => {
+      beforeEach(() => open("light", viewport));
+
+      test("doesn't overflow the page sideways", async () => {
+        expect(await overflow()).toBe(0);
+      });
+    });
+  }
+
+  describe("the light palette", () => {
+    beforeEach(() => open("light"));
+
+    // Each state shows as a rail, a dot and a badge on a card: 3:1 is what WCAG asks of such marks.
+    for (const token of ["--st-needs", "--st-review", "--st-building", "--st-ready", "--st-blocked", "--st-held", "--st-done", "--st-critical", "--hl-up", "--hl-down"]) {
+      test(`${token} stands out from a card, at 3:1 or more`, async () => {
+        expect(await contrast(token, "--card")).toBeGreaterThanOrEqual(3);
+      });
+    }
+
+    for (const token of ["--ink", "--ink-2", "--ink-3"]) {
+      test(`${token} reads as text on a card, at 4.5:1 or more`, async () => {
+        expect(await contrast(token, "--card")).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+
+    test("--on-fill reads as text on the ink it sits on, at 4.5:1 or more", async () => {
+      expect(await contrast("--on-fill", "--ink")).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test("gives every state its own colour", async () => {
+      const states = ["--st-needs", "--st-review", "--st-building", "--st-ready", "--st-blocked", "--st-held", "--st-done", "--st-critical"];
+      const colours = await Promise.all(states.map(async (token) => (await resolved(token)).join()));
+      expect(new Set(colours).size).toBe(states.length);
+    });
+
+    test("writes the terminal in ink that reads on its well, at 4.5:1 or more", async () => {
+      expect(await contrast("--ink", "--well")).toBeGreaterThanOrEqual(4.5);
+    });
+  });
+});
