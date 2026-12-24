@@ -1,10 +1,13 @@
 // God's-eye: one factory drawn whole. Waves run left to right, groups are lanes, links are lines, and the gold line
 // is the critical path. app.js hands it a FeatureView and the things only the app can do (open a PR, go to an
 // address); it draws once, then changes only what a live update changed, so the camera and the selection stay put.
+// Orbit (web/orbit.js) is a second picture of the same factory, with the same selection, tiles, line and ticket view.
 // All data is inserted with textContent: titles and reasons come from other people's tickets.
 import { frame, layout, walk } from "./factory-layout.js";
+import { createOrbit } from "./orbit.js";
 
 const CARDS_KEY = "whosemove.cards"; // "keys" or "titles", remembered on this device
+const PICTURE_KEY = "whosemove.picture"; // "gods-eye" or "orbit", remembered on this device
 const MIN_SCALE = 0.7; // smaller than this the titles can't be read: the stage scrolls sideways instead
 const MAX_SCALE = 1.1;
 const PANEL = 320; // the room the region panel takes on the stage's right
@@ -31,6 +34,14 @@ function readTitles() {
     return localStorage.getItem(CARDS_KEY) !== "keys";
   } catch {
     return true;
+  }
+}
+
+function readPicture() {
+  try {
+    return localStorage.getItem(PICTURE_KEY) === "orbit" ? "orbit" : "gods-eye";
+  } catch {
+    return "gods-eye";
   }
 }
 
@@ -67,6 +78,9 @@ const card = (key) => S.cards.get(key);
 const outsideTicket = (key) => S.outside.get(key);
 const stateOf = (key) => card(key)?.state ?? (outsideTicket(key)?.statusCategory === "done" ? "done" : "held");
 const who = (c) => (c.move ? (c.move.who === "person" && c.move.name ? c.move.name : S.host.labels.MOVE_WHO[c.move.who]) : "Nobody");
+const inOrbit = () => S.picture === "orbit";
+/** The picture on show: what it's drawn in, each ticket's element by key, and each link's. */
+const picture = () => (inOrbit() ? { root: S.orbit.svg, nodes: S.orbit.nodes, edges: S.orbit.edges } : { root: S.world, nodes: S.nodes, edges: S.edges });
 const goLabel = (c) => (c.prs?.[0] ? `PR #${c.prs[0].number}` : c.key);
 const points = (cards) => {
   const sized = cards.filter((c) => c.size !== undefined);
@@ -95,7 +109,7 @@ function go(key) {
 
 function openTicket(key) {
   if (!card(key)) return go(key); // an outside ticket has no view here: whosemove only links to it
-  S.sel = key;
+  select(key); // so it's lit, and marked as selected, on the way back out to the picture
   S.host.navigate(S.host.factoryHash(S.name, key));
 }
 
@@ -219,7 +233,7 @@ function drawDecor() {
 function fit() {
   const { stage, sizer, world, laid } = S;
   const width = stage.clientWidth;
-  if (!width || !laid) return;
+  if (!width || !laid || inOrbit()) return; // the orbit chart fits itself
   const base = clamp(width / laid.width, MIN_SCALE, MAX_SCALE);
   const height = Math.round(laid.height * base);
   const box = S.region ? frame(laid, members(S.region).map((c) => c.key)) : null;
@@ -245,7 +259,7 @@ function fit() {
 
 /** Brings a ticket into view without changing the zoom. */
 function reveal(key) {
-  const el = S.nodes.get(key);
+  const el = picture().nodes.get(key);
   if (!el) return;
   el.scrollIntoView({ block: "nearest", inline: "center", behavior: reducedMotion() ? "auto" : "smooth" });
   el.classList.remove("found");
@@ -258,15 +272,16 @@ function applyLight() {
   const key = S.sel ?? S.hover;
   const lit = !!key && (S.cards.has(key) || S.outside.has(key));
   const { up, down } = lit ? walk(S.view, key) : { up: new Set(), down: new Set() };
-  S.world.classList.toggle("lit", lit);
+  const { root, nodes, edges } = picture();
+  root.classList.toggle("lit", lit);
   S.line.classList.toggle("lit", lit);
-  for (const [k, el] of S.nodes) {
+  for (const [k, el] of nodes) {
     el.classList.toggle("me", lit && k === key);
     el.classList.toggle("up", up.has(k));
     el.classList.toggle("down", down.has(k));
     el.classList.toggle("selected", k === S.sel);
   }
-  for (const path of S.edges.values()) {
+  for (const path of edges.values()) {
     const { from, to } = path.dataset;
     path.classList.toggle("up", lit && up.has(from) && (up.has(to) || to === key));
     path.classList.toggle("down", lit && down.has(to) && (down.has(from) || from === key));
@@ -277,6 +292,12 @@ function applyLight() {
     tok.classList.toggle("up", up.has(k));
     tok.classList.toggle("down", down.has(k));
   }
+  holdDrift();
+}
+
+/** The orbit's rings stand still while a ticket is lit, so it can't drift out from under the pointer, and while the chart isn't on show. */
+function holdDrift() {
+  S.orbit.hold(!inOrbit() || !!(S.sel ?? S.hover) || !S.ticketView.hidden);
 }
 
 function select(key) {
@@ -402,9 +423,11 @@ const eyebrow = (text, cls = "") => h("div", `ge-eye ${cls}`.trim(), text);
 function drawRegion() {
   const { region, panel, view } = S;
   const inside = new Set(region ? members(region).map((c) => c.key) : []);
-  S.world.classList.toggle("dim", !!region);
-  for (const [k, el] of S.nodes) el.classList.toggle("member", inside.has(k));
+  const { root, nodes } = picture();
+  root.classList.toggle("dim", !!region);
+  for (const [k, el] of nodes) el.classList.toggle("member", inside.has(k));
   panel.classList.toggle("on", !!region);
+  S.plate.classList.toggle("paneled", !!region);
   if (!region) return panel.replaceChildren();
   const ms = members(region);
   const parts = [h("button", "ge-x", "✕", { type: "button", "data-act": "region-off", "aria-label": "Close" })];
@@ -439,7 +462,8 @@ function drawRegion() {
 
 function setRegion(region) {
   S.region = region && !sameRegion(region, S.region) ? region : null;
-  drawDecor();
+  if (inOrbit()) drawPicture(); // its rings' names say which wave is on
+  else drawDecor();
   drawLine();
   drawRegion();
   applyLight();
@@ -507,6 +531,7 @@ function drawTicket() {
       if (S.camera) S.stage.scrollTo(S.camera);
     }
   }
+  holdDrift();
   if (!c) return S.ticketView.replaceChildren();
 
   const label = host.labels.LINE_LABEL[c.state];
@@ -582,6 +607,25 @@ function drawCards() {
     b.setAttribute("aria-pressed", String(on));
   }
   S.world.classList.toggle("by-key", !S.titles);
+  S.orbit.svg.classList.toggle("by-key", !S.titles);
+  for (const b of S.pictureSwitch.querySelectorAll("button")) {
+    const on = b.dataset.picture === S.picture;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
+  S.stage.hidden = inOrbit();
+  S.orbit.stage.hidden = !inOrbit();
+  S.plate.classList.toggle("orbit", inOrbit());
+}
+
+function setPicture(to) {
+  if (to === S.picture) return;
+  S.picture = to;
+  try {
+    localStorage.setItem(PICTURE_KEY, to);
+  } catch { /* private browsing: the choice lasts as long as the page */ }
+  drawStage();
+  fit();
 }
 
 function setTitles(titles) {
@@ -599,8 +643,9 @@ function search(text) {
   const q = text.trim().toLowerCase();
   const hits = q ? S.view.cards.filter((c) => c.key.toLowerCase().includes(q) || c.title.toLowerCase().includes(q)) : [];
   const keys = new Set(hits.map((c) => c.key));
-  S.world.classList.toggle("searching", !!q);
-  for (const [k, el] of S.nodes) el.classList.toggle("hit", keys.has(k));
+  const { root, nodes } = picture();
+  root.classList.toggle("searching", !!q);
+  for (const [k, el] of nodes) el.classList.toggle("hit", keys.has(k));
   S.findCount.textContent = q ? (hits.length ? `${hits.length} · ↵` : "none") : "";
   return hits;
 }
@@ -634,8 +679,10 @@ function onClick(e) {
     return setRegion(null);
   }
   if ((x = at("[data-cards]"))) return setTitles(x.dataset.cards === "titles");
+  if ((x = at("[data-picture]"))) return setPicture(x.dataset.picture);
+  if (at('[data-act="drift"]')) return S.orbit.toggleDrift();
   if (at('[data-act="region-off"]')) return setRegion(null);
-  if (at(".ge-open")) return openTicket(at("[data-key]").dataset.key);
+  if (at(".ge-open, .go-open")) return openTicket(at("[data-key]").dataset.key);
   if ((x = at("[data-ticket]"))) return openTicket(x.dataset.ticket);
   if ((x = at("[data-go]"))) return go(x.dataset.go);
   if ((x = at("[data-pr]"))) return S.host.openPr(Number(x.dataset.pr));
@@ -652,18 +699,18 @@ function onClick(e) {
   if ((x = at("[data-wave]"))) return setRegion({ type: "wave", id: Number(x.dataset.wave) });
   if (at("[data-hold]")) return setRegion({ type: "hold" });
   if ((x = at("[data-bay]"))) return setRegion({ type: "station", id: x.dataset.bay });
-  if ((x = at(".ge-node"))) {
+  if ((x = at(".ge-node, .go-planet"))) {
     const key = x.dataset.key;
     // A finger can't hover, so its first tap selects (and lights the ticket's links) and its second goes.
     if (touchy() && S.sel !== key) return select(key);
     return go(key);
   }
-  if (at(".ge-stage")) clearSelection();
+  if (at(".ge-stage, .go-stage")) clearSelection();
 }
 
 function onHover(e) {
   if (!S || e.pointerType !== "mouse") return;
-  const el = e.target.closest?.(".ge-node, .ge-tok");
+  const el = e.target.closest?.(".ge-node, .ge-tok, .go-planet");
   const key = e.type === "pointerover" ? el?.dataset.key ?? el?.dataset.sel ?? null : null;
   if (e.type === "pointerout" && (!el || el.contains(e.relatedTarget))) return;
   if (key === S.hover) return;
@@ -683,9 +730,10 @@ function onKey(e) {
     return;
   }
   if (e.target.matches?.("input, textarea, select")) return;
-  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".ge-node, .ge-bay")) {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".ge-node, .ge-bay, .go-planet, .go-wave, .go-open")) {
     e.preventDefault();
-    return e.target.click();
+    // A planet is drawn in SVG, which has no click() of its own.
+    return e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   }
   if (e.key === "/" && !S.toolbar.hidden) {
     e.preventDefault();
@@ -706,6 +754,14 @@ function wire(container) {
 document.addEventListener("keydown", onKey);
 
 // ── building it once, then keeping it current
+/** Lets go of the factory on show: the app calls it when it puts something else in the picture's place. */
+function close() {
+  if (!S) return;
+  S.resizing.disconnect();
+  S.orbit.destroy();
+  S = null;
+}
+
 function mount(container, name) {
   const back = h("a", "fback", "‹");
   const crumb = h("div", "fcrumb");
@@ -714,7 +770,9 @@ function mount(container, name) {
   const findCount = h("span", "ge-findcount");
   const cardsSwitch = add(h("div", "ge-switch", null, { role: "group", "aria-label": "Card text" }),
     h("button", null, "Keys", { type: "button", "data-cards": "keys" }), h("button", null, "Titles", { type: "button", "data-cards": "titles" }));
-  const toolbar = add(h("div", "ge-toolbar"), add(h("label", "ge-find"), find, findCount, h("kbd", null, "/")), cardsSwitch);
+  const pictureSwitch = add(h("div", "ge-switch ge-pictures", null, { role: "group", "aria-label": "Picture" }),
+    h("button", null, "God's-eye", { type: "button", "data-picture": "gods-eye" }), h("button", null, "Orbit", { type: "button", "data-picture": "orbit" }));
+  const toolbar = add(h("div", "ge-toolbar"), add(h("label", "ge-find"), find, findCount, h("kbd", null, "/")), cardsSwitch, pictureSwitch);
   const head = add(h("div", "fhead ge-head"), back, crumb, toolbar);
   const notes = h("div", "ge-notes");
   const hud = h("div", "ge-hud");
@@ -729,30 +787,36 @@ function mount(container, name) {
   const stage = add(h("div", "ge-stage"), sizer);
   const panel = h("aside", "ge-region");
   const dock = h("div", "ge-dock");
-  const plate = add(h("div", "ge-plate"), stage, panel, dock);
+  const orbit = createOrbit();
+  const plate = add(h("div", "ge-plate"), stage, orbit.stage, panel, dock);
   const line = h("div", "ge-line");
   const legend = h("div", "ge-legend");
   const ticketView = h("div", "ge-ticket", null, { hidden: "" });
 
   container.replaceChildren(head, notes, hud, plate, line, legend, ticketView);
   wire(container);
-  S?.resizing.disconnect(); // the stage it watched has just been replaced
+  close(); // the stage it watched has just been replaced
   const resizing = new ResizeObserver(() => S && S.stage === stage && !plate.hidden && fit());
   S = {
-    container, name, head, back, crumb, reading, toolbar, find, findCount, cardsSwitch, notes, hud, plate, stage, sizer, world, decor, svg, edgeLayer, panel, dock, line, legend, ticketView,
+    container, name, head, back, crumb, reading, toolbar, find, findCount, cardsSwitch, pictureSwitch, orbit, notes, hud, plate, stage, sizer, world, decor, svg, edgeLayer, panel, dock, line, legend, ticketView,
     main: [hud, plate, line, legend], resizing,
-    nodes: new Map(), edges: new Map(), titles: readTitles(), sel: null, hover: null, region: null, ticket: null, scale: 1, laid: null, drawn: "", camera: null,
+    nodes: new Map(), edges: new Map(), titles: readTitles(), picture: readPicture(), sel: null, hover: null, region: null, ticket: null, scale: 1, laid: null, drawn: "", camera: null,
   };
   resizing.observe(stage);
 }
 
-/** Lays the factory out again and redraws the stage, keeping every ticket's own element. */
-function drawStage() {
+function drawPicture() {
+  if (inOrbit()) return S.orbit.draw(S.view, { heavy: S.heavy, region: S.region, labels: S.host.labels });
   S.laid = layout(S.view, { titles: S.titles });
-  drawCards();
   drawDecor();
   drawNodes();
   drawEdges();
+}
+
+/** Lays the factory out again and redraws the picture on show, keeping every ticket's own element. */
+function drawStage() {
+  drawCards();
+  drawPicture();
   drawRegion();
   applyLight();
   search(S.find.value);
@@ -784,16 +848,18 @@ function render(container, view, host) {
 
   drawCrumb();
   drawNotes();
-  const drawn = JSON.stringify([view, host.tools, S.titles]);
+  const drawn = JSON.stringify([view, host.tools, S.titles, S.picture]);
   if (drawn !== S.drawn) {
-    const size = S.laid && [S.laid.width, S.laid.height].join();
+    // God's-eye is as big as its layout; the orbit chart is always one size.
+    const extent = () => (inOrbit() || !S.laid ? "" : [S.laid.width, S.laid.height].join());
+    const size = extent();
     drawStage();
     drawHud();
     drawLine();
     drawLegend();
     drawDock();
     applyLight();
-    if (lostRegion || size !== [S.laid.width, S.laid.height].join()) fit();
+    if (lostRegion || size !== extent()) fit();
     if (lostRegion) S.stage.scrollTo({ left: 0, top: 0 });
     S.drawn = drawn;
     S.ticketDrawn = null;
@@ -807,5 +873,5 @@ function render(container, view, host) {
   }
 }
 
-window.godsEye = { render };
+window.godsEye = { render, close };
 window.dispatchEvent(new Event("godseye"));
