@@ -96,6 +96,14 @@ async function deviceTurns(scheme: Scheme) {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
 
+/** Puts the mouse on the first match, and waits for whatever fades in under it to finish. */
+async function hover(selector: string) {
+  const target = page.locator(selector).first();
+  await target.hover();
+  await target.evaluate((e) => Promise.all(e.getAnimations().map((fade) => fade.finished)));
+  return target;
+}
+
 const theme = () => page.locator("html").getAttribute("data-theme");
 const label = () => page.locator("#theme").getAttribute("aria-label");
 /** What the page paints behind everything, as the browser resolved it. */
@@ -322,27 +330,31 @@ describe("The theme", () => {
       expect(await label()).toBe("Theme: light");
     });
 
-    test("steps from light to dark", async () => {
-      await choose("light");
-      await page.locator("#theme").click();
-      expect(await label()).toBe("Theme: dark");
+    describe("with Light chosen", () => {
+      beforeEach(() => choose("light"));
+
+      test("steps to dark next", async () => {
+        await page.locator("#theme").click();
+        expect(await label()).toBe("Theme: dark");
+      });
+
+      test("draws only the light icon", async () => {
+        const shown = await page.locator("#theme g").evaluateAll((icons) => icons.filter((g) => getComputedStyle(g).display !== "none").map((g) => g.getAttribute("class")));
+        expect(shown).toEqual(["i-light"]);
+      });
     });
 
-    test("steps from dark back to system", async () => {
-      await choose("dark");
-      await page.locator("#theme").click();
-      expect(await label()).toBe("Theme: system");
-    });
+    describe("with Dark chosen", () => {
+      beforeEach(() => choose("dark"));
 
-    test("draws only the icon of the theme chosen", async () => {
-      await choose("light");
-      const shown = await page.locator("#theme g").evaluateAll((icons) => icons.filter((g) => getComputedStyle(g).display !== "none").map((g) => g.getAttribute("class")));
-      expect(shown).toEqual(["i-light"]);
-    });
+      test("steps back to system next", async () => {
+        await page.locator("#theme").click();
+        expect(await label()).toBe("Theme: system");
+      });
 
-    test("says the same in its tooltip as in its name", async () => {
-      await choose("dark");
-      expect(await page.locator("#theme").getAttribute("title")).toBe("Theme: dark");
+      test("says the same in its tooltip as in its name", async () => {
+        expect(await page.locator("#theme").getAttribute("title")).toBe("Theme: dark");
+      });
     });
 
     test("says what it changed to", async () => {
@@ -389,24 +401,24 @@ describe("The theme", () => {
   describe("a Needs you tile under the mouse", () => {
     /** The tile's shadows once the hover has settled, as the browser computed them. */
     async function hoverShadow() {
-      const tile = page.locator("#needs .tile").first();
-      await tile.hover();
-      await page.waitForTimeout(300); // the shadow fades in over .18s
+      const tile = await hover("#needs .tile");
       return tile.evaluate((t) => getComputedStyle(t).boxShadow);
     }
 
-    for (const system of ["dark", "light"] as const) {
-      describe(`in ${system}`, () => {
-        beforeEach(() => open(system, DESKTOP, ONE_OF_EACH));
+    describe("in dark", () => {
+      beforeEach(() => open("dark", DESKTOP, ONE_OF_EACH));
 
-        test("casts a soft shadow in its state's colour", async () => {
-          expect(await hoverShadow()).toMatch(/0px 10px 26px -14px/);
-        });
+      test("casts a soft shadow in its state's colour", async () => {
+        expect(await hoverShadow()).toMatch(/0px 10px 26px -14px/);
       });
-    }
+    });
 
     describe("in light", () => {
       beforeEach(() => open("light", DESKTOP, ONE_OF_EACH));
+
+      test("casts a soft shadow in its state's colour", async () => {
+        expect(await hoverShadow()).toMatch(/0px 10px 26px -14px/);
+      });
 
       test("keeps the shadow that lifts it off the paper", async () => {
         expect(await hoverShadow()).toMatch(/0px 1px 2px 0px/);
@@ -487,9 +499,7 @@ describe("The theme", () => {
   describe("in light, under the mouse", () => {
     /** WCAG contrast of an element's text against its background as painted over `surface`, once its hover has settled. */
     async function hoveredContrast(selector: string, surface: string) {
-      const target = page.locator(selector).first();
-      await target.hover();
-      await page.waitForTimeout(300); // the tint fades in over .15s
+      const target = await hover(selector);
       const [text, behind] = await target.evaluate((e, under) => {
         const style = getComputedStyle(e);
         const paint = (...layers: string[]) => {
@@ -509,14 +519,20 @@ describe("The theme", () => {
 
     beforeEach(() => open("light", DESKTOP, ONE_OF_EACH));
 
-    test("the pill that clears a Needs you filter reads at 4.5:1 or more", async () => {
-      await page.locator(".counter", { hasText: "CI red" }).click();
-      expect(await hoveredContrast("#needs-h .clear-filter", "--bg")).toBeGreaterThanOrEqual(4.5);
+    describe("with the CI red filter on", () => {
+      beforeEach(() => page.locator(".counter", { hasText: "CI red" }).click());
+
+      test("the pill that clears it reads at 4.5:1 or more", async () => {
+        expect(await hoveredContrast("#needs-h .clear-filter", "--bg")).toBeGreaterThanOrEqual(4.5);
+      });
     });
 
-    test("the pill that clears a Your PRs filter reads at 4.5:1 or more", async () => {
-      await page.locator(".counter", { hasText: "On reviewers" }).click();
-      expect(await hoveredContrast("#prs-h .clear-filter", "--bg")).toBeGreaterThanOrEqual(4.5);
+    describe("with the On reviewers filter on", () => {
+      beforeEach(() => page.locator(".counter", { hasText: "On reviewers" }).click());
+
+      test("the pill that clears it reads at 4.5:1 or more", async () => {
+        expect(await hoveredContrast("#prs-h .clear-filter", "--bg")).toBeGreaterThanOrEqual(4.5);
+      });
     });
 
     test("the Rerun failed chip reads at 4.5:1 or more", async () => {
