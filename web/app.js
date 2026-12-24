@@ -706,19 +706,23 @@ function showTheme() {
   $("theme").title = said;
   return said;
 }
-// False when the browser won't store it: storage can be turned off, or full.
+// False when the browser won't store it: storage can be turned off, or full. Then no choice is kept at all,
+// not even an older one, so the page follows the system and can say so.
 function saveTheme(choice) {
   try {
     if (choice === "system") localStorage.removeItem("work-theme");
     else localStorage.setItem("work-theme", choice);
     return true;
   } catch {
+    try { localStorage.removeItem("work-theme"); } catch {}
     return false;
   }
 }
 $("theme").onclick = () => {
   const next = THEMES[(THEMES.indexOf(document.documentElement.dataset.themeChoice) + 1) % THEMES.length];
-  if (saveTheme(next)) toast(showTheme());
+  const saved = saveTheme(next);
+  const said = showTheme();
+  if (saved) toast(said);
   else toast("This browser won't keep a theme, so it follows the system", true);
 };
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", showTheme);

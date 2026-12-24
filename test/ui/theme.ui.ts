@@ -408,23 +408,32 @@ describe("The theme", () => {
     });
   });
 
-  describe("in a browser that won't store the choice", () => {
+  describe("in a browser that stops storing the choice, with Light already chosen on a dark device", () => {
     beforeEach(async () => {
       await open("dark");
+      await choose("light");
       await page.evaluate(() => {
         Storage.prototype.setItem = () => {
-          throw new DOMException("storage is off", "SecurityError");
+          throw new DOMException("storage is full", "QuotaExceededError");
         };
       });
       await page.locator("#theme").click();
     });
 
-    test("says it can't keep a theme", async () => {
+    test("says it can't keep a theme, so it follows the system", async () => {
       expect(await page.locator("#toast").textContent()).toBe("This browser won't keep a theme, so it follows the system");
     });
 
-    test("goes on following the system", async () => {
+    test("follows the system, as it said", async () => {
+      expect(await theme()).toBe("dark");
+    });
+
+    test("says the button follows the system", async () => {
       expect(await label()).toBe("Theme: system");
+    });
+
+    test("forgets the choice it had, so a reload follows the system too", async () => {
+      expect(await page.evaluate(() => localStorage.getItem("work-theme"))).toBeNull();
     });
   });
 
