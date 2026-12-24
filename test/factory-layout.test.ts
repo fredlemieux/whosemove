@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { buildFeature } from "../src/features";
 import type { FeatureGraph, FeatureTicket, FeatureView } from "../src/types";
-import { CARD_SIZES, frame, groupsOf, type Laid, layout, walk } from "../web/factory-layout.js";
+import { CARD_SIZE, detailAt, frame, groupsOf, insideAt, type Laid, layout, pinchRange, startScale, walk, ZOOM } from "../web/factory-layout.js";
 
 const ticket = (key: string, over: Partial<FeatureTicket> = {}): FeatureTicket => ({
   key, title: `Ticket ${key}`, status: "To Do", statusCategory: "new", url: `https://tracker.test/browse/${key}`, ...over,
@@ -127,29 +127,8 @@ describe("the god's-eye layout", () => {
       expect(new Set(view.criticalPath.map((k) => laid.nodes[k]!.y)).size).toBe(1);
     });
 
-    describe("in Titles mode", () => {
-      test("are the wider size", () => {
-        expect(laid.nodes["CHK-1"]!.w).toBe(CARD_SIZES.titles.width);
-      });
-    });
-
-    describe("in Keys mode", () => {
-      beforeEach(() => {
-        laid = layout(view, { titles: false });
-      });
-
-      test("are the compact size", () => {
-        expect(laid.nodes["CHK-1"]!.w).toBe(CARD_SIZES.keys.width);
-      });
-
-      test("make a narrower picture", () => {
-        expect(laid.width).toBeLessThan(layout(view).width);
-      });
-
-      test("still never overlap", () => {
-        const boxes = Object.values(laid.nodes);
-        expect(boxes.some((a, i) => boxes.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
-      });
+    test("are the one card size", () => {
+      expect(laid.nodes["CHK-1"]!.w).toBe(CARD_SIZE.width);
     });
   });
 
@@ -195,18 +174,14 @@ describe("the god's-eye layout", () => {
         }, [], []);
       });
 
-      for (const titles of [true, false]) {
-        describe(titles ? "in Titles mode" : "in Keys mode", () => {
-          beforeEach(() => {
-            laid = layout(view, { titles });
-          });
+      beforeEach(() => {
+        laid = layout(view);
+      });
 
-          test("never overlaps two of them", () => {
-            const boxes = BLOCKERS.map((k) => laid.nodes[k]!);
-            expect(boxes.some((a, i) => boxes.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
-          });
-        });
-      }
+      test("never overlaps two of them", () => {
+        const boxes = BLOCKERS.map((k) => laid.nodes[k]!);
+        expect(boxes.some((a, i) => boxes.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
+      });
     });
 
     describe("with more blockers on one ticket than its lane has rows", () => {
@@ -354,5 +329,97 @@ describe("framing part of the picture", () => {
 
   test("is nothing for no tickets", () => {
     expect(frame(laid, [])).toBeNull();
+  });
+});
+
+describe("the god's-eye camera", () => {
+  const PICTURE = 1000;
+
+  describe("opening with Titles", () => {
+    test("shows the whole width when it fits at a readable size", () => {
+      expect(startScale(820, PICTURE, true).start).toBeCloseTo(0.82, 5);
+    });
+
+    test("opens no smaller than a title can be read", () => {
+      expect(startScale(500, PICTURE, true).start).toBe(ZOOM.titlesMin);
+    });
+
+    test("opens no bigger than its most", () => {
+      expect(startScale(2000, PICTURE, true).start).toBe(ZOOM.startMax);
+    });
+  });
+
+  describe("opening with Keys", () => {
+    test("shows the whole width on a narrow stage", () => {
+      expect(startScale(500, PICTURE, false).start).toBeCloseTo(0.5, 5);
+    });
+
+    test("opens no bigger than a card showing its key alone", () => {
+      expect(startScale(2000, PICTURE, false).start).toBe(ZOOM.keysMax);
+    });
+
+    test("shows a card's key alone", () => {
+      expect(detailAt(startScale(2000, PICTURE, false).start)).toBe("keys");
+    });
+  });
+
+  describe("the whole width", () => {
+    test("is never further out than the floor", () => {
+      expect(startScale(100, PICTURE, true).whole).toBe(ZOOM.floor);
+    });
+  });
+
+  describe("a pinch", () => {
+    test("goes out as far as the whole width, below where Titles opens", () => {
+      expect(pinchRange(500, PICTURE, true).min).toBeCloseTo(0.5, 5);
+    });
+
+    test("goes out no further than where it opened, when that's further out than the whole width", () => {
+      expect(pinchRange(2000, PICTURE, false).min).toBe(ZOOM.keysMax);
+    });
+
+    test("goes in as far as the most", () => {
+      expect(pinchRange(820, PICTURE, true).max).toBe(ZOOM.most);
+    });
+  });
+
+  describe("what a card shows", () => {
+    test("is its key alone just below keysBelow", () => {
+      expect(detailAt(ZOOM.keysBelow - 0.001)).toBe("keys");
+    });
+
+    test("is its title from keysBelow", () => {
+      expect(detailAt(ZOOM.keysBelow)).toBe("titles");
+    });
+
+    test("is still its title just below moreFrom", () => {
+      expect(detailAt(ZOOM.moreFrom - 0.001)).toBe("titles");
+    });
+
+    test("is everything from moreFrom", () => {
+      expect(detailAt(ZOOM.moreFrom)).toBe("more");
+    });
+
+    test("is its title wherever Titles opens", () => {
+      expect(detailAt(ZOOM.titlesMin)).toBe("titles");
+    });
+  });
+
+  describe("a card's insides", () => {
+    test("grow no bigger than their most, far out", () => {
+      expect(insideAt(ZOOM.floor)).toBe(2.2);
+    });
+
+    test("keep a key nearly full size on screen, just out of Titles", () => {
+      expect(insideAt(0.6) * 0.6).toBeCloseTo(0.95, 5);
+    });
+
+    test("are the picture's own size between the key and the close in", () => {
+      expect(insideAt(0.8)).toBe(1);
+    });
+
+    test("stop growing on screen close in", () => {
+      expect(insideAt(ZOOM.most) * ZOOM.most).toBeCloseTo(1, 5);
+    });
   });
 });

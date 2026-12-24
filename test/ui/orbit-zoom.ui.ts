@@ -1,10 +1,12 @@
 // The orbit chart's zoom in a real browser: a pinch zooms the chart rather than the page, and close in every planet
 // writes its title. Run with `bun run test:ui`.
 import { beforeEach, describe, expect, test } from "bun:test";
-import { IPAD_SIDE, open, page, pinch, planet, sky } from "./gods-eye.harness";
+import { CHECKOUT_HASH, IPAD_SIDE, IPAD_UPRIGHT, open, page, pinch, planet, sky } from "./gods-eye.harness";
 
 const zoom = async () => Number(await sky().getAttribute("data-zoom") ?? 1);
 const pageZoom = () => page.evaluate(() => visualViewport!.scale);
+/** Two frames on: a resize has been seen and answered by then. */
+const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 const middle = async (key: string) => {
   const b = (await planet(key).locator(".go-body").boundingBox())!;
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
@@ -66,12 +68,41 @@ describe("A pinch on the orbit chart, on an iPad on its side", () => {
   describe("zoomed in, then turned upright", () => {
     beforeEach(async () => {
       await pinch(await middle("CHK-2"), 100, 200);
-      await page.setViewportSize({ width: 820, height: 1180 });
-      await page.waitForFunction(() => document.querySelector(".go-sky")?.getAttribute("data-zoom") === "1.0000");
+      await page.setViewportSize(IPAD_UPRIGHT);
+      await frames();
     });
 
     test("shows the whole chart again", async () => {
       expect(await zoom()).toBe(1);
+    });
+  });
+
+  describe("zoomed in, then over to God's-eye and back", () => {
+    beforeEach(async () => {
+      await pinch(await middle("CHK-2"), 100, 200);
+      await page.locator('[data-picture="gods-eye"]').tap();
+      await page.locator('[data-picture="orbit"]').tap();
+      await sky().waitFor();
+      await frames();
+    });
+
+    test("keeps the zoom", async () => {
+      expect(await zoom()).toBeCloseTo(2, 2);
+    });
+  });
+
+  describe("zoomed in, then into a ticket and back", () => {
+    beforeEach(async () => {
+      await pinch(await middle("CHK-2"), 100, 200);
+      await page.evaluate((hash) => (location.hash = hash), `${CHECKOUT_HASH}&ticket=CHK-3`);
+      await sky().waitFor({ state: "hidden" });
+      await page.keyboard.press("Escape");
+      await sky().waitFor();
+      await frames();
+    });
+
+    test("keeps the zoom", async () => {
+      expect(await zoom()).toBeCloseTo(2, 2);
     });
   });
 });

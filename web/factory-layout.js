@@ -2,11 +2,42 @@
 // for blockers outside the factory, and a path for each link. Pure: it takes a FeatureView and touches no page, so
 // the tests import it as it is.
 
-/** A card's size and spacing. Titles mode is wider and taller, to fit two lines of title. */
-export const CARD_SIZES = {
-  titles: { width: 186, height: 66, pitch: 76, column: 224, outsideWidth: 150 },
-  keys: { width: 164, height: 40, pitch: 48, column: 204, outsideWidth: 118 },
+/** A card's size and spacing, room for two lines of title. Keys and Titles both use it: the zoom decides what a card shows. */
+export const CARD_SIZE = { width: 186, height: 66, pitch: 76, column: 224, outsideWidth: 150 };
+
+// The camera's sums. What a card shows comes from how big it is on screen: its key alone, its title, then everything
+// about it. So Keys must open below `keysBelow`, and Titles at or above it.
+export const ZOOM = {
+  titlesMin: 0.7, // Titles opens no smaller: below this a title can't be read, so the stage scrolls sideways instead
+  startMax: 1.1, // and no bigger
+  keysMax: 0.6, // Keys opens no bigger: the whole factory, a key on each card
+  floor: 0.3, // a pinch goes out until the whole width fits, but no further than this
+  most: 2.5, // and in as far as this
+  keysBelow: 0.65, // smaller than this a card shows its key alone
+  moreFrom: 1.4, // and from this, everything about it
 };
+const KEY_ON_SCREEN = 0.95; // far out, a card's key is drawn nearly its full size on screen
+const INSIDE_MOST = 2.2; // but its insides grow no bigger than this, so the key still fits the card
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/** The zoom a factory opens at on a stage `stageWidth` wide, and `whole`: the zoom with the picture's whole width in view. */
+export function startScale(stageWidth, pictureWidth, titles) {
+  const whole = clamp(stageWidth / pictureWidth, ZOOM.floor, ZOOM.startMax);
+  return { start: titles ? Math.max(whole, ZOOM.titlesMin) : Math.min(whole, ZOOM.keysMax), whole };
+}
+
+/** How far a pinch goes: out to the whole width, or to the start when that's further out, and in to `ZOOM.most`. */
+export function pinchRange(stageWidth, pictureWidth, titles) {
+  const { start, whole } = startScale(stageWidth, pictureWidth, titles);
+  return { min: Math.min(whole, start), max: ZOOM.most };
+}
+
+/** What a card shows at a zoom: "keys", "titles" or "more". */
+export const detailAt = (scale) => (scale < ZOOM.keysBelow ? "keys" : scale >= ZOOM.moreFrom ? "more" : "titles");
+
+/** How much bigger than the picture a card's insides are drawn: a key stays readable far out, and close in the text stops growing so more of it fits. */
+export const insideAt = (scale) => (scale < ZOOM.keysBelow ? Math.min(INSIDE_MOST, KEY_ON_SCREEN / scale) : scale > 1 ? 1 / scale : 1);
 
 const LEFT = 18;
 const LANE_TOP = 40;
@@ -125,11 +156,11 @@ function route(from, to, between, channels, bounds) {
 }
 
 /**
- * Lays a factory out. `titles` picks the wider card. Gives the picture's size, a column per wave (and one for
+ * Lays a factory out. Gives the picture's size, a column per wave (and one for
  * outside blockers, when there are any), a lane per group, a box per ticket by key, and a path per link.
  */
-export function layout(view, { titles = true } = {}) {
-  const size = titles ? CARD_SIZES.titles : CARD_SIZES.keys;
+export function layout(view) {
+  const size = CARD_SIZE;
   const waves = waveCount(view);
   const hasOutside = view.outside.length > 0;
   const firstX = LEFT + (hasOutside ? size.outsideWidth + 38 : 10);

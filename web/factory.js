@@ -3,20 +3,12 @@
 // address); it draws once, then changes only what a live update changed, so the camera and the selection stay put.
 // Orbit (web/orbit.js) is a second picture of the same factory, with the same selection, tiles, line and ticket view.
 // All data is inserted with textContent: titles and reasons come from other people's tickets.
-import { frame, layout, walk } from "./factory-layout.js";
+import { detailAt, frame, insideAt, layout, pinchRange, startScale, walk, ZOOM } from "./factory-layout.js";
 import { createOrbit } from "./orbit.js";
 import { wirePinch } from "./pinch.js";
 
 const CARDS_KEY = "whosemove.cards"; // "keys" or "titles", remembered on this device
 const PICTURE_KEY = "whosemove.picture"; // "gods-eye" or "orbit", remembered on this device
-const MIN_SCALE = 0.7; // Titles starts no smaller: below this a title can't be read, so the stage scrolls sideways instead
-const MAX_SCALE = 1.1; // and no bigger
-const KEYS_SCALE = 0.6; // Keys starts no bigger: the whole factory, a key on each card
-const ZOOM_FLOOR = 0.3; // a pinch goes out until the whole width fits, but no further than this
-const ZOOM_MAX = 2.5; // and in as far as this
-// What a card shows comes from how big it is on screen: its key alone, its title, then everything about it.
-const KEYS_BELOW = 0.65;
-const MORE_FROM = 1.4;
 const DOUBLE_TAP_MS = 300;
 const PANEL = 320; // the room the region panel takes on the stage's right
 const SVG = "http://www.w3.org/2000/svg";
@@ -258,15 +250,6 @@ function drawDecor() {
 
 // ── the camera: Titles starts as wide as the stage allows, Keys with the whole factory in view; a wave or a station
 // zooms in, and a pinch (or a trackpad's, or ctrl and the wheel) zooms anywhere from there
-/** The zoom a factory opens at, and the furthest out a pinch goes: the whole width in view. */
-function startScale() {
-  const whole = clamp(S.stage.clientWidth / S.laid.width, ZOOM_FLOOR, MAX_SCALE);
-  return { start: S.titles ? Math.max(whole, MIN_SCALE) : Math.min(whole, KEYS_SCALE), whole };
-}
-
-const detailAt = (scale) => (scale < KEYS_BELOW ? "keys" : scale >= MORE_FROM ? "more" : "titles");
-/** How much bigger than the picture a card's insides are drawn: a key stays readable far out, and close in the text stops growing so more of it fits. */
-const insideAt = (scale) => (scale < KEYS_BELOW ? Math.min(2.2, 0.95 / scale) : scale > 1 ? 1 / scale : 1);
 
 function applyScale(scale, pad = 0) {
   const { sizer, world, laid } = S;
@@ -283,9 +266,10 @@ function fit() {
   const { stage, laid } = S;
   const width = stage.clientWidth;
   if (!width || !laid || inOrbit()) return; // the orbit chart fits itself
-  if (S.fitWidth !== width) S.zoom = null; // turned or resized: start again from the start
-  S.fitWidth = width;
-  const { start } = startScale();
+  // Turned or resized: start again from the start. The width with its scrollbar, so a scrollbar coming isn't a resize.
+  if (S.fitWidth !== stage.offsetWidth) S.zoom = null;
+  S.fitWidth = stage.offsetWidth;
+  const { start } = startScale(width, laid.width, S.titles);
   const height = Math.round(laid.height * start);
   const box = !S.zoom && S.region ? frame(laid, members(S.region).map((c) => c.key)) : null;
   let scale = S.zoom ?? start;
@@ -313,8 +297,8 @@ function pictureAt(x, y) {
 
 /** Zooms to `scale`, keeping the picture's point `at` under the screen's point (x, y). */
 function zoomAt(scale, x, y, at) {
-  const { start, whole } = startScale();
-  const to = clamp(scale, Math.min(whole, start), ZOOM_MAX);
+  const { min, max } = pinchRange(S.stage.clientWidth, S.laid.width, S.titles);
+  const to = clamp(scale, min, max);
   S.zoom = to;
   applyScale(to, S.region && S.stage.clientWidth >= 900 ? PANEL : 0);
   const r = S.sizer.getBoundingClientRect();
@@ -324,11 +308,11 @@ function zoomAt(scale, x, y, at) {
 
 /** A double tap on the picture's background goes in close, where a card shows everything; another comes back out. */
 function zoomToggle(x, y) {
-  if (S.zoom && S.zoom >= MORE_FROM) {
+  if (S.zoom && S.zoom >= ZOOM.moreFrom) {
     S.zoom = null;
     return fit();
   }
-  zoomAt(Math.max(MORE_FROM * 1.15, S.scale * 2), x, y, pictureAt(x, y));
+  zoomAt(Math.max(ZOOM.moreFrom * 1.15, S.scale * 2), x, y, pictureAt(x, y));
 }
 
 /** Brings a ticket into view without changing the zoom. */

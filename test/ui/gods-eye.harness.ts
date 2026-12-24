@@ -186,7 +186,6 @@ export const nodesWith = (cls: string) =>
   page.locator(`.ge-node.${cls}`).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key!).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
 /** How far the page's content runs past the window's right edge. */
 export const overflow = () => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
-/** How far the picture is zoomed. */
 /** Two fingers on `at`, `from` pixels apart, moved until they're `to` apart: a pinch, exactly. */
 export async function pinch(at: { x: number; y: number }, from: number, to: number) {
   const cdp = await page.context().newCDPSession(page);
@@ -196,7 +195,7 @@ export async function pinch(at: { x: number; y: number }, from: number, to: numb
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
 }
-
+/** How far the picture is zoomed. */
 export const scale = async () => Number(await world().getAttribute("data-scale"));
 /** The crumb's parts, in order. */
 export const crumb = () => page.locator(".fcrumb > :not(i)").allTextContents();

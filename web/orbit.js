@@ -199,10 +199,11 @@ export function createOrbit() {
     },
     moving() {}, // the chart doesn't ease: nothing to stop
   };
-  // Turned or resized: the whole chart again.
+  // Turned or resized: the whole chart again. Not hidden (no width), and not a scrollbar coming (offsetWidth counts it).
   const resizing = new ResizeObserver(() => {
-    if (scroller.clientWidth === framedWidth) return;
-    framedWidth = scroller.clientWidth;
+    const width = scroller.offsetWidth;
+    if (!width || width === framedWidth) return;
+    framedWidth = width;
     setZoom(1);
   });
   resizing.observe(scroller);
