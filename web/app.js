@@ -847,6 +847,7 @@ function renderFactory() {
   if (!inFactory()) return;
   const view = $("factory-view");
   if (!route.factory) {
+    window.godsEye?.close(); // the overview takes the picture's place
     view.classList.remove("eye");
     return view.replaceChildren(...factoryOverview(factories()));
   }
@@ -860,6 +861,7 @@ function renderFactory() {
       labels: { LINE_STATES, LINE_LABEL, MOVE_WHO }, factoryHash, navigate, openPr, openAgent, openTool, toast,
     });
   }
+  window.godsEye?.close(); // the board takes the picture's place
   // A live update rebuilds the board: keep the reader where they had scrolled to.
   const { scrollLeft = 0 } = view.querySelector(".waves") ?? {};
   view.replaceChildren(...factoryPage(route.factory, f));
