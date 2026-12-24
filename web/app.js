@@ -883,11 +883,11 @@ function render() {
   renderPrs(snap);
   renderMode();
   showPanes();
-  renderFactory();
   renderUpdate(state.update);
   renderTools();
   showReadAt(snap.generatedAt);
   $("refresh").hidden = !state.can?.refresh;
+  renderFactory(); // once the header is final: a ticket's address scrolls the board against its height
   if (openSession) updateInboxHeader();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
   document.title = waiting ? `(${waiting}) whosemove` : "whosemove";
