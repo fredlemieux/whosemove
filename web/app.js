@@ -868,7 +868,7 @@ function renderFactory() {
   const target = route.ticket && view.querySelector(".fcard.target");
   if (target && shownTicket !== route.ticket) {
     shownTicket = route.ticket;
-    target.scrollIntoView({ block: "nearest", inline: "center" });
+    target.scrollIntoView({ block: "center", inline: "center" });
   }
 }
 
