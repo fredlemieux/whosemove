@@ -39,7 +39,7 @@ The same list runs live on a tablet next to your keyboard, with [`work serve`](#
   <img src="assets/readme/dashboard-light.png" width="800" alt="The whosemove dashboard on a tablet: an agent waiting on you glows with its question, needs as tiles, your PRs below, counters across the top">
 </picture></p>
 
-**Everything is joined on the ticket key** in the branch name (`ABC-12-paginate` → `ABC-12`). A ticket, its worktrees, its PRs and the agent working in it become one item. A worktree whose branch has no key (an app's generated name, like `user/f3lm5`) joins the item of the PR it's working on: the one whose head commit is among its latest commits, so even unpushed commits on top keep it there.
+**Everything is joined on the ticket key** in the branch name (`ABC-12-paginate` → `ABC-12`). A ticket, its worktrees, its PRs and the agent working in it become one item. A worktree whose branch has no key (an app's generated name, like `user/f3lm5`) joins the item of the PR it's working on: the one whose head commit is among its latest commits, so even unpushed commits on top keep it there (`git` worktrees).
 
 ## Contents
 
@@ -59,7 +59,7 @@ The same list runs live on a tablet next to your keyboard, with [`work serve`](#
 
 - **One tool for you and your agents.** You run `work next` in a terminal; an agent runs `work status --json` from inside its session. Tell your agent "there's a `work` command" and it sees the same queue you do.
 - **Deterministic, zero tokens.** Working out what needs you is plain API calls and git, not a model. Tokens go on the work, not on finding it.
-- **Opens each item where it lives.** `work go <n>` opens a PR in the browser (focusing its tab if it's already open), focuses an agent's terminal tab, or opens a stale branch's worktree. [Browser details](docs/AGENTS.md#opening-an-item-work-go).
+- **Opens each item where it lives.** `work go <n>` opens a PR in the browser (on macOS, focusing its tab if it's already open), focuses an agent's terminal tab, or opens a stale branch's worktree. [Browser details](docs/AGENTS.md#opening-an-item-work-go).
 - **Or hands it to an agent.** `work go <n> --session` starts (or refocuses) an agent for that item, with a prompt that fits it: review this PR, address these comments, fix this CI failure.
 
 ## Install
@@ -234,7 +234,7 @@ With at least one factory configured, the dashboard's header gains a **Your move
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/overview-dark.png">
-  <img src="assets/readme/overview-light.png" width="800" alt="The Factory list: three factories, each with a bar of its tickets by state, done count, waves, critical path length and warnings">
+  <img src="assets/readme/overview-light.png" width="800" alt="The Factory list: three factories, two of them read, each with a bar of its tickets by state, done count, waves, critical path length and warnings; the third not read yet">
 </picture></p>
 
 **Open one** and you get the **god's-eye view**: the whole feature as one picture, a column per wave and a lane per group, with the critical path in gold. Four tiles above it say whose move it is, what is stuck and why, what to start next, and how long the critical path is.

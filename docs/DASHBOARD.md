@@ -12,6 +12,7 @@
 - [Your PRs](#your-prs)
 - [Counters](#counters)
 - [Light or dark](#light-or-dark)
+- [Upright or on a phone](#upright-or-on-a-phone)
 - [Factories](#factories)
 - [If something's wrong](#if-somethings-wrong)
 - [Security](#security)
@@ -124,6 +125,8 @@ Across the top: agents waiting, reviews, CI red, changes, to merge, PRs waiting 
 
 The dashboard follows the device's theme. The small button at the right of the header steps through system, light and dark, and each device remembers its own choice. Every screenshot in these docs follows your GitHub theme too.
 
+## Upright or on a phone
+
 At 820px wide or less (an iPad held upright, a phone), the panels stack into one column:
 
 <p align="center"><picture>
@@ -139,7 +142,7 @@ A **factory** is a feature whose tickets whosemove lays out in waves, showing wh
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/overview-dark.png">
-  <img src="../assets/readme/overview-light.png" width="800" alt="The Factory list: three factories, each with a bar of its tickets by state, done count, waves, critical path length and warnings">
+  <img src="../assets/readme/overview-light.png" width="800" alt="The Factory list: three factories, two of them read, each with a bar of its tickets by state, done count, waves, critical path length and warnings; the third not read yet">
 </picture></p>
 
 ### God's-eye
