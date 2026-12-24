@@ -1,5 +1,5 @@
-// The god's-eye view in a real browser: what it draws. Its taps, zoom, search and live updates are in
-// gods-eye-moves.ui.ts. Run with `bun run test:ui` (needs `bunx playwright install chromium` once).
+// The god's-eye view in a real browser: what it draws. Its taps, zoom and search are in gods-eye-moves.ui.ts, and
+// its live updates in gods-eye-live.ui.ts. Run with `bun run test:ui` (needs `bunx playwright install chromium` once).
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
   BODY, CHECKOUT_HASH, classes, crumb, DESKTOP, edge, IPAD_SIDE, IPAD_UPRIGHT, node, nodesWith, open, overflow, page, PHONE, PHONE_SIDE, token, UNSIZED, world,
