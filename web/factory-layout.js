@@ -1,0 +1,222 @@
+// Where everything in a factory's god's-eye picture goes: a column per wave, a lane per group, a column on the left
+// for blockers outside the factory, and a path for each link. Pure: it takes a FeatureView and touches no page, so
+// the tests import it as it is.
+
+/** A card's size and spacing. Titles mode is wider and taller, to fit two lines of title. */
+export const CARD_SIZES = {
+  titles: { width: 186, height: 66, pitch: 76, column: 224, outsideWidth: 150 },
+  keys: { width: 164, height: 40, pitch: 48, column: 204, outsideWidth: 118 },
+};
+
+const LEFT = 18;
+const LANE_TOP = 40;
+const LANE_HEAD = 26;
+const LANE_GAP = 12;
+const RIGHT = 46;
+/** How far a link keeps from a card it passes. */
+const CLEARANCE = 4;
+const OUTSIDE_FOOT = 12; // the room under the outside column's last blocker
+
+const byKey = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+const isDone = (t) => t.statusCategory === "done";
+const waveCount = (view) => Math.max(0, ...view.cards.map((c) => c.wave));
+
+/** The groups in the order the board first meets them. Tickets with no group share one unnamed lane. */
+export function groupsOf(view) {
+  return [...new Set(view.cards.map((c) => c.group ?? ""))];
+}
+
+/** Whether `to` follows `from` on a chain such as the critical path. */
+const follows = (chain, from, to) => {
+  const i = chain.indexOf(from);
+  return i >= 0 && chain[i + 1] === to;
+};
+
+/** A point on a cubic curve through four control values. */
+const cubic = (p, t) => {
+  const u = 1 - t;
+  return u * u * u * p[0] + 3 * u * u * t * p[1] + 3 * u * t * t * p[2] + t * t * t * p[3];
+};
+
+/**
+ * Stacks each lane's cards in their wave's column. A lane with a critical ticket keeps those on one line, its spine,
+ * and puts the others above and below; every other card is pulled toward the cards it links to, so links run short.
+ */
+function placeLanes(view, size) {
+  const waves = waveCount(view);
+  const own = new Set(view.cards.map((c) => c.key));
+  const centre = new Map();
+  const lanes = [];
+  let y = LANE_TOP;
+  for (const group of groupsOf(view)) {
+    const cards = view.cards.filter((c) => (c.group ?? "") === group);
+    const inWave = (w) => cards.filter((c) => c.wave === w);
+    const tallest = Math.max(1, ...Array.from({ length: waves }, (_, i) => inWave(i + 1).length));
+    const hasCritical = cards.some((c) => c.critical);
+    const half = Math.ceil((tallest - 1) / 2);
+    const rows = hasCritical ? 2 * half + 1 : tallest;
+    const height = LANE_HEAD + rows * size.pitch + 8;
+    const spine = y + LANE_HEAD + (hasCritical ? half * size.pitch : ((rows - 1) * size.pitch) / 2) + size.pitch / 2;
+    lanes.push({ group, top: y, height, count: cards.length, spine, half, inWave });
+    for (let w = 1; w <= waves; w++) inWave(w).forEach((c, i, col) => centre.set(c.key, spine + (i - (col.length - 1) / 2) * size.pitch));
+    y += height + LANE_GAP;
+  }
+
+  const linked = (c) => [...c.blockedBy, ...c.blocks].filter((k) => own.has(k) && centre.has(k));
+  for (let pass = 0; pass < 6; pass++) {
+    for (const lane of lanes) {
+      for (let w = 1; w <= waves; w++) {
+        const column = lane.inWave(w);
+        const critical = column.filter((c) => c.critical);
+        const rest = column.filter((c) => !c.critical);
+        // A card that links to nothing in the factory floats to the top, out of the way.
+        const pull = new Map(rest.map((c) => {
+          const ks = linked(c);
+          return [c.key, ks.length ? ks.reduce((sum, k) => sum + centre.get(k), 0) / ks.length : -Infinity];
+        }));
+        rest.sort((a, b) => pull.get(a.key) - pull.get(b.key) || byKey(a.key, b.key));
+        if (!critical.length) {
+          rest.forEach((c, i) => centre.set(c.key, lane.spine + (i - (rest.length - 1) / 2) * size.pitch));
+          continue;
+        }
+        const above = rest.filter((c) => pull.get(c.key) < lane.spine);
+        const below = rest.filter((c) => pull.get(c.key) >= lane.spine);
+        while (above.length > lane.half) below.unshift(above.pop());
+        while (below.length > lane.half) above.push(below.shift());
+        above.forEach((c, i) => centre.set(c.key, lane.spine - (above.length - i) * size.pitch));
+        below.forEach((c, i) => centre.set(c.key, lane.spine + (i + 1) * size.pitch));
+        for (const c of critical) centre.set(c.key, lane.spine);
+      }
+    }
+  }
+  return { lanes: lanes.map(({ group, top, height, count }) => ({ group, top, height, count })), centre, bottom: y - LANE_GAP + 8 };
+}
+
+/**
+ * A link from one box's right edge to another's left. One that would run behind the cards in the waves between
+ * goes along a clear channel instead; `channels` remembers the ones taken, so two links don't share a line.
+ */
+function route(from, to, between, channels, bounds) {
+  const a = { x: from.x + from.w, y: from.y + from.h / 2 };
+  const b = { x: to.x, y: to.y + to.h / 2 };
+  const bend = Math.max(34, (b.x - a.x) * 0.45);
+  const direct = `M${a.x} ${a.y}C${a.x + bend} ${a.y},${b.x - bend} ${b.y},${b.x} ${b.y}`;
+  if (!between.length) return direct;
+  const xs = [a.x, a.x + bend, b.x - bend, b.x];
+  const ys = [a.y, a.y, b.y, b.y];
+  const hits = (x, y) => between.some((n) => x > n.x - CLEARANCE && x < n.x + n.w + CLEARANCE && y > n.y - CLEARANCE && y < n.y + n.h + CLEARANCE);
+  let clear = true;
+  for (let i = 1; i < 48 && clear; i++) clear = !hits(cubic(xs, i / 48), cubic(ys, i / 48));
+  if (clear) return direct;
+
+  const x1 = Math.min(...between.map((n) => n.x)) - 9;
+  const x2 = Math.max(...between.map((n) => n.x + n.w)) + 9;
+  let best;
+  for (let y = bounds.top; y <= bounds.bottom; y++) {
+    if (between.some((n) => y > n.y - 2.5 && y < n.y + n.h + 2.5)) continue;
+    const taken = channels.some((c) => Math.abs(c.y - y) < 3 && c.x1 < x2 && x1 < c.x2);
+    const cost = Math.abs(y - a.y) + Math.abs(y - b.y) + (taken ? 400 : 0);
+    if (!best || cost < best.cost) best = { y, cost };
+  }
+  if (!best) return direct;
+  channels.push({ y: best.y, x1, x2 });
+  const c = 24;
+  return `M${a.x} ${a.y}C${a.x + c} ${a.y},${x1 - c} ${best.y},${x1} ${best.y}H${x2}C${x2 + c} ${best.y},${b.x - c} ${b.y},${b.x} ${b.y}`;
+}
+
+/**
+ * Lays a factory out. `titles` picks the wider card. Gives the picture's size, a column per wave (and one for
+ * outside blockers, when there are any), a lane per group, a box per ticket by key, and a path per link.
+ */
+export function layout(view, { titles = true } = {}) {
+  const size = titles ? CARD_SIZES.titles : CARD_SIZES.keys;
+  const waves = waveCount(view);
+  const hasOutside = view.outside.length > 0;
+  const firstX = LEFT + (hasOutside ? size.outsideWidth + 38 : 10);
+  const columnX = (wave) => firstX + (wave - 1) * size.column;
+  const width = columnX(Math.max(waves, 1)) + size.width + RIGHT;
+
+  const { lanes, centre, bottom } = placeLanes(view, size);
+
+  const nodes = {};
+  for (const c of view.cards) nodes[c.key] = { x: columnX(c.wave), y: centre.get(c.key) - size.height / 2, w: size.width, h: size.height, outside: false };
+  // An outside blocker sits beside the first ticket it holds up, or below whichever blockers already stand there.
+  const taken = [];
+  for (const o of view.outside) {
+    const first = view.cards.find((c) => c.blockedBy.includes(o.key));
+    let y = first ? nodes[first.key].y : LANE_TOP + LANE_HEAD;
+    for (let near; (near = taken.find((t) => Math.abs(t - y) < size.pitch)) !== undefined;) y = near + size.pitch;
+    taken.push(y);
+    nodes[o.key] = { x: LEFT, y, w: size.outsideWidth, h: size.height, outside: true };
+  }
+  // The lanes set the picture's height, unless the outside column runs on below them.
+  const height = Math.max(bottom, LANE_TOP + size.pitch, ...taken.map((y) => y + size.height + OUTSIDE_FOOT));
+
+  const columns = Array.from({ length: waves }, (_, i) => {
+    const cards = view.cards.filter((c) => c.wave === i + 1);
+    const sized = cards.filter((c) => c.size !== undefined);
+    return { wave: i + 1, x: columnX(i + 1), count: cards.length, ...(sized.length && { points: sized.reduce((sum, c) => sum + c.size, 0) }) };
+  });
+
+  const waveOf = new Map(view.cards.map((c) => [c.key, c.wave]));
+  const outsideDone = new Map(view.outside.map((o) => [o.key, isDone(o)]));
+  const doneCards = new Set(view.cards.filter((c) => c.state === "done").map((c) => c.key));
+  const links = view.cards.flatMap((c) => c.blockedBy.filter((k) => nodes[k]).map((k) => ({ from: k, to: c.key })));
+  const span = (l) => waveOf.get(l.to) - (waveOf.get(l.from) ?? 0);
+  const channels = [];
+  const bounds = { top: LANE_TOP + 4, bottom: height - 8 };
+  const edges = [...links].sort((p, q) => span(p) - span(q) || byKey(p.from, q.from) || byKey(p.to, q.to)).map(({ from, to }) => {
+    const critical = follows(view.criticalPath, from, to);
+    const fromWave = waveOf.get(from) ?? 0;
+    // The critical path is drawn straight: it's the picture's spine, and its cards share a line.
+    const between = critical ? [] : view.cards.filter((c) => c.wave > fromWave && c.wave < waveOf.get(to)).map((c) => nodes[c.key]);
+    const outside = outsideDone.has(from);
+    return {
+      from,
+      to,
+      d: route(nodes[from], nodes[to], between, channels, bounds),
+      critical,
+      heaviest: follows(view.heaviestPath, from, to),
+      outside,
+      // What the blocker's side of the link says: it has delivered, or it's an outside ticket still holding this one.
+      fed: outside ? outsideDone.get(from) : doneCards.has(from),
+      holding: outside && !outsideDone.get(from),
+    };
+  });
+
+  return { width, height, size, columns, outsideColumn: hasOutside ? { x: LEFT, width: size.outsideWidth } : null, lanes, nodes, edges };
+}
+
+/**
+ * Everything a ticket waits on, however far upstream, and everything that waits on it, however far downstream.
+ * `key` may be an outside blocker: nothing is upstream of it here.
+ */
+export function walk(view, key) {
+  const cards = new Map(view.cards.map((c) => [c.key, c]));
+  const blocks = new Map();
+  for (const c of view.cards) for (const b of c.blockedBy) blocks.set(b, [...(blocks.get(b) ?? []), c.key]);
+  const reach = (next) => {
+    const seen = new Set();
+    const visit = (k) => {
+      for (const n of next(k)) {
+        if (seen.has(n) || n === key) continue;
+        seen.add(n);
+        visit(n);
+      }
+    };
+    visit(key);
+    return seen;
+  };
+  return { up: reach((k) => cards.get(k)?.blockedBy ?? []), down: reach((k) => blocks.get(k) ?? []) };
+}
+
+/** The box around some tickets, with room to breathe: what the camera frames for a wave or a station. */
+export function frame(laid, keys) {
+  const boxes = keys.map((k) => laid.nodes[k]).filter(Boolean);
+  if (!boxes.length) return null;
+  const x0 = Math.min(...boxes.map((b) => b.x)) - 70;
+  const x1 = Math.max(...boxes.map((b) => b.x + b.w)) + 70;
+  const y0 = Math.min(...boxes.map((b) => b.y)) - 60;
+  const y1 = Math.max(...boxes.map((b) => b.y + b.h)) + 40;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}

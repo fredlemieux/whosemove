@@ -7,7 +7,7 @@ import type { Wired } from "../collect";
 import type { MergeOutcome } from "../adapters/types";
 import type { PullRequest, Session, Snapshot } from "../types";
 import type { ServeUpdate } from "../update";
-import { agentLink, prWorktree, proxiedPath, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
+import { agentLink, prWorktree, proxiedPath, ticketLink, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
 
 /** Keys the dashboard may press in an agent's terminal. Nothing that quits apps or switches windows. */
 export const KEYS = ["enter", "escape", "up", "down", "left", "right", "tab", "shift+tab", "backspace", "ctrl+c"];
@@ -18,6 +18,9 @@ const STATIC: Record<string, { file: string; type: string; dir: "web" | "assets"
   "/": { file: "index.html", type: "text/html; charset=utf-8", dir: "web" },
   "/app.js": { file: "app.js", type: "text/javascript; charset=utf-8", dir: "web" },
   "/style.css": { file: "style.css", type: "text/css; charset=utf-8", dir: "web" },
+  "/factory.js": { file: "factory.js", type: "text/javascript; charset=utf-8", dir: "web" },
+  "/factory-layout.js": { file: "factory-layout.js", type: "text/javascript; charset=utf-8", dir: "web" },
+  "/factory.css": { file: "factory.css", type: "text/css; charset=utf-8", dir: "web" },
   "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json", dir: "web" },
   "/icon-256.png": { file: "icon-256.png", type: "image/png", dir: "assets" },
   "/icon-512.png": { file: "icon-512.png", type: "image/png", dir: "assets" },
@@ -286,7 +289,7 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         return json({ ok: true, base: r.base });
       }
 
-      // A tool's page for an agent, a PR's worktree, or its home page. Built here from the config and the snapshot,
+      // A tool's page for an agent, a PR's worktree, a factory's ticket, or its home page. Built here from the config and the snapshot,
       // never taken from the request. onMac opens it on this computer instead of handing it to the page.
       case "POST /api/tool": {
         const b = await body(req);
@@ -302,6 +305,12 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
           const w = typeof b.repo === "string" && typeof b.pr === "number" ? prWorktree(deps.snapshot(), b.repo, b.pr) : undefined;
           url = w && worktreeLink(tool, w);
           if (!url) return fail(404, w ? `${tool.name ?? b.tool} has no page for worktrees` : "that PR has no worktree here");
+        } else if (b.ticket !== undefined) {
+          // Only a ticket a factory in the snapshot has: the names in the link are the snapshot's, not the request's.
+          const feature = deps.snapshot().features.find((f) => f.name === b.feature);
+          const card = feature?.cards.find((c) => c.key === b.ticket);
+          url = feature && card && ticketLink(tool, { feature: feature.name, key: card.key });
+          if (!url) return fail(404, card ? `${tool.name ?? b.tool} has no page for tickets` : "no such ticket in a factory here");
         }
         if (b.onMac === true) {
           const note = await deps.openUrl(url);

@@ -355,6 +355,31 @@ describe("work serve API", () => {
       });
     });
 
+    describe("for a factory's ticket", () => {
+      beforeEach(() => {
+        const ticket = { key: "CHK-7", title: "Receipt email", status: "To Do", statusCategory: "new", url: "https://tracker.test/browse/CHK-7" };
+        const factory = buildFeature({ name: "Checkout v2", tickets: [ticket], links: [] }, [], []);
+        deps.snapshot = () => ({ ...snap([]), features: [factory] });
+        deps.tools!.config.gs!.links = { ticket: "/#run={feature}&ticket={key}" };
+      });
+
+      test("gives the tool's page for that ticket", async () => {
+        expect((await tool({ tool: "gs", feature: "Checkout v2", ticket: "CHK-7" })).url).toBe("http://127.0.0.1:4777/#run=Checkout%20v2&ticket=CHK-7");
+      });
+
+      test("refuses a ticket the factory doesn't have", async () => {
+        expect((await tool({ tool: "gs", feature: "Checkout v2", ticket: "CHK-99" })).error).toBe("no such ticket in a factory here");
+      });
+
+      test("refuses a factory that isn't in the snapshot", async () => {
+        expect((await req("POST", "/api/tool", { tool: "gs", feature: "Nowhere", ticket: "CHK-7" })).status).toBe(404);
+      });
+
+      test("refuses a tool with no ticket link", async () => {
+        expect((await tool({ tool: "wr", feature: "Checkout v2", ticket: "CHK-7" })).error).toBe("wr has no page for tickets");
+      });
+    });
+
     describe("without tools configured", () => {
       beforeEach(() => {
         delete deps.tools;

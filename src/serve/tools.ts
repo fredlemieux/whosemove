@@ -20,9 +20,10 @@ export interface ToolConfig {
   remote?: boolean;
   /**
    * Where in it to go, appended to `url`. `agent`: {sessionId} {project} (Claude Code's folder name for the agent's
-   * directory) {cwd}. `worktree`: {path} {pathHash} (first 12 hex digits of the path's SHA-1) {branch}.
+   * directory) {cwd}. `worktree`: {path} {pathHash} (first 12 hex digits of the path's SHA-1) {branch}. `ticket`: {feature}
+   * (the factory's name) {key}.
    */
-  links?: { agent?: string; worktree?: string };
+  links?: { agent?: string; worktree?: string; ticket?: string };
 }
 
 export type ToolsConfig = Record<string, ToolConfig>;
@@ -34,7 +35,7 @@ export interface ToolInfo {
   show: "tab" | "button";
   remote: boolean;
   up: boolean;
-  links: { agent: boolean; worktree: boolean };
+  links: { agent: boolean; worktree: boolean; ticket: boolean };
 }
 
 /** Checks and fills defaults; throws on a tool that can't work. */
@@ -55,7 +56,7 @@ export function parseTools(raw: unknown): ToolsConfig {
     if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error(`tools.${id}.url must be http or https`);
     if (t.show !== undefined && t.show !== "tab" && t.show !== "button") throw new Error(`tools.${id}.show must be "tab" or "button"`);
     if (t.remote !== undefined && typeof t.remote !== "boolean") throw new Error(`tools.${id}.remote must be true or false`);
-    for (const k of ["agent", "worktree"] as const) {
+    for (const k of ["agent", "worktree", "ticket"] as const) {
       const l = t.links?.[k];
       if (l !== undefined && typeof l !== "string") throw new Error(`tools.${id}.links.${k} must be a string`);
     }
@@ -81,6 +82,12 @@ export function worktreeLink(tool: ToolConfig, w: { path: string; branch: string
   if (!tool.links?.worktree) return undefined;
   const pathHash = createHash("sha1").update(w.path).digest("hex").slice(0, 12);
   return tool.url + fill(tool.links.worktree, { path: w.path, pathHash, branch: w.branch });
+}
+
+/** The tool's page for one ticket of a factory, or undefined when it has no ticket link. */
+export function ticketLink(tool: ToolConfig, t: { feature: string; key: string }): string | undefined {
+  if (!tool.links?.ticket) return undefined;
+  return tool.url + fill(tool.links.ticket, { feature: t.feature, key: t.key });
 }
 
 /** A PR of yours' worktree: the one on its branch, else any of its item's. */
@@ -121,7 +128,7 @@ export function toolInfo(tools: ToolsConfig, up: Record<string, boolean>): ToolI
     show: t.show ?? "button",
     remote: !!t.remote,
     up: !!up[id],
-    links: { agent: !!t.links?.agent, worktree: !!t.links?.worktree },
+    links: { agent: !!t.links?.agent, worktree: !!t.links?.worktree, ticket: !!t.links?.ticket },
   }));
 }
 

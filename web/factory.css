@@ -1,0 +1,363 @@
+/* God's-eye: one factory drawn whole, like a plate in a field guide. Colours come from style.css's palette: a
+   ticket's state sets --sc (the .s-* classes there), gold is the critical path, blue what a ticket needs, violet
+   what it frees. */
+.factory-view.eye { --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; gap: 12px; }
+.ge-head { flex-wrap: wrap; row-gap: 8px; }
+.ge-head .ge-up { color: var(--ink-3); }
+.ge-at { color: var(--ink-2); white-space: nowrap; }
+.ge-toolbar { display: flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; }
+.ge-head .freading { margin-left: 4px; }
+.ge-notes { display: grid; gap: 8px; }
+
+/* search, and the Keys | Titles switch */
+.ge-find {
+  display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px 0 12px; border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--bg-2); color: var(--ink-3); transition: border-color .15s;
+}
+.ge-find:focus-within { border-color: var(--focus); }
+.ge-find input { width: 150px; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; }
+.ge-find input::placeholder { color: var(--ink-3); }
+.ge-find input::-webkit-search-cancel-button { display: none; }
+.ge-findcount { font: 11px var(--mono); color: var(--ink-2); white-space: nowrap; }
+.ge-find kbd { font: 11px var(--mono); padding: 1px 6px; border: 1px solid var(--line-2); border-radius: 5px; color: var(--ink-3); }
+.ge-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+.ge-switch button {
+  min-height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 550;
+  cursor: pointer; transition: background .18s, color .18s;
+}
+.ge-switch button.on { background: var(--card-2); color: var(--ink); box-shadow: 0 0 0 1px var(--line-2), var(--shadow-low); }
+
+/* ── the HUD: whose move, what's stuck, what to start, and the critical path ── */
+.ge-hud { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.15fr) minmax(0, 1.1fr) minmax(0, 1.1fr); gap: 8px; }
+.ge-tile {
+  display: grid; gap: 7px; align-content: start; min-width: 0; padding: 9px 12px 11px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: color-mix(in oklab, var(--card) 80%, transparent);
+}
+.ge-tile h5 {
+  display: flex; align-items: baseline; gap: 8px; margin: 0; overflow: hidden; white-space: nowrap;
+  font-size: 10px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3);
+}
+.ge-tile h5 em { overflow: hidden; text-overflow: ellipsis; font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.ge-tile.who {
+  border-color: color-mix(in oklab, var(--st-needs) 45%, var(--line));
+  background: linear-gradient(90deg, color-mix(in oklab, var(--st-needs) 11%, var(--card)), color-mix(in oklab, var(--st-needs) 3%, var(--card)));
+  box-shadow: inset 3px 0 0 var(--st-needs);
+}
+.ge-tile.who h5 { color: var(--st-needs); }
+.ge-tile.path h5 { color: var(--st-critical); }
+.ge-items { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.ge-more { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.ge-it {
+  display: grid; min-width: 0; max-width: 100%; padding: 5px 10px 6px; border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--ink) 5%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.ge-it b { font: 700 12.5px var(--mono); color: color-mix(in oklab, var(--sc) 70%, var(--ink)); }
+.ge-it small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--ink-2); }
+.ge-it u { display: block; height: 2px; margin-top: 4px; border-radius: 1px; background: var(--ink); opacity: .65; text-decoration: none; }
+.ge-none, .ge-blocked { margin: 0; font-size: 12px; color: var(--ink-2); }
+.ge-blocked { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ge-blocked b { font-family: var(--mono); color: var(--ink); }
+.ge-pathbig { font-size: 19px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+.ge-chain { display: flex; align-items: center; min-width: 0; }
+.ge-chain button {
+  flex: none; width: 13px; height: 13px; padding: 0; border: 2px solid var(--st-critical); border-radius: 50%;
+  background: color-mix(in oklab, var(--sc) 80%, var(--card)); cursor: pointer; transition: transform .15s;
+}
+.ge-chain button.s-blocked { background: var(--card); }
+.ge-chain i { flex: 1; max-width: 26px; height: 2px; background: var(--st-critical); opacity: .7; }
+.ge-heaviest { margin-left: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--ink-2); }
+
+/* ── the plate: the stage the picture is drawn on, and what floats over it ── */
+.ge-plate { position: relative; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); box-shadow: inset 0 0 0 4px var(--bg), inset 0 0 0 5px color-mix(in oklab, var(--line) 70%, transparent); overflow: hidden; }
+.ge-stage {
+  position: relative; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  background-image: radial-gradient(color-mix(in oklab, var(--ink) 6%, transparent) 1px, transparent 1px); background-size: 22px 22px;
+}
+/* Its size must be there the moment it's set, for the camera to scroll to: the reduced-motion rule would ease it in. */
+.ge-sizer { position: relative; margin: 0 auto; transition-property: none; }
+.ge-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform .5s var(--ease); }
+.ge-world > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.ge-decor { position: absolute; inset: 0; }
+.ge-wave {
+  position: absolute; top: 9px; display: flex; align-items: baseline; gap: 9px; margin-left: -8px; padding: 4px 8px; border: 0; border-radius: 7px; background: none;
+  font: inherit; font-size: 11px; font-weight: 750; letter-spacing: .15em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap;
+  transition: background .15s, color .15s;
+}
+button.ge-wave { cursor: pointer; }
+.ge-wave.on { background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); }
+.ge-wave small { font-size: 10px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-3); }
+.ge-lane { position: absolute; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in oklab, var(--ink) 1.5%, transparent); }
+.ge-lane span { position: absolute; left: 14px; top: 6px; font: italic 13px var(--serif); letter-spacing: .01em; color: var(--ink-2); white-space: nowrap; }
+.ge-lane span em { margin-left: 8px; font: 500 10px var(--mono); color: var(--ink-3); }
+.ge-critlabel {
+  position: absolute; transform: translateY(-50%); writing-mode: vertical-rl; font-size: 9.5px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase;
+  color: var(--st-critical);
+}
+
+/* links */
+.ge-edge { fill: none; stroke: var(--ink-3); stroke-width: 1.1; opacity: .38; transition: opacity .25s, stroke .25s; }
+.ge-edge.fed { stroke: var(--st-done); opacity: .5; }
+.ge-edge.holding { stroke: var(--st-held); stroke-width: 1.5; stroke-dasharray: 2 4; opacity: .9; }
+.ge-edge.heaviest { stroke: var(--st-critical); stroke-width: 1.7; stroke-dasharray: .1 5; stroke-linecap: round; opacity: .9; }
+.ge-edge.critical { stroke: var(--st-critical); stroke-width: 2.6; opacity: 1; filter: drop-shadow(0 0 4px color-mix(in oklab, var(--st-critical) 55%, transparent)); }
+.ge-world.lit .ge-edge { opacity: .06; }
+.ge-world.lit .ge-edge.critical:not(.up):not(.down) { opacity: .25; }
+.ge-world.lit .ge-edge.up { stroke: var(--hl-up); stroke-width: 1.8; stroke-dasharray: none; opacity: 1; filter: none; }
+.ge-world.lit .ge-edge.down { stroke: var(--hl-down); stroke-width: 1.8; stroke-dasharray: none; opacity: 1; filter: none; }
+
+/* a ticket */
+.ge-node {
+  position: absolute; left: 0; top: 0; display: grid; grid-template-rows: auto 1fr; gap: 3px; padding: 7px 8px 0 9px; border-radius: 11px; cursor: pointer;
+  background: var(--card); border: 1.5px solid color-mix(in oklab, var(--sc) 85%, transparent); color: var(--ink);
+  transition: opacity .25s, box-shadow .25s, border-color .25s, background .25s, filter .25s;
+}
+.ge-node:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.ge-r1 { display: flex; align-items: center; gap: 6px; min-width: 0; height: 20px; }
+.ge-glyph { flex: none; width: 18px; height: 18px; color: var(--sc); }
+.ge-glyph svg { display: block; }
+.ge-glyph text { font: 700 10px var(--mono); fill: currentColor; }
+.ge-glyph .cut { fill: var(--on-fill); }
+.ge-glyph .cut-line { fill: none; stroke: var(--on-fill); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ge-key {
+  min-width: 0; margin-left: -3px; padding: 1px 5px; border-radius: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 700 11.5px var(--mono); color: var(--ink); transition: background .15s, box-shadow .15s;
+}
+.ge-key i { font-style: normal; font-weight: 500; color: var(--ink-3); }
+.ge-wait { flex: none; font: 600 10px var(--mono); color: var(--hl-up); }
+.ge-pts { flex: none; margin-left: auto; font: 10.5px var(--mono); color: var(--ink-3); white-space: nowrap; }
+.ge-open {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-right: -4px; padding: 0; border: 0; border-radius: 5px; background: none;
+  font: inherit; font-size: 15px; line-height: 1; color: var(--ink-3); cursor: pointer; transition: background .15s, color .15s, transform .15s;
+}
+.ge-pts + .ge-open { margin-left: 0; }
+.ge-r1 > .ge-open:not(.ge-pts + .ge-open) { margin-left: auto; }
+.ge-title {
+  align-self: start; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; line-height: 1.3; color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.ge-sub { align-self: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: var(--ink-3); }
+/* the station it's at, as a label pinned to the card's edge */
+.ge-station {
+  position: absolute; right: 9px; bottom: -8px; padding: 0 6px; border-radius: 4px; background: var(--sc); color: var(--on-fill);
+  font-size: 9px; font-weight: 800; line-height: 14px; letter-spacing: .09em; text-transform: uppercase; white-space: nowrap;
+}
+.ge-node.s-blocked { border-style: dashed; background: color-mix(in oklab, var(--card) 70%, transparent); }
+.ge-node.s-blocked .ge-key { color: var(--ink-2); }
+.ge-node.s-blocked .ge-title { color: var(--ink-3); }
+.ge-node.s-ready { border-color: var(--st-ready); background: var(--card-2); }
+.ge-node.s-building, .ge-node.s-in-review, .ge-node.s-needs-you {
+  background: color-mix(in oklab, var(--sc) 13%, var(--card)); box-shadow: 0 0 0 3px color-mix(in oklab, var(--sc) 14%, transparent);
+}
+.ge-node.s-ready .ge-title, .ge-node.s-building .ge-title, .ge-node.s-in-review .ge-title, .ge-node.s-needs-you .ge-title { color: var(--ink); }
+.ge-node.s-held {
+  background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--st-held) 20%, var(--card)) 0 5px, color-mix(in oklab, var(--st-held) 8%, var(--card)) 5px 10px);
+}
+.ge-node.s-done { border-color: color-mix(in oklab, var(--st-done) 45%, transparent); }
+.ge-node.s-done .ge-title, .ge-node.s-done .ge-key { color: var(--ink-3); }
+.ge-node.outside { border-color: color-mix(in oklab, var(--sc) 70%, transparent); background: color-mix(in oklab, var(--sc) 9%, var(--card)); }
+.ge-node.critical { outline: 2px solid var(--st-critical); outline-offset: 2px; }
+.ge-node.critical:not(.s-held) { box-shadow: 0 0 16px -2px color-mix(in oklab, var(--st-critical) 45%, transparent); }
+.ge-node.heavy:not(.critical) { outline: 1.5px dotted var(--st-critical); outline-offset: 2px; }
+
+/* Keys: the compact card */
+.ge-world.by-key .ge-node { grid-template-rows: 1fr; align-items: center; padding: 0 8px 0 10px; }
+.ge-world.by-key .ge-title, .ge-world.by-key .ge-sub { display: none; }
+.ge-world.by-key .ge-key { font-size: 13px; letter-spacing: -.01em; }
+.ge-world.by-key .ge-r1 { height: auto; }
+
+/* lit: the ticket under the pointer or the one selected, what it needs and what it frees */
+.ge-world.lit .ge-node, .ge-world.dim .ge-node, .ge-world.searching .ge-node:not(.hit) { opacity: .22; }
+.ge-world.lit .ge-node.me, .ge-world.dim:not(.lit) .ge-node.member { opacity: 1; }
+.ge-world.lit .ge-node.me { z-index: 4; box-shadow: 0 0 0 2.5px var(--ink), var(--shadow-high); }
+.ge-world.lit .ge-node.up { opacity: 1; border-style: solid; border-color: var(--hl-up); box-shadow: 0 0 0 2px color-mix(in oklab, var(--hl-up) 40%, transparent); }
+.ge-world.lit .ge-node.down { opacity: 1; border-style: solid; border-color: var(--hl-down); box-shadow: 0 0 0 2px color-mix(in oklab, var(--hl-down) 40%, transparent); }
+.ge-world.searching .ge-node.hit { box-shadow: 0 0 0 2.5px var(--ink); }
+.ge-node.found { animation: ge-found 1.4s ease-out 2; }
+
+/* a region's panel, and the selected ticket's dock */
+.ge-region {
+  position: absolute; right: 12px; top: 12px; bottom: 12px; z-index: 6; width: 290px; max-width: calc(100% - 24px); padding: 13px 14px; overflow: auto; scrollbar-width: thin;
+  border: 1px solid var(--line-2); border-radius: 14px; background: color-mix(in oklab, var(--bg-2) 93%, transparent); backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-high); opacity: 0; transform: translateX(calc(100% + 24px)); visibility: hidden;
+  transition: transform .45s var(--ease), opacity .3s, visibility 0s .45s;
+}
+.ge-region.on { opacity: 1; transform: none; visibility: visible; transition: transform .45s var(--ease), opacity .3s; }
+.ge-region h3 { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 6px; font-size: 17px; letter-spacing: -.01em; }
+.ge-region h3 small { font-size: 12px; font-weight: 400; color: var(--ink-3); }
+.ge-region p { margin: 0; font-size: 12px; color: var(--ink-2); }
+.ge-x {
+  position: absolute; right: 6px; top: 6px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none;
+  color: var(--ink-3); font: inherit; cursor: pointer;
+}
+.ge-eye { display: flex; align-items: center; gap: 8px; margin: 13px 0 6px; font-size: 10px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
+.ge-eye:first-child, .ge-x + .ge-eye { margin-top: 0; }
+.ge-eye.up { color: var(--hl-up); }
+.ge-eye.down { color: var(--hl-down); }
+.ge-rows { display: grid; gap: 2px; }
+.ge-row {
+  display: grid; grid-template-columns: 9px auto minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; min-height: 30px; padding: 5px 7px; border: 0; border-radius: 7px;
+  background: none; color: inherit; font: inherit; font-size: 12px; text-align: left; cursor: pointer; transition: background .12s;
+}
+.ge-row i { width: 9px; height: 9px; border-radius: 3px; background: var(--sc); }
+.ge-row.s-blocked i { background: none; border: 1.5px dashed var(--sc); }
+.ge-row b { font-family: var(--mono); font-weight: 700; }
+.ge-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.ge-row em { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 11px; color: var(--ink-3); }
+.ge-dock {
+  position: absolute; right: 14px; bottom: 14px; z-index: 7; display: grid; gap: 7px; width: 290px; max-width: calc(100% - 28px); padding: 12px 13px;
+  border: 1px solid var(--line-2); border-radius: 14px; background: color-mix(in oklab, var(--bg-2) 95%, transparent); backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-high); opacity: 0; transform: translateY(12px); visibility: hidden; transition: opacity .25s, transform .35s var(--ease), visibility 0s .35s;
+}
+.ge-dock.on { opacity: 1; transform: none; visibility: visible; transition: opacity .25s, transform .35s var(--ease); }
+.ge-region.on ~ .ge-dock { right: 314px; }
+.ge-d1 { display: flex; align-items: center; gap: 8px; }
+.ge-d1 .ge-key, .ge-t1 .ge-key { margin-left: 0; overflow: visible; }
+.ge-dtitle { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 1.3; }
+.ge-dmeta { font-size: 11.5px; color: var(--ink-2); }
+.ge-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.ge-pill {
+  padding: 2px 8px; border-radius: 99px; background: color-mix(in oklab, var(--sc) 16%, transparent); color: color-mix(in oklab, var(--sc) 75%, var(--ink));
+  font-size: 10px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; white-space: nowrap;
+}
+.ge-pill.critical { --sc: var(--st-critical); }
+.ge-btn {
+  min-height: 32px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--card-2); color: var(--ink);
+  font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: border-color .15s, background .15s, transform .15s;
+}
+.ge-btn.primary { background: var(--ink); border-color: var(--ink); color: var(--on-fill); }
+
+/* ── the line: a bay per station, tickets as tokens ── */
+.ge-line { padding: 2px 2px 0; }
+.ge-linehead { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 8px; font-size: 10px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
+.ge-linehead em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.ge-bays { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.ge-bay {
+  position: relative; flex: 1 1 120px; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 86px; padding: 8px 10px 9px; border: 1px solid var(--line-2);
+  border-radius: 11px; background: var(--card); cursor: pointer; transition: border-color .2s, background .2s, transform .2s var(--ease);
+}
+.ge-bay:not(:last-child)::after { content: "→"; position: absolute; right: -17px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--ink-3); }
+.ge-bay.hold::after { content: "┆"; color: var(--st-held); }
+.ge-bay.has { border-color: color-mix(in oklab, var(--sc) 55%, var(--line-2)); background: color-mix(in oklab, var(--sc) 6%, var(--card)); }
+.ge-bay.gate { border-style: dashed; }
+.ge-bay.on { border-color: var(--ink-2); transform: translateY(-2px); }
+.ge-bay:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ge-bayname { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.ge-bayname em { margin-left: auto; font: 500 10.5px var(--mono); color: var(--ink-3); }
+.ge-bayname i { flex: none; width: 8px; height: 8px; border-radius: 1.5px; background: var(--st-needs); transform: rotate(45deg); }
+.ge-toks { display: flex; flex-wrap: wrap; gap: 4px; }
+.ge-tok {
+  padding: 2px 7px; border: 1.3px solid var(--sc); border-radius: 6px; background: color-mix(in oklab, var(--sc) 12%, var(--bg)); color: var(--ink);
+  font: 700 11px var(--mono); cursor: pointer; transition: transform .15s, opacity .2s;
+}
+.ge-tok.s-held { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--st-held) 26%, var(--bg)) 0 4px, color-mix(in oklab, var(--st-held) 10%, var(--bg)) 4px 8px); }
+.ge-bay small { margin-top: auto; font-size: 10px; line-height: 1.25; color: var(--ink-3); }
+.ge-line.lit .ge-tok:not(.me):not(.up):not(.down) { opacity: .3; }
+.ge-line.lit .ge-tok.up { border-color: var(--hl-up); }
+.ge-line.lit .ge-tok.down { border-color: var(--hl-down); }
+
+/* the key to the plate */
+.ge-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 16px; padding: 2px 4px; font-size: 11.5px; color: var(--ink-2); }
+.ge-legend > b { font: italic 13px var(--serif); font-weight: 400; color: var(--ink-2); }
+.ge-lg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ge-lg::before { content: ""; width: 16px; height: 0; border-top: 3px solid var(--c); border-radius: 2px; }
+.ge-lg.critical { --c: var(--st-critical); }
+.ge-lg.heaviest { --c: var(--st-critical); }
+.ge-lg.heaviest::before { border-top-style: dotted; }
+.ge-lg.up { --c: var(--hl-up); }
+.ge-lg.down { --c: var(--hl-down); }
+.ge-sp { flex: 1; }
+
+/* ── Ticket: one ticket, as far in as whosemove goes ── */
+.ge-ticket { display: grid; gap: 12px; padding-top: 4px; animation: ge-in .34s var(--ease) both; }
+.ge-thead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 24px; margin-bottom: 4px; }
+.ge-t1 { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.ge-t1 .ge-key { padding: 1px 3px; border-bottom: 1px dashed color-mix(in oklab, var(--hl-up) 60%, transparent); border-radius: 4px 4px 0 0; font-size: 14px; }
+.ge-t1 a.ge-key, .ge-t1 a.ge-key i { color: var(--hl-up); }
+.ge-t1 a.ge-key::after { content: " ↗"; }
+.ge-thead h3 { margin: 8px 0 5px; font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.ge-thead p { margin: 0; font-size: 12.5px; color: var(--ink-2); }
+.ge-whose { align-self: center; text-align: right; }
+.ge-whose > span { display: block; font-size: 10px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.ge-whose > b { display: block; font-size: 17px; letter-spacing: -.01em; color: color-mix(in oklab, var(--sc) 80%, var(--ink)); }
+.ge-whose > small { font-size: 12px; color: var(--ink-2); }
+.ge-whose .ge-btn { margin-top: 8px; }
+.ge-panel { min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in oklab, var(--card) 80%, transparent); }
+.ge-where { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.ge-rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 14px 0 4px; }
+.ge-stop { position: relative; display: grid; justify-items: center; gap: 3px; text-align: center; }
+.ge-stop::before { content: ""; position: absolute; top: 15px; right: 50%; width: 100%; height: 2px; background: var(--line-2); }
+.ge-stop:first-child::before { display: none; }
+.ge-stop.past::before, .ge-stop.now::before { background: repeating-linear-gradient(90deg, var(--sc) 0 7px, transparent 7px 11px); }
+.ge-stopmark {
+  position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--line-2); border-radius: 50%;
+  background: var(--bg-2); color: var(--ink-3); font: 700 12px var(--mono);
+}
+.ge-stop.gate .ge-stopmark { border-radius: 8px; border-color: color-mix(in oklab, var(--st-needs) 55%, var(--line-2)); transform: rotate(45deg) scale(.86); }
+.ge-stop.gate .ge-stopmark span { transform: rotate(-45deg); }
+.ge-stop.past .ge-stopmark { background: var(--sc); border-color: var(--sc); color: var(--on-fill); }
+.ge-stop.now .ge-stopmark { border-color: var(--sc); color: var(--sc); box-shadow: 0 0 0 5px color-mix(in oklab, var(--sc) 20%, transparent); }
+.ge-stop b { margin-top: 4px; font-size: 12.5px; color: var(--ink-3); }
+.ge-stop.past b, .ge-stop.now b { color: var(--ink); }
+.ge-stop small { min-height: 14px; font-size: 10.5px; color: var(--ink-3); }
+.ge-now, .ge-hold { margin-top: 10px; padding: 8px 12px; border-radius: 9px; background: color-mix(in oklab, var(--ink) 4%, transparent); font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.ge-now b, .ge-hold b { margin-right: 8px; color: var(--ink); }
+.ge-hold { background: color-mix(in oklab, var(--st-held) 9%, transparent); }
+.ge-hold a { text-decoration: underline !important; }
+.ge-tgrid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; }
+.ge-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.ge-prs { display: grid; gap: 6px; margin-bottom: 8px; }
+.ge-pr {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; width: 100%; padding: 9px 11px; border: 1px solid var(--line-2);
+  border-radius: 10px; background: var(--card); color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: border-color .15s;
+}
+.ge-pr b { font-family: var(--mono); }
+.ge-pr > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ge-out { color: var(--ink-3); }
+.ge-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; }
+.ge-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+.ge-check::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sc); }
+.ge-handoff { border-color: color-mix(in oklab, var(--hl-down) 45%, var(--line)); background: color-mix(in oklab, var(--hl-down) 6%, var(--card)); }
+.ge-handoff .ge-eye { color: var(--hl-down); }
+.ge-handoff p { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-2); }
+.ge-handoff .ge-btn { background: var(--hl-down); border-color: var(--hl-down); color: var(--on-fill); }
+
+/* ── a mouse gets hover ── */
+@media (hover: hover) {
+  .ge-switch button:not(.on):hover { color: var(--ink); }
+  .ge-it:hover { border-color: color-mix(in oklab, var(--sc) 60%, transparent); background: color-mix(in oklab, var(--ink) 8%, transparent); }
+  .ge-chain button:hover { transform: scale(1.35); }
+  button.ge-wave:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); }
+  .ge-node:hover { z-index: 3; filter: brightness(1.14); }
+  .ge-node:hover .ge-open { color: var(--ink-2); }
+  .ge-open:hover { background: color-mix(in oklab, var(--ink) 14%, transparent); color: var(--ink) !important; transform: translateX(1px); }
+  a.ge-key:hover { background: color-mix(in oklab, var(--ink) 11%, transparent); box-shadow: 0 0 0 1px color-mix(in oklab, var(--ink) 19%, transparent); }
+  .ge-x:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); }
+  .ge-row:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); }
+  .ge-btn:hover { border-color: var(--ink-3); transform: translateY(-1px); }
+  .ge-bay:hover { border-color: var(--ink-3); transform: translateY(-2px); }
+  .ge-tok:hover { transform: scale(1.08); }
+  .ge-pr:hover { border-color: var(--ink-3); }
+  .ge-head .ge-up:hover { color: var(--ink); text-decoration: underline; }
+}
+/* ── a finger gets room ── */
+@media (hover: none) {
+  .ge-btn, .ge-switch button, .ge-row, .ge-x { min-height: var(--tap); }
+  .ge-find { height: var(--tap); }
+  .ge-tok { padding: 7px 10px; }
+  .ge-it { padding: 8px 10px; }
+  .ge-chain button { width: 18px; height: 18px; }
+}
+
+/* ── narrower than an iPad on its side: the tiles and the ticket's panels stack ── */
+@media (max-width: 1000px) {
+  .ge-hud { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ge-tgrid { grid-template-columns: minmax(0, 1fr); }
+  .ge-thead { grid-template-columns: minmax(0, 1fr); }
+  .ge-whose { text-align: left; }
+  .ge-find input { width: 110px; }
+  .ge-sp, .ge-lg.up, .ge-lg.down { display: none; }
+}
+
+@keyframes ge-found { 0% { box-shadow: 0 0 0 0 var(--ink); } 100% { box-shadow: 0 0 0 22px transparent; } }
+@keyframes ge-in { from { opacity: 0; transform: translateX(14px); } }

@@ -12,6 +12,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon-256.png">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/factory.css">
   <script>
     // Before the first paint: the theme this device chose, else the system's. app.js runs it again when either changes.
     function applyTheme() {
@@ -102,6 +103,7 @@
   </div>
 
   <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="/factory.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
