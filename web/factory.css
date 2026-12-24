@@ -71,12 +71,13 @@
 /* ── the plate: the stage the picture is drawn on, and what floats over it ── */
 .ge-plate { position: relative; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); box-shadow: inset 0 0 0 4px var(--bg), inset 0 0 0 5px color-mix(in oklab, var(--line) 70%, transparent); overflow: hidden; }
 .ge-stage {
-  position: relative; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  position: relative; overflow: auto; touch-action: pan-x pan-y; /* a pinch here zooms the picture (factory.js), not the page */ -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
   background-image: radial-gradient(color-mix(in oklab, var(--ink) 6%, transparent) 1px, transparent 1px); background-size: 22px 22px;
 }
 /* Its size must be there the moment it's set, for the camera to scroll to: the reduced-motion rule would ease it in. */
 .ge-sizer { position: relative; margin: 0 auto; transition-property: none; }
 .ge-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform .5s var(--ease); }
+.ge-world.zooming { transition: none; } /* under the fingers, not easing after them */
 .ge-world > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .ge-decor { position: absolute; inset: 0; }
 .ge-wave {
@@ -108,11 +109,23 @@ button.ge-wave { cursor: pointer; }
 
 /* a ticket */
 .ge-node {
-  position: absolute; left: 0; top: 0; display: grid; grid-template-rows: auto 1fr; gap: 3px; padding: 7px 8px 0 9px; border-radius: 11px; cursor: pointer;
+  position: absolute; left: 0; top: 0; border-radius: 11px; cursor: pointer;
   background: var(--card); border: 1.5px solid color-mix(in oklab, var(--sc) 85%, transparent); color: var(--ink);
   transition: opacity .25s, box-shadow .25s, border-color .25s, background .25s, filter .25s;
 }
-.ge-node:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.ge-node:has(> .ge-hit:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+.ge-hit { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.ge-hit:focus-visible { outline: none; } /* the card draws it */
+/* The card's insides, drawn --inside times the picture's size: bigger far out so a key can be read, smaller close in so more fits. */
+.ge-in {
+  position: absolute; left: 0; top: 0; width: calc(100% / var(--inside, 1)); height: calc(100% / var(--inside, 1)); transform: scale(var(--inside, 1)); transform-origin: 0 0;
+  display: grid; grid-template-rows: auto auto 1fr; align-content: start; gap: 3px; padding: 7px 8px 0 9px; box-sizing: border-box;
+  pointer-events: none; /* a tap goes through to the card's button, but for its key and its › */
+}
+.ge-in :is(.ge-key, .ge-open) { pointer-events: auto; } /* a key that is no link still answers as the card */
+.ge-extra { display: none; flex-direction: column; gap: 2px; min-width: 0; font-size: 10.5px; line-height: 1.3; color: var(--ink-2); }
+.ge-extra span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ge-extra span:first-child { color: var(--ink-3); }
 .ge-r1 { display: flex; align-items: center; gap: 6px; min-width: 0; height: 20px; }
 .ge-glyph { flex: none; width: 18px; height: 18px; color: var(--sc); }
 .ge-glyph svg { display: block; }
@@ -131,6 +144,12 @@ button.ge-wave { cursor: pointer; }
   font: inherit; font-size: 15px; line-height: 1; color: var(--ink-3); cursor: pointer; transition: background .15s, color .15s, transform .15s;
 }
 .ge-pts + .ge-open { margin-left: 0; }
+/* As small as it looks, but 44px to a finger at any zoom: the picture and the card's insides are both scaled. */
+.ge-open { position: relative; }
+.ge-open::before {
+  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: calc(var(--tap) / var(--zoom, 1) / var(--inside, 1)); height: calc(var(--tap) / var(--zoom, 1) / var(--inside, 1));
+}
 .ge-r1 > .ge-open:not(.ge-pts + .ge-open) { margin-left: auto; }
 .ge-title {
   align-self: start; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; line-height: 1.3; color: var(--ink-2);
@@ -160,11 +179,13 @@ button.ge-wave { cursor: pointer; }
 .ge-node.critical:not(.s-held) { box-shadow: 0 0 16px -2px color-mix(in oklab, var(--st-critical) 45%, transparent); }
 .ge-node.heavy:not(.critical) { outline: 1.5px dotted var(--st-critical); outline-offset: 2px; }
 
-/* Keys: the compact card */
-.ge-world.by-key .ge-node { grid-template-rows: 1fr; align-items: center; padding: 0 8px 0 10px; }
-.ge-world.by-key .ge-title, .ge-world.by-key .ge-sub { display: none; }
-.ge-world.by-key .ge-key { font-size: 13px; letter-spacing: -.01em; }
-.ge-world.by-key .ge-r1 { height: auto; }
+/* Far out, a card is its key; close in, it has room for everything */
+.ge-world[data-detail="keys"] .ge-in { grid-template-rows: 1fr; align-content: center; padding: 0 8px 0 10px; }
+.ge-world[data-detail="keys"] :is(.ge-title, .ge-sub, .ge-pts, .ge-wait, .ge-open, .ge-key.same i) { display: none; } /* the dock has Ticket view */
+.ge-world[data-detail="keys"] .ge-key { font-size: 13px; letter-spacing: -.01em; }
+.ge-world[data-detail="keys"] .ge-r1 { height: auto; }
+.ge-world[data-detail="more"] .ge-title { -webkit-line-clamp: 3; }
+.ge-world[data-detail="more"] .ge-extra { display: flex; }
 
 /* lit: the ticket under the pointer or the one selected, what it needs and what it frees */
 .ge-world.lit .ge-node, .ge-world.dim .ge-node, .ge-world.searching .ge-node:not(.hit) { opacity: .22; }
@@ -365,7 +386,9 @@ button.ge-wave { cursor: pointer; }
 /* ── Orbit: the same factory as a chart of the heavens. Shipping is the sun, a wave is a ring, a ticket a planet ── */
 .ge-plate.orbit { background: radial-gradient(closest-side, color-mix(in oklab, var(--st-critical) 5%, var(--bg)) 0, var(--bg) 62%); }
 .go-stage { position: relative; padding: 8px; }
-.go-sky { display: block; width: 100%; height: min(clamp(600px, calc(100vh - 124px), 940px), calc(100vw - 56px)); overflow: visible; user-select: none; -webkit-user-select: none; }
+.go-scroll { height: min(clamp(600px, calc(100vh - 124px), 940px), calc(100vw - 56px)); overflow: hidden; touch-action: pan-x pan-y; /* a pinch zooms the chart (pinch.js) */ }
+.go-scroll.zoomed { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.go-sky { display: block; width: calc(100% * var(--zoom, 1)); height: calc(100% * var(--zoom, 1)); overflow: visible; user-select: none; -webkit-user-select: none; }
 .go-pause {
   position: absolute; left: 14px; top: 14px; min-height: 30px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 99px;
   background: color-mix(in oklab, var(--bg-2) 85%, transparent); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 550; cursor: pointer;
@@ -448,7 +471,7 @@ button.ge-wave { cursor: pointer; }
 .go-key { font: 700 18px var(--mono); fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .go-key tspan { font-weight: 500; fill: var(--ink-3); }
 .go-title { font: italic 15px var(--serif); fill: var(--ink-2); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
-.go-sky.by-key .go-title, .go-sky.crowded .go-planet:not(.me) .go-title { display: none; }
+.go-sky.by-key:not(.close) .go-title, .go-sky.crowded:not(.close) .go-planet:not(.me) .go-title { display: none; }
 .go-sky.crowded .go-key { font-size: 16px; }
 .go-open { opacity: 0; pointer-events: none; transition: opacity .15s; }
 .go-open circle { fill: var(--card-2); stroke: var(--line-2); stroke-width: 1; }

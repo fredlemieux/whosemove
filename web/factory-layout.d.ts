@@ -7,7 +7,12 @@ export interface CardSize {
   column: number;
   outsideWidth: number;
 }
-export const CARD_SIZES: { titles: CardSize; keys: CardSize };
+export const CARD_SIZE: CardSize;
+export const ZOOM: { titlesMin: number; startMax: number; keysMax: number; floor: number; most: number; keysBelow: number; moreFrom: number };
+export function startScale(stageWidth: number, pictureWidth: number, titles: boolean): { start: number; whole: number };
+export function pinchRange(stageWidth: number, pictureWidth: number, titles: boolean): { min: number; max: number };
+export function detailAt(scale: number): "keys" | "titles" | "more";
+export function insideAt(scale: number): number;
 
 export interface Box {
   x: number;
@@ -38,6 +43,6 @@ export interface Laid {
 }
 
 export function groupsOf(view: FeatureView): string[];
-export function layout(view: FeatureView, options?: { titles?: boolean }): Laid;
+export function layout(view: FeatureView): Laid;
 export function walk(view: FeatureView, key: string): { up: Set<string>; down: Set<string> };
 export function frame(laid: Laid, keys: string[]): Box | null;

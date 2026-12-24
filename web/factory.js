@@ -3,13 +3,13 @@
 // address); it draws once, then changes only what a live update changed, so the camera and the selection stay put.
 // Orbit (web/orbit.js) is a second picture of the same factory, with the same selection, tiles, line and ticket view.
 // All data is inserted with textContent: titles and reasons come from other people's tickets.
-import { frame, layout, walk } from "./factory-layout.js";
+import { detailAt, frame, insideAt, layout, pinchRange, startScale, walk, ZOOM } from "./factory-layout.js";
 import { createOrbit } from "./orbit.js";
+import { wirePinch } from "./pinch.js";
 
 const CARDS_KEY = "whosemove.cards"; // "keys" or "titles", remembered on this device
 const PICTURE_KEY = "whosemove.picture"; // "gods-eye" or "orbit", remembered on this device
-const MIN_SCALE = 0.7; // smaller than this the titles can't be read: the stage scrolls sideways instead
-const MAX_SCALE = 1.1;
+const DOUBLE_TAP_MS = 300;
 const PANEL = 320; // the room the region panel takes on the stage's right
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -116,14 +116,28 @@ function openTicket(key) {
 // ── a ticket on the stage
 function nodeSignature(t, own) {
   return JSON.stringify(own
-    ? [t.state, t.critical, S.heavy.has(t.key), t.station, t.size, t.waitingOn.length, t.title, t.url]
+    ? [t.state, t.critical, S.heavy.has(t.key), t.station, t.size, t.waitingOn.length, t.title, t.url, extraLines(t), S.project]
     : ["outside", t.statusCategory === "done", t.title, t.url]);
+}
+
+const CI_WORDS = { SUCCESS: "CI green", FAILURE: "CI failing", ERROR: "CI failing", PENDING: "CI running", EXPECTED: "CI running" };
+
+/** What a card adds once it's zoomed in close: its status and owner, whose move it is, and its PR and agent. */
+function extraLines(c) {
+  const lines = [[c.status, c.owner, c.frees ? `frees ${c.frees}` : null].filter(Boolean).join(" · ")];
+  if (c.move) lines.push(`${who(c)}: ${c.move.why}`);
+  const pr = c.prs[0];
+  const agent = c.sessions[0];
+  const work = [pr && [`PR #${pr.number}`, CI_WORDS[pr.ci]].filter(Boolean).join(" "), agent && (agent.waiting ? "agent waiting on you" : "agent at work")].filter(Boolean);
+  if (work.length) lines.push(work.join(" · "));
+  return lines.filter(Boolean);
 }
 
 function keyChip(key, url) {
   const [project, number] = keyParts(key);
   const link = safeUrl(url);
-  const chip = h(link ? "a" : "span", "ge-key", null, link ? { href: link, target: "_blank", rel: "noopener", title: `${key}: open the ticket` } : null);
+  // Far out there's only room for the number: the project can go when every ticket here shares it.
+  const chip = h(link ? "a" : "span", `ge-key${project === S.project ? " same" : ""}`, null, link ? { href: link, target: "_blank", rel: "noopener", title: `${key}: open the ticket` } : null);
   return add(chip, h("i", null, project), number);
 }
 
@@ -131,6 +145,11 @@ function fillNode(el, t, own) {
   const state = own ? t.state : stateOf(t.key);
   el.className = `ge-node s-${state}${own && t.critical ? " critical" : ""}${own && S.heavy.has(t.key) ? " heavy" : ""}${own ? "" : " outside"}`;
   el.title = `${t.key}: ${t.title}`;
+  // The card's own button lies under its insides, beside its key and its ›, not around them: a button can't hold buttons.
+  const hit = h("button", "ge-hit", null, { type: "button" });
+  const inner = h("div", "ge-in");
+  el.append(hit); // drawn at the size the zoom asks for, so a card zoomed in shows more, not just bigger
+  el.append(inner);
   const row = h("div", "ge-r1");
   const mark = h("span", "ge-glyph");
   mark.innerHTML = glyph(state, own ? t.waitingOn.length : 0);
@@ -138,15 +157,15 @@ function fillNode(el, t, own) {
   if (own) {
     const waiting = t.waitingOn.length;
     el.dataset.waiting = String(waiting);
-    el.setAttribute("aria-label", `${t.key}: ${t.title}. ${S.host.labels.LINE_LABEL[t.state]}${waiting ? `, waiting on ${waiting}` : ""}`);
+    hit.setAttribute("aria-label", `${t.key}: ${t.title}. ${S.host.labels.LINE_LABEL[t.state]}${waiting ? `, waiting on ${waiting}` : ""}`);
     if (waiting && t.state !== "blocked") add(row, h("span", "ge-wait", `+${waiting}`, { title: `waiting on ${plural(waiting, "ticket")}` }));
     if (t.size !== undefined) add(row, h("span", "ge-pts", `${t.size} pt`));
     add(row, h("button", "ge-open", "›", { type: "button", title: "Ticket view", "aria-label": `Ticket view for ${t.key}` }));
-    add(el, row, h("div", "ge-title", t.title));
-    if (t.station || t.state === "held") add(el, h("span", "ge-station", t.state === "held" ? "Held" : t.station));
+    add(inner, row, h("div", "ge-title", t.title), add(h("div", "ge-extra"), ...extraLines(t).map((line) => h("span", null, line))));
+    if (t.station || t.state === "held") add(inner, h("span", "ge-station", t.state === "held" ? "Held" : t.station));
   } else {
-    el.setAttribute("aria-label", `${t.key}: ${t.title}. Outside the factory, ${state === "done" ? "done" : "open"}`);
-    add(el, row, h("div", "ge-sub", `outside · ${state === "done" ? "done" : "open"}`));
+    hit.setAttribute("aria-label", `${t.key}: ${t.title}. Outside the factory, ${state === "done" ? "done" : "open"}`);
+    add(inner, row, h("div", "ge-sub", `outside · ${state === "done" ? "done" : "open"}`));
   }
 }
 
@@ -160,7 +179,7 @@ function drawNodes() {
     seen.add(t.key);
     let el = nodes.get(t.key);
     if (!el) {
-      el = h("div", null, null, { role: "button", tabindex: "0" });
+      el = h("div");
       el.dataset.key = t.key;
       nodes.set(t.key, el);
       world.append(el);
@@ -229,25 +248,38 @@ function drawDecor() {
   S.svg.setAttribute("height", laid.height);
 }
 
-// ── the camera: the whole picture fits the stage's width when it can; a wave or a station zooms in
+// ── the camera: Titles starts as wide as the stage allows, Keys with the whole factory in view; a wave or a station
+// zooms in, and a pinch (or a trackpad's, or ctrl and the wheel) zooms anywhere from there
+
+function applyScale(scale, pad = 0) {
+  const { sizer, world, laid } = S;
+  S.scale = scale;
+  Object.assign(sizer.style, { width: `${Math.ceil(laid.width * scale) + pad}px`, height: `${Math.ceil(laid.height * scale)}px` });
+  Object.assign(world.style, { width: `${laid.width}px`, height: `${laid.height}px`, transform: `scale(${scale.toFixed(4)})` });
+  world.style.setProperty("--inside", insideAt(scale).toFixed(4));
+  world.style.setProperty("--zoom", scale.toFixed(4));
+  world.dataset.scale = scale.toFixed(4);
+  world.dataset.detail = detailAt(scale);
+}
+
 function fit() {
-  const { stage, sizer, world, laid } = S;
+  const { stage, laid } = S;
   const width = stage.clientWidth;
   if (!width || !laid || inOrbit()) return; // the orbit chart fits itself
-  const base = clamp(width / laid.width, MIN_SCALE, MAX_SCALE);
-  const height = Math.round(laid.height * base);
-  const box = S.region ? frame(laid, members(S.region).map((c) => c.key)) : null;
-  let scale = base;
+  // Turned or resized: start again from the start. The width with its scrollbar, so a scrollbar coming isn't a resize.
+  if (S.fitWidth !== stage.offsetWidth) S.zoom = null;
+  S.fitWidth = stage.offsetWidth;
+  const { start } = startScale(width, laid.width, S.titles);
+  const height = Math.round(laid.height * start);
+  const box = !S.zoom && S.region ? frame(laid, members(S.region).map((c) => c.key)) : null;
+  let scale = S.zoom ?? start;
   let pad = 0;
   if (box) {
     pad = width >= 900 ? PANEL : 0;
-    scale = clamp(Math.min((width - pad) / box.w, height / box.h), base, Math.max(base * 2.1, 1.05));
+    scale = clamp(Math.min((width - pad) / box.w, height / box.h), start, Math.max(start * 2.1, 1.05));
   }
-  S.scale = scale;
   stage.style.height = `${height + (stage.offsetHeight - stage.clientHeight)}px`;
-  Object.assign(sizer.style, { width: `${Math.ceil(laid.width * scale) + pad}px`, height: `${Math.ceil(laid.height * scale)}px` });
-  Object.assign(world.style, { width: `${laid.width}px`, height: `${laid.height}px`, transform: `scale(${scale.toFixed(4)})` });
-  world.dataset.scale = scale.toFixed(4);
+  applyScale(scale, S.region && width >= 900 ? PANEL : 0);
   if (box) {
     stage.scrollTo({
       left: (box.x + box.w / 2) * scale - (width - pad) / 2,
@@ -255,6 +287,32 @@ function fit() {
       behavior: reducedMotion() ? "auto" : "smooth",
     });
   }
+}
+
+/** Where on the picture a point on the screen is, in the picture's own units. */
+function pictureAt(x, y) {
+  const r = S.sizer.getBoundingClientRect();
+  return { x: (x - r.left) / S.scale, y: (y - r.top) / S.scale };
+}
+
+/** Zooms to `scale`, keeping the picture's point `at` under the screen's point (x, y). */
+function zoomAt(scale, x, y, at) {
+  const { min, max } = pinchRange(S.stage.clientWidth, S.laid.width, S.titles);
+  const to = clamp(scale, min, max);
+  S.zoom = to;
+  applyScale(to, S.region && S.stage.clientWidth >= 900 ? PANEL : 0);
+  const r = S.sizer.getBoundingClientRect();
+  S.stage.scrollLeft += r.left + at.x * to - x;
+  S.stage.scrollTop += r.top + at.y * to - y;
+}
+
+/** A double tap on the picture's background goes in close, where a card shows everything; another comes back out. */
+function zoomToggle(x, y) {
+  if (S.zoom && S.zoom >= ZOOM.moreFrom) {
+    S.zoom = null;
+    return fit();
+  }
+  zoomAt(Math.max(ZOOM.moreFrom * 1.15, S.scale * 2), x, y, pictureAt(x, y));
 }
 
 /** Brings a ticket into view without changing the zoom. */
@@ -462,6 +520,7 @@ function drawRegion() {
 
 function setRegion(region) {
   S.region = region && !sameRegion(region, S.region) ? region : null;
+  S.zoom = null; // the camera frames the region, or the whole factory again
   if (inOrbit()) drawPicture(); // its rings' names say which wave is on
   else drawDecor();
   drawLine();
@@ -606,7 +665,6 @@ function drawCards() {
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", String(on));
   }
-  S.world.classList.toggle("by-key", !S.titles);
   S.orbit.svg.classList.toggle("by-key", !S.titles);
   for (const b of S.pictureSwitch.querySelectorAll("button")) {
     const on = b.dataset.picture === S.picture;
@@ -631,11 +689,15 @@ function setPicture(to) {
 function setTitles(titles) {
   if (titles === S.titles) return;
   S.titles = titles;
+  S.zoom = null; // Keys and Titles each start at their own zoom
   try {
     localStorage.setItem(CARDS_KEY, titles ? "titles" : "keys");
   } catch { /* private browsing: the choice lasts as long as the page */ }
   drawStage();
+  const { world } = S;
+  world.classList.add("zooming"); // a switch, as it always was, rather than a zoom to watch
   fit();
+  requestAnimationFrame(() => requestAnimationFrame(() => world.classList.remove("zooming")));
 }
 
 // ── search: `/` jumps to a ticket by its key or its title
@@ -705,7 +767,18 @@ function onClick(e) {
     if (touchy() && S.sel !== key) return select(key);
     return go(key);
   }
+  if (at(".ge-stage")) doubleTap(e);
   if (at(".ge-stage, .go-stage")) clearSelection();
+}
+
+/** A second tap on the background soon after the first, near it, zooms. */
+function doubleTap(e) {
+  const now = performance.now();
+  const last = S.lastTap;
+  S.lastTap = { at: now, x: e.clientX, y: e.clientY };
+  if (!last || now - last.at > DOUBLE_TAP_MS || Math.hypot(e.clientX - last.x, e.clientY - last.y) > 30) return;
+  S.lastTap = null;
+  zoomToggle(e.clientX, e.clientY);
 }
 
 function onHover(e) {
@@ -730,7 +803,7 @@ function onKey(e) {
     return;
   }
   if (e.target.matches?.("input, textarea, select")) return;
-  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".ge-node, .ge-bay, .go-planet, .go-wave, .go-open")) {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".ge-bay, .go-planet, .go-wave, .go-open")) {
     e.preventDefault();
     // A planet is drawn in SVG, which has no click() of its own.
     return e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -800,14 +873,17 @@ function mount(container, name) {
   S = {
     container, name, head, back, crumb, reading, toolbar, find, findCount, cardsSwitch, pictureSwitch, orbit, notes, hud, plate, stage, sizer, world, decor, svg, edgeLayer, panel, dock, line, legend, ticketView,
     main: [hud, plate, line, legend], resizing,
-    nodes: new Map(), edges: new Map(), titles: readTitles(), picture: readPicture(), sel: null, hover: null, region: null, ticket: null, scale: 1, laid: null, drawn: "", camera: null,
+    nodes: new Map(), edges: new Map(), titles: readTitles(), picture: readPicture(), sel: null, hover: null, region: null, ticket: null, scale: 1, zoom: null, fitWidth: 0, laid: null, drawn: "", camera: null,
   };
   resizing.observe(stage);
+  const live = () => !!S && S.stage === stage;
+  wirePinch(stage, { live, scale: () => S.scale, at: pictureAt, zoom: zoomAt, moving: (on) => world.classList.toggle("zooming", on) });
+  wirePinch(orbit.scroller, { live: () => live() && inOrbit(), ...orbit.camera });
 }
 
 function drawPicture() {
   if (inOrbit()) return S.orbit.draw(S.view, { heavy: S.heavy, region: S.region, labels: S.host.labels });
-  S.laid = layout(S.view, { titles: S.titles });
+  S.laid = layout(S.view); // one card size at every zoom, so zooming never moves a card
   drawDecor();
   drawNodes();
   drawEdges();
@@ -833,6 +909,8 @@ function render(container, view, host) {
   S.view = view;
   S.cards = new Map(view.cards.map((c) => [c.key, c]));
   S.outside = new Map(view.outside.map((o) => [o.key, o]));
+  const projects = new Set(view.cards.map((c) => keyParts(c.key)[0]));
+  S.project = projects.size === 1 ? [...projects][0] : null;
   // The heaviest chain only gets its own marks when it isn't the critical path.
   S.heavy = new Set(view.heaviestPath.join() === view.criticalPath.join() ? [] : view.heaviestPath);
   if (S.sel && !S.cards.has(S.sel) && !S.outside.has(S.sel)) S.sel = null;

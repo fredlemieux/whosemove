@@ -11,6 +11,8 @@ const KEY_CHAR = 11; // how wide one character of a key is drawn, in the chart's
 const ROOMY = 14; // up to this many tickets, every planet has room for its whole key and its title
 const TITLE_MOST = 22; // a title is cut to this many characters: a chart has no room for a sentence
 const STATIONED = new Set(["building", "in-review", "needs-you"]);
+const ZOOM_MAX = 3; // a pinch goes in as far as this, and out to the whole chart
+const TITLES_FROM = 1.6; // zoomed in this far there's room for every planet's title
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
 function s(tag, cls, attrs, text) {
@@ -99,9 +101,13 @@ export function createOrbit() {
   pause.dataset.act = "drift";
   const caption = document.createElement("p");
   caption.className = "go-caption";
+  // The chart's frame: a pinch makes the chart bigger inside it, and then it scrolls.
+  const scroller = document.createElement("div");
+  scroller.className = "go-scroll";
+  scroller.append(svg);
   const stage = document.createElement("div");
   stage.className = "go-stage";
-  stage.append(svg, pause, legend(), caption);
+  stage.append(scroller, pause, legend(), caption);
 
   const nodes = new Map();
   const edges = new Map();
@@ -167,6 +173,40 @@ export function createOrbit() {
   watching.observe(stage);
   svg.addEventListener("focusin", sync);
   svg.addEventListener("focusout", sync);
+
+  // ── the zoom: the whole chart in its frame at 1, and closer in, where every planet has room for its title
+  let zoom = 1;
+  let framedWidth = 0;
+  function setZoom(z) {
+    zoom = z;
+    svg.style.setProperty("--zoom", z.toFixed(4));
+    svg.dataset.zoom = z.toFixed(4);
+    svg.classList.toggle("close", z >= TITLES_FROM);
+    scroller.classList.toggle("zoomed", z > 1);
+  }
+  /** What a pinch drives: see pinch.js. A point on the chart is where it falls on the chart's box at a zoom of 1. */
+  const camera = {
+    scale: () => zoom,
+    at(x, y) {
+      const r = svg.getBoundingClientRect();
+      return { x: (x - r.left) / zoom, y: (y - r.top) / zoom };
+    },
+    zoom(scale, x, y, point) {
+      setZoom(Math.min(ZOOM_MAX, Math.max(1, scale)));
+      const r = svg.getBoundingClientRect();
+      scroller.scrollLeft += r.left + point.x * zoom - x;
+      scroller.scrollTop += r.top + point.y * zoom - y;
+    },
+    moving() {}, // the chart doesn't ease: nothing to stop
+  };
+  // Turned or resized: the whole chart again. Not hidden (no width), and not a scrollbar coming (offsetWidth counts it).
+  const resizing = new ResizeObserver(() => {
+    const width = scroller.offsetWidth;
+    if (!width || width === framedWidth) return;
+    framedWidth = width;
+    setZoom(1);
+  });
+  resizing.observe(scroller);
 
   // ── the chart's ground: the sectors, the rings, the limb and the sun
   function drawGround(view, region) {
@@ -358,6 +398,8 @@ export function createOrbit() {
   return {
     stage,
     svg,
+    scroller,
+    camera,
     nodes,
     edges,
     draw,
@@ -374,6 +416,7 @@ export function createOrbit() {
       reduced.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", sync);
       watching.disconnect();
+      resizing.disconnect();
       cancelAnimationFrame(frame);
     },
   };
