@@ -5,6 +5,7 @@
 // All data is inserted with textContent: titles and reasons come from other people's tickets.
 import { frame, layout, walk } from "./factory-layout.js";
 import { createOrbit } from "./orbit.js";
+import { wirePinch } from "./pinch.js";
 
 const CARDS_KEY = "whosemove.cards"; // "keys" or "titles", remembered on this device
 const PICTURE_KEY = "whosemove.picture"; // "gods-eye" or "orbit", remembered on this device
@@ -328,52 +329,6 @@ function zoomToggle(x, y) {
     return fit();
   }
   zoomAt(Math.max(MORE_FROM * 1.15, S.scale * 2), x, y, pictureAt(x, y));
-}
-
-/** Two fingers zoom the picture, not the page; one still scrolls it, as the browser does. */
-function wirePinch(stage, world) {
-  let pinch = null;
-  const mid = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
-  const apart = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
-  const begin = (scale, x, y) => {
-    world.classList.add("zooming");
-    return { scale, at: pictureAt(x, y) };
-  };
-  const done = () => {
-    pinch = null;
-    world.classList.remove("zooming");
-  };
-  stage.addEventListener("touchstart", (e) => {
-    if (e.touches.length !== 2 || !S || S.stage !== stage) return;
-    const m = mid(e.touches);
-    pinch = { ...begin(S.scale, m.x, m.y), apart: apart(e.touches), touch: true };
-  }, { passive: true });
-  stage.addEventListener("touchmove", (e) => {
-    if (!pinch?.touch || e.touches.length !== 2) return;
-    if (e.cancelable) e.preventDefault(); // or the browser scrolls as well
-    const m = mid(e.touches);
-    zoomAt(pinch.scale * (apart(e.touches) / pinch.apart), m.x, m.y, pinch.at);
-  }, { passive: false });
-  for (const type of ["touchend", "touchcancel"]) stage.addEventListener(type, (e) => pinch?.touch && e.touches.length < 2 && done());
-  // Safari's own pinch zooms the whole page; on a Mac's trackpad these are the only pinch it sends.
-  stage.addEventListener("gesturestart", (e) => {
-    e.preventDefault();
-    if (!pinch && S?.stage === stage) pinch = begin(S.scale, e.clientX, e.clientY);
-  }, { passive: false });
-  stage.addEventListener("gesturechange", (e) => {
-    e.preventDefault();
-    if (pinch && !pinch.touch) zoomAt(pinch.scale * e.scale, e.clientX, e.clientY, pinch.at);
-  }, { passive: false });
-  stage.addEventListener("gestureend", () => pinch && !pinch.touch && done());
-  // Chrome and Firefox send a trackpad's pinch as the wheel with ctrl held, as they do ctrl and a mouse's wheel.
-  stage.addEventListener("wheel", (e) => {
-    if (!e.ctrlKey || !S || S.stage !== stage) return;
-    e.preventDefault();
-    world.classList.add("zooming");
-    zoomAt(S.scale * Math.exp(-e.deltaY / 200), e.clientX, e.clientY, pictureAt(e.clientX, e.clientY));
-    clearTimeout(S.wheelDone);
-    S.wheelDone = setTimeout(() => world.classList.remove("zooming"), 150);
-  }, { passive: false });
 }
 
 /** Brings a ticket into view without changing the zoom. */
@@ -937,7 +892,9 @@ function mount(container, name) {
     nodes: new Map(), edges: new Map(), titles: readTitles(), picture: readPicture(), sel: null, hover: null, region: null, ticket: null, scale: 1, zoom: null, fitWidth: 0, laid: null, drawn: "", camera: null,
   };
   resizing.observe(stage);
-  wirePinch(stage, world);
+  const live = () => !!S && S.stage === stage;
+  wirePinch(stage, { live, scale: () => S.scale, at: pictureAt, zoom: zoomAt, moving: (on) => world.classList.toggle("zooming", on) });
+  wirePinch(orbit.scroller, { live: () => live() && inOrbit(), ...orbit.camera });
 }
 
 function drawPicture() {

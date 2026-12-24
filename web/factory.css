@@ -386,7 +386,9 @@ button.ge-wave { cursor: pointer; }
 /* ── Orbit: the same factory as a chart of the heavens. Shipping is the sun, a wave is a ring, a ticket a planet ── */
 .ge-plate.orbit { background: radial-gradient(closest-side, color-mix(in oklab, var(--st-critical) 5%, var(--bg)) 0, var(--bg) 62%); }
 .go-stage { position: relative; padding: 8px; }
-.go-sky { display: block; width: 100%; height: min(clamp(600px, calc(100vh - 124px), 940px), calc(100vw - 56px)); overflow: visible; user-select: none; -webkit-user-select: none; }
+.go-scroll { height: min(clamp(600px, calc(100vh - 124px), 940px), calc(100vw - 56px)); overflow: hidden; touch-action: pan-x pan-y; /* a pinch zooms the chart (pinch.js) */ }
+.go-scroll.zoomed { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.go-sky { display: block; width: calc(100% * var(--zoom, 1)); height: calc(100% * var(--zoom, 1)); overflow: visible; user-select: none; -webkit-user-select: none; }
 .go-pause {
   position: absolute; left: 14px; top: 14px; min-height: 30px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 99px;
   background: color-mix(in oklab, var(--bg-2) 85%, transparent); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 550; cursor: pointer;
@@ -469,7 +471,7 @@ button.ge-wave { cursor: pointer; }
 .go-key { font: 700 18px var(--mono); fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .go-key tspan { font-weight: 500; fill: var(--ink-3); }
 .go-title { font: italic 15px var(--serif); fill: var(--ink-2); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
-.go-sky.by-key .go-title, .go-sky.crowded .go-planet:not(.me) .go-title { display: none; }
+.go-sky.by-key:not(.close) .go-title, .go-sky.crowded:not(.close) .go-planet:not(.me) .go-title { display: none; }
 .go-sky.crowded .go-key { font-size: 16px; }
 .go-open { opacity: 0; pointer-events: none; transition: opacity .15s; }
 .go-open circle { fill: var(--card-2); stroke: var(--line-2); stroke-width: 1; }

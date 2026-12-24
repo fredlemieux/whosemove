@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import fixture from "../fixtures/forty-tickets.json";
 import type { FeatureGraph } from "../../src/types";
-import { IPAD_SIDE, IPAD_UPRIGHT, node, open as openFactory, page, scale, update, world } from "./gods-eye.harness";
+import { IPAD_SIDE, IPAD_UPRIGHT, node, open as openFactory, page, pinch, scale, update, world } from "./gods-eye.harness";
 
 const FORTY = { ...(fixture.graph as FeatureGraph), name: "Checkout v2" };
 const stage = () => page.locator(".ge-stage");
@@ -22,16 +22,6 @@ const middle = async (key: string) => {
   const b = (await node(key).boundingBox())!;
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 };
-
-/** Two fingers on `at`, `from` pixels apart, moved until they're `to` apart: a pinch, exactly. */
-async function pinch(at: { x: number; y: number }, from: number, to: number) {
-  const cdp = await page.context().newCDPSession(page);
-  const fingers = (apart: number) => [{ x: at.x - apart / 2, y: at.y, id: 1 }, { x: at.x + apart / 2, y: at.y, id: 2 }];
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(from) });
-  for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(from + ((to - from) * i) / 8) });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
-}
 
 /** Two quick taps on the picture's background, away from every card and heading. */
 async function doubleTapBackground() {
