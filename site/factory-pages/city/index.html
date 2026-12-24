@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="en">
+<head><style>:root{--background:#0b0d12;--foreground:#e6e8ee;--card:#12151c;--card-foreground:#e6e8ee;--muted:#1b1f29;--muted-foreground:#8b93a7;--faint:#5b6275;--accent:#1b1f29;--accent-foreground:#e6e8ee;--border:#262b38;--primary:#7c9cff;--primary-foreground:#0b0d12;--secondary:#1b1f29;--secondary-foreground:#e6e8ee;--ring:#7c9cff;--success:#34d399;--warning:#fbbf24;--destructive:#f87171;--info:#22d3ee;--popover:#12151c;--popover-foreground:#e6e8ee;--highlight:#2a3350;--radius:10px;--font-mono:ui-monospace,monospace;--font-sans:-apple-system,system-ui,sans-serif;color-scheme:dark}body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans)}</style>
+<meta charset="utf-8">
+<script type="importmap">{"imports":{"conductor":"../conductor.js"}}</script>
+<title>Kettle Cloud Brew Scheduler: the city under construction</title>
+<style>
+:root{
+  --ground: light-dark(#bfdca6,#1c3a33); --ground2: light-dark(#afd094,#18332d);
+  --mq: light-dark(#e3d4f2,#2c2750); --wild: light-dark(#dfe9bd,#15292a);
+  --earth: light-dark(#b08a5e,#2a2220); --earth2: light-dark(#946f47,#1d1716);
+  --road: light-dark(#9aa0ab,#30364a); --roadline: light-dark(#ffffff,#6b7390);
+  --water: light-dark(#7cc4e8,#143b63); --water2: light-dark(#b5e0f5,#1f5687);
+  --dirt: light-dark(#d2b58c,#4b3d30); --slab: light-dark(#ecebe4,#7a8194);
+  --fence: light-dark(#8a6a45,#a08768); --chalk: light-dark(#ffffff,#e8ecf5);
+  --glass: light-dark(#6f8296,#0d1322); --lit: light-dark(#ffe27a,#ffd95e);
+  --gold: light-dark(#e8a800,#ffc531); --ink: light-dark(#27303f,#e6e8ee);
+  --tree: light-dark(#5fa35a,#2c5f4a); --tree2: light-dark(#4b8a49,#234d3c);
+  --c-blocked: light-dark(#8a8f99,#7d8496); --c-ready: light-dark(#1f9d55,#34d399);
+  --c-build: light-dark(#e8590c,#ff8a3d); --c-settle: light-dark(#b98900,#fbbf24);
+  --c-verify: light-dark(#2563eb,#60a5fa); --c-approve: light-dark(#d6336c,#ff6b9d);
+  --c-handover: light-dark(#7c3aed,#a78bfa); --c-shipped: light-dark(#b98900,#ffd95e);
+  --held: light-dark(#dc2626,#f87171); --in: light-dark(#0891b2,#22d3ee); --out: light-dark(#c026d3,#f0abfc);
+}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:radial-gradient(ellipse at 50% 30%, light-dark(#eaf6ff,#16213f), light-dark(#d5e6f2,#090d1a) 75%)}
+#stage{position:absolute;left:50%;top:50%;width:1400px;height:788px;transform-origin:center;font-family:var(--font-sans);color:var(--foreground,#222);font-size:12px}
+#city{position:absolute;inset:0;width:1400px;height:788px;display:block}
+a{color:inherit}
+.panel{position:absolute;background:color-mix(in oklab,var(--card) 92%,transparent);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 6px 24px rgb(0 0 0 / .18);backdrop-filter:blur(6px)}
+.pillh{display:inline-block;padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:700;letter-spacing:.02em;line-height:1.5}
+.real{background:color-mix(in oklab,var(--c-ready) 18%,transparent);color:var(--c-ready);border:1px solid color-mix(in oklab,var(--c-ready) 50%,transparent)}
+.sim{background:color-mix(in oklab,var(--c-handover) 16%,transparent);color:var(--c-handover);border:1px dashed color-mix(in oklab,var(--c-handover) 60%,transparent)}
+#title{left:18px;top:14px;width:300px}
+#title h1{margin:0 0 2px;font-size:19px;line-height:1.1;letter-spacing:-.01em}
+#title p{margin:0 0 6px;font-size:11.5px;color:var(--muted-foreground)}
+#title .pillh{margin:2px 0;white-space:normal;border-radius:8px}
+#board{right:14px;top:12px;width:340px;padding:8px 11px 7px}
+#board h2{margin:0 0 6px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground);display:flex;justify-content:space-between;align-items:center}
+#board .q{display:grid;grid-template-columns:74px 1fr;gap:1px 8px;padding:4px 0;border-top:1px solid var(--border);line-height:1.3;font-size:11px}
+#board .q b.h{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding-top:1px}
+#board .q div>div{margin-bottom:1px}
+#board .foot{border-top:1px solid var(--border);padding-top:5px;font-size:10.5px;color:var(--muted-foreground);line-height:1.35}
+.tag{font-size:8.5px;font-weight:800;letter-spacing:.06em;padding:0 4px;border-radius:4px;vertical-align:1px;white-space:nowrap}
+.tag.r{color:var(--c-ready);border:1px solid currentColor}.tag.s{color:var(--c-handover);border:1px dashed currentColor}
+.k{font-family:var(--font-mono);font-size:10.5px;font-weight:600;text-decoration:underline;text-decoration-color:color-mix(in oklab,currentColor 40%,transparent);white-space:nowrap}
+#cranes{display:inline-flex;gap:3px;vertical-align:-3px;margin-right:4px}
+#cranes i{width:12px;height:14px;display:inline-block;background:var(--muted);border-radius:2px;position:relative}
+#cranes i.on{background:var(--c-build)}
+#cranes i::after{content:"";position:absolute;left:5px;top:2px;width:2px;height:11px;background:var(--card);box-shadow:-3px 0 0 0 transparent}
+#cranes i::before{content:"";position:absolute;left:1px;top:3px;width:10px;height:2px;background:var(--card)}
+#ctl{left:14px;bottom:12px;width:600px;padding:9px 12px 8px}
+#ctl .modes{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+#ctl button{font:inherit;font-size:11px;font-weight:650;padding:4px 9px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--secondary-foreground);cursor:pointer}
+#ctl button.on{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+#ctl button#play{margin-left:auto;border-style:dashed;border-color:var(--c-handover)}
+#ctl input[type=range]{width:100%;margin:0;accent-color:var(--gold)}
+#ctl .ends{display:flex;justify-content:space-between;font-size:9.5px;color:var(--muted-foreground);margin-top:-1px}
+#ctl .now{display:flex;align-items:baseline;gap:10px;margin-top:3px}
+#ctl #date{font-size:17px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+#ctl #tlnote{font-size:10px;color:var(--muted-foreground);line-height:1.3}
+#legend{left:14px;bottom:138px;width:330px;padding:7px 10px;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;font-size:10.5px;line-height:1.3}
+#legend div{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#legend i{width:9px;height:9px;border-radius:50%;flex:none}
+#legend .wide{display:block;grid-column:1/-1;color:var(--muted-foreground);white-space:normal;font-size:10px}
+#finish{right:14px;bottom:12px;width:250px;padding:8px 12px;text-align:right}
+#finish .l{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted-foreground)}
+#finish .d{font-size:20px;font-weight:800;color:var(--gold);letter-spacing:-.01em}
+#finish .s{font-size:10.5px;color:var(--muted-foreground)}
+#bar{height:6px;border-radius:3px;background:var(--muted);margin:5px 0 3px;overflow:hidden}
+#bar i{display:block;height:100%;background:var(--gold);width:0}
+#tip{position:absolute;left:345px;top:12px;width:530px;pointer-events:none;padding:7px 9px;font-size:11px;line-height:1.35;display:none;z-index:5}
+#tip b{font-family:var(--font-mono)}
+#detail{box-sizing:border-box;right:14px;top:12px;bottom:12px;width:476px;padding:12px 14px;display:none;overflow:hidden;z-index:4}
+#detail .x{position:absolute;right:10px;top:8px;font:inherit;border:1px solid var(--border);background:var(--secondary);color:inherit;border-radius:6px;padding:2px 8px;cursor:pointer;font-size:11px}
+#detail h3{margin:0 70px 2px 0;font-size:11px;color:var(--muted-foreground);font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+#detail .key .k{font-size:20px;font-weight:800}
+#detail .ttl{font-size:12.5px;line-height:1.3;margin:2px 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#detail .chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+#detail .chip{font-size:10px;padding:1px 7px;border-radius:99px;background:var(--muted);white-space:nowrap}
+#detail .row{display:grid;grid-template-columns:236px 1fr;gap:8px;margin-top:2px}
+#peek{background:#0c111d;color:#cfe3ff;border-radius:8px;border:1px solid #2a3a5c;padding:8px 9px;font-family:var(--font-mono);font-size:10px;line-height:1.5;box-shadow:0 0 22px color-mix(in oklab,var(--lit) 35%,transparent);align-self:start;margin-top:14px}
+#peek .hd{color:#ffd95e;font-weight:700;margin-bottom:3px;font-family:var(--font-sans);font-size:9.5px;letter-spacing:.06em}
+#peek .m{color:#7d8db0}#peek .g{color:#7ee2a8}
+#detail .cols{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin-top:6px;font-size:11px;line-height:1.45}
+#detail .cols h4,#detail h4{margin:0 0 1px;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted-foreground)}
+#detail .crit{font-size:10.5px;line-height:1.35;margin-top:6px;color:var(--muted-foreground)}
+#detail .crit li{margin-left:-22px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#detail .crit ul{margin:0}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px}
+
+/* ---- city svg ---- */
+svg text{font-family:var(--font-sans)}
+.wl{fill:light-dark(var(--wl),color-mix(in oklab,var(--wl) 46%,#0a1126))}
+.wr{fill:light-dark(var(--wr),color-mix(in oklab,var(--wr) 40%,#0a1126))}
+.wt{fill:light-dark(var(--wt),color-mix(in oklab,var(--wt) 50%,#0a1126))}
+.win{fill:var(--glass)}.win.lit{fill:var(--lit)}
+.edge{stroke:light-dark(rgb(40 50 70 / .35),rgb(0 0 0 / .5));stroke-width:.5;stroke-linejoin:round}
+.gtxt{font-weight:800;letter-spacing:.14em;fill:light-dark(rgb(30 50 40 / .5),rgb(220 235 255 / .42))}
+.lot{cursor:pointer}
+.lot .hit{fill:transparent}
+.lot:hover .plot,.lot.sel .plot{stroke:var(--ink);stroke-width:1.4}
+#lots.dim>g:not(.hot){opacity:.3}
+#labels.dim>a:not(.hot){opacity:.3}
+.lab rect{fill:var(--card);stroke:var(--border);stroke-width:.6}
+.lab text{font-family:var(--font-mono);font-size:6.2px;font-weight:700;fill:var(--card-foreground)}
+.lab.crit rect{stroke:var(--gold);stroke-width:1.1}
+.lab:hover rect,.lab.hot rect{stroke:var(--ink);stroke-width:1.2}
+.s-blocked{fill:var(--c-blocked)}.s-ready{fill:var(--c-ready)}.s-build{fill:var(--c-build)}.s-settle{fill:var(--c-settle)}.s-verify{fill:var(--c-verify)}.s-approve{fill:var(--c-approve)}.s-handover{fill:var(--c-handover)}.s-shipped{fill:var(--c-shipped)}.s-held{fill:var(--held)}
+.sign rect{fill:light-dark(#fffdf3,#2a3044);stroke:var(--fence);stroke-width:.6}
+.sign text{fill:var(--ink)}
+.pipe{fill:none;stroke:light-dark(rgb(40 60 90 / .16),rgb(160 190 255 / .13));stroke-width:.9;stroke-dasharray:2 2.5}
+.hot-in{fill:none;stroke:var(--in);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:5 4}
+.hot-out{fill:none;stroke:var(--out);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:5 4}
+.halo{fill:none;stroke-width:6;opacity:.28;stroke-linecap:round;stroke-linejoin:round}
+.tether{fill:none;stroke:var(--held);stroke-width:2;stroke-dasharray:5 3;stroke-linecap:round}
+.goldline{fill:none;stroke:var(--gold);stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:no-preference){
+  .hot-in,.hot-out{animation:flow .7s linear infinite}
+  .tether{animation:flow 1.6s linear infinite reverse}
+  .pulse{animation:pulse 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+  .twinkle{animation:tw 2.4s ease-in-out infinite}
+  .fw{animation:fw 1.5s ease-out infinite;transform-box:fill-box;transform-origin:center}
+  .goldglow{animation:gg 3s ease-in-out infinite}
+}
+@keyframes flow{to{stroke-dashoffset:-18}}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.55}}
+@keyframes tw{0%,100%{opacity:1}50%{opacity:.72}}
+@keyframes fw{0%{transform:scale(.1);opacity:1}80%{opacity:.9}100%{transform:scale(1);opacity:0}}
+@keyframes gg{0%,100%{opacity:.25}50%{opacity:.5}}
+</style>
+<style>#kc-sample{position:fixed;z-index:2147483000;left:50%;transform:translateX(-50%);bottom:6px;pointer-events:none;font:600 11px/1 -apple-system,system-ui,sans-serif;letter-spacing:.02em;color:#fff7e0;background:rgba(122,74,12,.92);border:1px solid #f0b54a;border-radius:999px;padding:5px 11px;box-shadow:0 2px 10px rgba(0,0,0,.35);white-space:nowrap}#kc-sample{left:62%}</style></head>
+<body>
+<div id="stage">
+  <svg id="city" viewBox="0 0 1400 788" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <pattern id="tapeY" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#ffd21f"/><rect width="2.5" height="5" fill="#1b1b1b"/></pattern>
+      <pattern id="tapeB" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#ffffff"/><rect width="2.5" height="5" fill="#2563eb"/></pattern>
+      <pattern id="tapeR" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#ffffff"/><rect width="2.5" height="5" fill="#dc2626"/></pattern>
+      <radialGradient id="glow"><stop offset="0" stop-color="#ffd95e" stop-opacity=".55"/><stop offset="1" stop-color="#ffd95e" stop-opacity="0"/></radialGradient>
+    </defs>
+    <g id="ground"></g><g id="pipes"></g><g id="lots"></g><g id="fx" pointer-events="none"></g><g id="labels"></g><g id="sky" pointer-events="none"></g>
+  </svg>
+
+  <div id="title" class="panel" style="background:none;border:none;box-shadow:none;backdrop-filter:none">
+    <h1>Kettle Cloud Brew Scheduler: the city under construction</h1>
+    <p>40 plots, 2 districts, 7 avenues. A building can't go up until its supplier lots are lit.</p>
+    <span class="pillh real" id="realnote"></span><br>
+    <span class="pillh sim" id="simnote"></span>
+  </div>
+
+  <div id="board" class="panel"></div>
+  <div id="legend" class="panel"></div>
+  <div id="ctl" class="panel">
+    <div class="modes">
+      <button data-m="real">Today: SAMPLE only</button>
+      <button data-m="sim">Today + 4 sites mid-process (SIMULATED)</button>
+      <button id="play">Play time-lapse (SIMULATED)</button>
+    </div>
+    <input id="tl" type="range" min="0" step="0.05" value="0" aria-label="Time-lapse of the simulated projection">
+    <div class="ends"><span id="e0"></span><span>working days, weekends skipped</span><span id="e1"></span></div>
+    <div class="now"><span id="date"></span><span id="tlnote"></span></div>
+  </div>
+  <div id="finish" class="panel"></div>
+  <div id="detail" class="panel"></div>
+  <div id="tip" class="panel"></div>
+</div>
+
+<script type="module">
+import { artifact } from "conductor";
+const { data } = await artifact.data();
+
+// ---------- data ----------
+const T = data.tickets, by = Object.fromEntries(T.map(t => [t.key, t]));
+const outside = Object.fromEntries(data.outside.map(o => [o.key, o]));
+const held = data.held || {}, simT = data.simulated.tickets, proj = data.simulated.projection;
+const STN = data.stations, STI = Object.fromEntries(STN.map((s, i) => [s.id, i]));
+const par = {}, kid = {};
+T.forEach(t => { par[t.key] = t.blockedBy.filter(k => by[k]); kid[t.key] = t.blocks.filter(k => by[k]); });
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const urlOf = k => `${data.site}/browse/${k}`;
+const link = (k, txt) => `<a class="k" href="${urlOf(k)}" target="_blank" rel="noopener">${txt || k}</a>`;
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const num = k => +k.split("-")[1];
+
+// ---------- calendar + scheduler (same list scheduling as the factory-river reference) ----------
+const D = s => new Date(s + "T12:00:00Z");
+const isWd = d => { const w = d.getUTCDay(); return w > 0 && w < 6; };
+function addWd(n) { const x = D(proj.start); let c = 0; while (c < n) { x.setUTCDate(x.getUTCDate() + 1); if (isWd(x)) c++; } return x; }
+const fmtY = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const fmt = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const startDay = t => addWd(Math.floor(t + 1e-9));
+const endDay = t => addWd(Math.max(0, Math.ceil(t - 1e-9) - 1));
+function schedule(agents, dpp) {
+  const dur = k => by[k].points * dpp;
+  const order = [...T].sort((a, b) => b.wave - a.wave).map(t => t.key);
+  const tail = {};
+  order.forEach(k => tail[k] = dur(k) + Math.max(0, ...kid[k].map(c => tail[c])));
+  const S = {}, E = {}, done = new Set(), running = [];
+  let t = 0;
+  while (done.size < T.length) {
+    const ready = T.map(x => x.key).filter(k => !(k in S) && par[k].every(p => done.has(p))).sort((a, b) => tail[b] - tail[a] || a.localeCompare(b));
+    while (running.length < agents && ready.length) { const k = ready.shift(); S[k] = t; E[k] = t + dur(k); running.push(k); }
+    t = Math.min(...running.map(k => E[k]));
+    for (let i = running.length - 1; i >= 0; i--) if (E[running[i]] <= t + 1e-9) { done.add(running[i]); running.splice(i, 1); }
+  }
+  return { S, E, tail, end: Math.max(...Object.values(E)) };
+}
+const SCH = schedule(proj.maxParallel, proj.daysPerPoint);
+const END = SCH.end, FINISH = fmtY(endDay(END));
+// longest chain by points ending at each ticket (for the honesty note)
+const lp = {}; [...T].sort((a, b) => a.wave - b.wave).forEach(t => lp[t.key] = t.points + Math.max(0, ...par[t.key].map(p => lp[p])));
+const critPts = data.criticalPath.reduce((s, k) => s + by[k].points, 0);
+const maxPts = Math.max(...Object.values(lp));
+const heavy = T.filter(t => lp[t.key] === maxPts && !kid[t.key].length).map(t => t.key);
+
+// ---------- iso layout ----------
+const HW = 45, HH = 22.5, FH = 9, F = 0.74, PAD = (1 - F) / 2, AV = 0.8;
+const COLS = [2, 1, 1, 1, 2, 1, 2];
+const X0 = -3.3, LIMIT = -0.35, Y0 = -1.45, YS = -0.85, MQY = 0, CANAL = [1.08, 1.62], WHY = 1.75, BLVD = [6.8, 7.7], Y1 = 8.5;
+const avX = [], lotX = []; let cur = 0;
+COLS.forEach((c, i) => { avX[i] = cur; cur += AV; lotX[i] = cur; cur += c; });
+const X1 = cur + 0.4;
+const OX = 62 - (X0 - Y1) * HW, OY = 84 - (X0 + Y0) * HH;
+const P = (gx, gy, z = 0) => [OX + (gx - gy) * HW, OY + (gx + gy) * HH - z];
+const f1 = n => (Math.round(n * 10) / 10);
+const pts = a => a.map(p => { const [x, y] = P(...p); return f1(x) + "," + f1(y); }).join(" ");
+const poly = (a, cls, extra = "") => `<polygon points="${pts(a)}" class="${cls}" ${extra}/>`;
+const pline = (a, cls, extra = "") => `<polyline points="${pts(a)}" class="${cls}" ${extra}/>`;
+const quad = (x0, y0, x1, y1, cls, extra = "", z = 0) => poly([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], cls, extra);
+const gtext = (gx, gy, s, size, alongY, extra = "") => { const [x, y] = P(gx, gy); return `<text class="gtxt" font-size="${size}" transform="matrix(${alongY ? ".894,-.447,.894,.447" : ".894,.447,-.894,.447"},${f1(x)},${f1(y)})" ${extra}>${s}</text>`; };
+
+// lots
+const lot = {};
+const W1 = { "KTL-133": [0, 4], "KTL-105": [0, 3], "KTL-119": [0, 2], "KTL-116": [0, 1], "KTL-120": [0, 0], "KTL-140": [1, 4], "KTL-103": [1, 3], "KTL-113": [1, 2], "KTL-134": [1, 1] };
+const used = new Set();
+for (let w = 1; w <= 7; w++) {
+  const c = COLS[w - 1], here = T.filter(t => t.wave === w);
+  const wh = here.filter(t => t.epic === "KTL-100").sort((a, b) => (b.critical - a.critical) || (a.points - b.points) || a.key.localeCompare(b.key));
+  const slots = []; for (let r = 4; r >= 0; r--) for (let i = 0; i < c; i++) slots.push([i, r]);
+  wh.forEach((t, i) => { const [ci, r] = (w === 1 && W1[t.key]) || slots[i]; lot[t.key] = { gx: lotX[w - 1] + ci, gy: WHY + r }; used.add(`${w}:${ci}:${r}`); });
+  here.filter(t => t.epic === "KTL-90").forEach((t, i) => lot[t.key] = { gx: lotX[w - 1] + i, gy: MQY });
+}
+const OUT = { "KTL-77": { gx: -2.35, gy: lot["KTL-119"].gy }, "KTL-64": { gx: -2.35, gy: WHY + 0.1 } };
+const ctr = k => { const l = lot[k] || OUT[k]; return [l.gx + 0.5, l.gy + 0.5]; };
+const pal = k => {
+  const W = [["#f0b48a", "#d19268", "#f8dcc6"], ["#8cc6cd", "#69a6ae", "#c4e6ea"], ["#f5d778", "#d9b955", "#fbecb5"], ["#ea8d74", "#c96c55", "#f5bfb0"], ["#a8d1ad", "#84b28a", "#d6ecd9"], ["#f3c6a5", "#d6a27f", "#fae3d2"]];
+  const M = [["#bca8e6", "#9a83cf", "#e0d6f5"], ["#f7a1c0", "#dd7da0", "#fbd0e0"], ["#a9b3e6", "#8690cc", "#d5daf3"]];
+  const a = by[k].epic === "KTL-90" ? M : W; return a[num(k) % a.length];
+};
+const SHELL = ["#d8d9d6", "#b9bbb9", "#ecece8"];
+
+// ---------- state ----------
+let mode = "sim", tt = 0, sel = null, hov = null, playing = false;
+const doneNow = k => (by[k] || outside[k])?.statusCategory === "done";
+function stateAt(k) {
+  const t = by[k];
+  if (mode !== "lapse") {
+    const s = mode === "sim" && simT[k];
+    if (s) return { stage: s.station, station: s.station, round: s.round, nb: s.station === "build" ? Math.max(1, Math.round(t.points * 0.4)) : t.points, sim: s, wait: [] };
+    const wait = t.blockedBy.filter(b => !doneNow(b));
+    return { stage: wait.length ? "blocked" : "ready", station: wait.length ? null : "ready", wait, held: held[k] && wait.includes(held[k].by) ? held[k] : null };
+  }
+  const { S, E } = SCH;
+  if (tt >= E[k] - 1e-9) return { stage: "shipped", station: "done", nb: t.points, wait: [] };
+  if (tt >= S[k] - 1e-9) {
+    const p = (tt - S[k]) / (E[k] - S[k]);
+    const station = p < .55 ? "build" : p < .68 ? "settle" : p < .8 ? "verify" : p < .85 ? "proof" : p < .94 ? "approve" : p < .97 ? "merge" : "deploy";
+    const stage = station === "proof" ? "verify" : station === "merge" || station === "deploy" ? "handover" : station;
+    return { stage, station, round: 1, nb: station === "build" ? Math.min(t.points, 1 + Math.floor(p / .55 * t.points)) : t.points, wait: [], p };
+  }
+  const wait = par[k].filter(b => tt < SCH.E[b] - 1e-9);
+  return { stage: wait.length ? "blocked" : "ready", station: wait.length ? null : "ready", wait };
+}
+const STAGE_NAME = { blocked: "Fenced plot: blocked", ready: "Marked foundation: ready", build: "Scaffolding + crane: Build", settle: "Hazard tape: Settle (CI, reviews)", verify: "Inspection tape: Verify", approve: "Inspector at the door: Approve (human)", handover: "Ribbon on the door: Merge, Deploy", shipped: "Finished and lit: shipped" };
+const sig = (k, s) => [s.stage, s.station, s.nb, s.round, s.wait.join(), s.held ? 1 : 0].join("|");
+
+// ---------- drawing bits ----------
+const person = (gx, gy, body, hat, z = 0) => { const [x, y] = P(gx, gy, z); return `<g><rect x="${f1(x - 1.5)}" y="${f1(y - 7)}" width="3" height="4.8" rx="1" fill="${body}"/><rect x="${f1(x - 1.5)}" y="${f1(y - 2.5)}" width="1.2" height="2.6" fill="#2b3140"/><rect x="${f1(x + .3)}" y="${f1(y - 2.5)}" width="1.2" height="2.6" fill="#2b3140"/><circle cx="${f1(x)}" cy="${f1(y - 8.5)}" r="1.7" fill="#f2c9a0"/><path d="M${f1(x - 2.1)},${f1(y - 8.9)} a2.1,2.1 0 0 1 4.2,0z" fill="${hat}"/></g>`; };
+function box(x, y, w, d, z0, z1, style = "") {
+  return `<g style="${style}">${poly([[x, y + d, z0], [x + w, y + d, z0], [x + w, y + d, z1], [x, y + d, z1]], "wl edge")}${poly([[x + w, y + d, z0], [x + w, y, z0], [x + w, y, z1], [x + w, y + d, z1]], "wr edge")}${poly([[x, y, z1], [x + w, y, z1], [x + w, y + d, z1], [x, y + d, z1]], "wt edge")}</g>`;
+}
+function windows(k, x, y, w, d, floors, lit, door) {
+  let o = ""; const n = num(k);
+  for (let f = 0; f < floors; f++) for (let i = 0; i < 3; i++) {
+    const s0 = .13 + i * .28, s1 = s0 + .19, za = f * FH + 2.4, zb = f * FH + 6.8;
+    const on = c => lit && ((n * 7 + f * 13 + i * 5 + c * 3) % 9 !== 0);
+    if (door && f === 0 && i === 1) o += poly([[x + s0 * w, y + d, 0], [x + s1 * w, y + d, 0], [x + s1 * w, y + d, 6.6], [x + s0 * w, y + d, 6.6]], "", `fill="${lit ? "#7a4a22" : "#5a5f6b"}"`);
+    else o += poly([[x + s0 * w, y + d, za], [x + s1 * w, y + d, za], [x + s1 * w, y + d, zb], [x + s0 * w, y + d, zb]], "win" + (on(0) ? " lit" : ""));
+    o += poly([[x + w, y + d - s0 * d, za], [x + w, y + d - s1 * d, za], [x + w, y + d - s1 * d, zb], [x + w, y + d - s0 * d, zb]], "win" + (on(1) ? " lit" : ""));
+  }
+  return o;
+}
+function roof(k, x, y, w, d, floors, z, painted) {
+  if (floors === 1) { // little pitched roof
+    const zr = z + 7, m = y + d / 2;
+    return `<g style="--wl:${painted ? "#c0503c" : "#a9aaa8"};--wr:${painted ? "#9d3f2f" : "#8f918f"}">${poly([[x, y + d, z], [x + w, y + d, z], [x + w, m, zr], [x, m, zr]], "wl edge")}${poly([[x + w, y + d, z], [x + w, y, z], [x + w, m, zr]], "wr edge")}</g>`;
+  }
+  let o = "";
+  if (floors === 3) o += box(x + w * .55, y + d * .2, w * .25, d * .25, z, z + 4.5, painted ? "--wl:#8fa3b8;--wr:#73879c;--wt:#b3c3d3" : "");
+  if (floors === 5) { o += box(x + w * .2, y + d * .2, w * .45, d * .45, z, z + 5); const [ax, ay] = P(x + w * .42, y + d * .42, z + 5); o += `<line x1="${f1(ax)}" y1="${f1(ay)}" x2="${f1(ax)}" y2="${f1(ay - 13)}" stroke="var(--ink)" stroke-width=".8"/>${painted ? `<circle cx="${f1(ax)}" cy="${f1(ay - 13)}" r="1.5" fill="#ff4d4d" class="pulse"/>` : ""}`; }
+  return o;
+}
+function fenceSide(a, b, rail = "var(--fence)") {
+  let o = "";
+  for (const z of [3, 6]) o += pline([[...a, z], [...b, z]], "", `fill="none" stroke="${rail}" stroke-width=".8"`);
+  for (let i = 0; i <= 4; i++) { const g = [a[0] + (b[0] - a[0]) * i / 4, a[1] + (b[1] - a[1]) * i / 4]; o += pline([[...g, 0], [...g, 7.5]], "", `fill="none" stroke="var(--fence)" stroke-width="1.1"`); }
+  return o;
+}
+function signBoard(gx, gy, lines, z = 9, w = 50, cls = "") {
+  const [x, y] = P(gx, gy, z), h = 5 + lines.length * 6.2;
+  return `<g class="sign ${cls}"><line x1="${f1(x - w / 3)}" y1="${f1(y)}" x2="${f1(x - w / 3)}" y2="${f1(y + z)}" stroke="var(--fence)" stroke-width="1.1"/><line x1="${f1(x + w / 3)}" y1="${f1(y)}" x2="${f1(x + w / 3)}" y2="${f1(y + z)}" stroke="var(--fence)" stroke-width="1.1"/><rect x="${f1(x - w / 2)}" y="${f1(y - h)}" width="${w}" height="${h}" rx="1.5"/>${lines.map((l, i) => `<text x="${f1(x)}" y="${f1(y - h + 6.6 + i * 6.2)}" text-anchor="middle" font-size="${l[1] || 5}" font-weight="${l[2] || 600}" ${l[3] ? `fill="${l[3]}"` : ""}>${l[0]}</text>`).join("")}</g>`;
+}
+function crane(x, y, w, d, floors, nb) {
+  const cx = x + w + .09, cy = y - .05, H = floors * FH + 30, [mx, my] = P(cx, cy, 0), top = my - H;
+  let o = `<g stroke="#f2a900" stroke-width="1" fill="none"><line x1="${f1(mx - 1.6)}" y1="${f1(my)}" x2="${f1(mx - 1.6)}" y2="${f1(top)}"/><line x1="${f1(mx + 1.6)}" y1="${f1(my)}" x2="${f1(mx + 1.6)}" y2="${f1(top)}"/>`;
+  let zz = ""; for (let yy = my, i = 0; yy > top; yy -= 5, i++) zz += `${i ? "L" : "M"}${f1(mx + (i % 2 ? 1.6 : -1.6))},${f1(yy)}`;
+  o += `<path d="${zz}" stroke-width=".6"/>`;
+  const [jx, jy] = P(cx - 1.0, cy + .8, H), [kx, ky] = P(cx + .38, cy - .3, H);
+  o += `<line x1="${f1(kx)}" y1="${f1(ky)}" x2="${f1(jx)}" y2="${f1(jy)}" stroke-width="1.6"/><line x1="${f1(mx)}" y1="${f1(top - 9)}" x2="${f1(jx)}" y2="${f1(jy)}" stroke-width=".5"/><line x1="${f1(mx)}" y1="${f1(top - 9)}" x2="${f1(kx)}" y2="${f1(ky)}" stroke-width=".5"/><line x1="${f1(mx)}" y1="${f1(top)}" x2="${f1(mx)}" y2="${f1(top - 9)}" stroke-width="1.2"/></g>`;
+  o += `<rect x="${f1(kx - 3)}" y="${f1(ky - 1)}" width="6" height="5" fill="#6b7280"/><rect x="${f1(mx - 3)}" y="${f1(top - 1)}" width="6" height="5" rx="1" fill="#ffd21f" stroke="#a87400" stroke-width=".5"/>`;
+  const [tx, ty] = P(cx - .6, cy + .48, H), lo = ty + (H - nb * FH - 12), hi = ty + 12;
+  o += `<line x1="${f1(tx)}" y1="${f1(ty)}" x2="${f1(tx)}" y2="${f1(lo)}" stroke="var(--ink)" stroke-width=".6">${RM ? "" : `<animate attributeName="y2" values="${f1(lo)};${f1(hi)};${f1(lo)}" dur="3.2s" repeatCount="indefinite"/>`}</line>`;
+  o += `<rect x="${f1(tx - 3.5)}" y="${f1(lo)}" width="7" height="4.5" fill="#c2703d" stroke="#7d4421" stroke-width=".5">${RM ? "" : `<animate attributeName="y" values="${f1(lo)};${f1(hi)};${f1(lo)}" dur="3.2s" repeatCount="indefinite"/>`}</rect>`;
+  return o;
+}
+function tapeBands(x, y, w, d, h, fill) {
+  const zs = h < 12 ? [h * .45] : [h * .3, h * .68]; let o = "";
+  for (const z of zs) o += poly([[x, y + d, z], [x + w, y + d, z], [x + w, y + d, z + 3.4], [x, y + d, z + 3.4]], "", `fill="url(#${fill})" stroke="#1b1b1b" stroke-width=".25"`) + poly([[x + w, y + d, z], [x + w, y, z], [x + w, y, z + 3.4], [x + w, y + d, z + 3.4]], "", `fill="url(#${fill})" stroke="#1b1b1b" stroke-width=".25" opacity=".85"`);
+  return o;
+}
+
+function drawLot(k, s) {
+  const t = by[k], L = lot[k], x = L.gx + PAD, y = L.gy + PAD, w = F, d = F, fl = t.points, h = fl * FH;
+  const plot = (cls, extra = "") => quad(L.gx + .04, L.gy + .04, L.gx + .96, L.gy + .96, "plot edge", extra);
+  let o = quad(L.gx, L.gy, L.gx + 1, L.gy + 1, "hit");
+  const [cx, cy] = [L.gx + .5, L.gy + .5];
+  if (s.stage === "blocked") {
+    o += plot("", `fill="var(--dirt)"`);
+    o += fenceSide([x, y], [x + w, y]) + fenceSide([x, y], [x, y + d]);
+    if (s.held) {
+      const [sx, sy] = P(cx - .12, cy - .12, 14);
+      o += `<line x1="${f1(sx)}" y1="${f1(sy)}" x2="${f1(sx)}" y2="${f1(sy + 14)}" stroke="var(--fence)" stroke-width="1.2"/><polygon points="${[0, 1, 2, 3, 4, 5, 6, 7].map(i => { const a = Math.PI / 8 + i * Math.PI / 4; return f1(sx + 8.5 * Math.cos(a)) + "," + f1(sy - 6 + 8.5 * Math.sin(a)); }).join(" ")}" fill="#dc2626" stroke="#fff" stroke-width="1"/><text x="${f1(sx)}" y="${f1(sy - 6.6)}" text-anchor="middle" font-size="4.6" font-weight="800" fill="#fff">STOP</text><text x="${f1(sx)}" y="${f1(sy - 2.4)}" text-anchor="middle" font-size="3.6" font-weight="800" fill="#fff">WORK</text>`;
+    } else {
+      const more = s.wait.length - 1;
+      o += signBoard(cx - .16, cy - .16, [["waiting on", 4.3, 500], [s.wait[0] + (more > 0 ? ` +${more}` : ""), 5.4, 800]], 6, more > 0 ? 50 : 42);
+    }
+    o += fenceSide([x + w, y], [x + w, y + d]) + fenceSide([x, y + d], [x + w, y + d]);
+    if (s.held) { // picket line
+      o += poly([[x - .02, y + d + .03, 4], [x + w + .02, y + d + .03, 4], [x + w + .02, y + d + .03, 7], [x - .02, y + d + .03, 7]], "", `fill="url(#tapeR)" stroke="#7f1d1d" stroke-width=".3"`);
+      [[.12, "#2563eb"], [.4, "#16a34a"], [.68, "#9333ea"]].forEach(([q, c], i) => {
+        o += person(x + q * w, y + d + .17, c, "#e5e7eb");
+        const [px, py] = P(x + q * w, y + d + .17, 0);
+        o += `<line x1="${f1(px + 2.3)}" y1="${f1(py - 5)}" x2="${f1(px + 2.3)}" y2="${f1(py - 17)}" stroke="#6b4a2a" stroke-width=".7"/><rect x="${f1(px - 2.2)}" y="${f1(py - 22)}" width="10" height="6.5" fill="#fff" stroke="#dc2626" stroke-width=".7"/><text x="${f1(px + 2.8)}" y="${f1(py - 17.4)}" text-anchor="middle" font-size="3.4" font-weight="800" fill="#dc2626">${["NO", "77", "DEAL"][i]}</text>`;
+      });
+    }
+  } else if (s.stage === "ready") {
+    o += plot("", `fill="var(--slab)"`);
+    o += poly([[x + .06, y + .06, 0], [x + w - .06, y + .06, 0], [x + w - .06, y + d - .06, 0], [x + .06, y + d - .06, 0]], "", `fill="none" stroke="var(--c-ready)" stroke-width="1" stroke-dasharray="3 2"`);
+    o += pline([[x + .06, y + .06, 0], [x + w - .06, y + d - .06, 0]], "", `fill="none" stroke="var(--c-ready)" stroke-width=".5" stroke-dasharray="2 2" opacity=".7"`) + pline([[x + w - .06, y + .06, 0], [x + .06, y + d - .06, 0]], "", `fill="none" stroke="var(--c-ready)" stroke-width=".5" stroke-dasharray="2 2" opacity=".7"`);
+    for (const c of [[x, y], [x + w, y], [x, y + d], [x + w, y + d]]) o += pline([[...c, 0], [...c, 4]], "", `fill="none" stroke="#e8590c" stroke-width="1.3"`);
+    const [fx, fy] = P(cx - .18, cy - .18, 0);
+    o += `<line x1="${f1(fx)}" y1="${f1(fy)}" x2="${f1(fx)}" y2="${f1(fy - 15)}" stroke="var(--ink)" stroke-width=".8"/><path d="M${f1(fx)},${f1(fy - 15)} l9,2.6 l-9,2.6z" fill="var(--c-ready)"/>`;
+  } else {
+    const painted = s.stage === "shipped" || s.stage === "handover", lit = s.stage === "shipped";
+    const pc = painted ? pal(k) : SHELL, st = `--wl:${pc[0]};--wr:${pc[1]};--wt:${pc[2]}`;
+    const nb = s.stage === "build" ? s.nb : fl, hh = nb * FH;
+    o += plot("", `fill="var(--slab)"`);
+    if (lit) { const [gx, gy] = P(cx, cy, 0); o += `<ellipse cx="${f1(gx)}" cy="${f1(gy)}" rx="52" ry="26" fill="url(#glow)" class="goldglow" opacity=".3"/>`; }
+    o += box(x, y, w, d, 0, hh, st);
+    o += `<g ${lit && (num(k) % 3 === 0) ? 'class="twinkle"' : ""}>${windows(k, x, y, w, d, nb, lit, true)}</g>`;
+    if (s.stage === "build") {
+      const zs = Math.min(h, hh + FH) + 2; let sc = "";
+      for (const q of [0, .34, .67, 1]) sc += pline([[x + q * w, y + d + .04, 0], [x + q * w, y + d + .04, zs]], "", "") + pline([[x + w + .04, y + d - q * d, 0], [x + w + .04, y + d - q * d, zs]], "", "");
+      for (let z = FH; z <= zs; z += FH) sc += pline([[x, y + d + .04, z], [x + w + .04, y + d + .04, z], [x + w + .04, y, z]], "", "");
+      o += `<g fill="none" stroke="#e8590c" stroke-width=".7" opacity=".95">${sc}</g>`;
+      if (nb < fl) { let rb = ""; for (const q of [.1, .5, .9]) for (const r of [.1, .9]) rb += pline([[x + q * w, y + r * d, hh], [x + q * w, y + r * d, hh + 5]], "", ""); o += `<g fill="none" stroke="#7d4421" stroke-width=".8">${rb}</g>`; }
+      o += crane(x, y, w, d, fl, nb) + person(x + .2 * w, y + d + .16, "#ff8a3d", "#ffd21f") + person(x + w + .14, y + .55 * d, "#ff8a3d", "#ffd21f");
+    } else {
+      o += roof(k, x, y, w, d, fl, hh, painted);
+      if (s.stage === "settle") o += tapeBands(x, y, w, d, hh, "tapeY");
+      if (s.stage === "verify") {
+        o += tapeBands(x, y, w, d, hh, "tapeB") + person(x + .75 * w, y + d + .15, "#2563eb", "#ffffff");
+        const [bx, by_] = P(x + .75 * w, y + d + .15, 15);
+        o += `<circle cx="${f1(bx + 4)}" cy="${f1(by_)}" r="3" fill="none" stroke="var(--c-verify)" stroke-width="1.1"/><line x1="${f1(bx + 6)}" y1="${f1(by_ + 2.2)}" x2="${f1(bx + 8.4)}" y2="${f1(by_ + 4.8)}" stroke="var(--c-verify)" stroke-width="1.2"/>`;
+      }
+      if (s.stage === "approve") {
+        const gx = x + .42 * w, gy = y + d + .17, [px, py] = P(gx, gy, 0);
+        o += `<circle cx="${f1(px)}" cy="${f1(py - 4)}" r="7.5" fill="none" stroke="var(--c-approve)" stroke-width="1.2" class="pulse"/>` + person(gx, gy, "#ff4d8d", "#ffffff");
+        o += `<rect x="${f1(px + 2)}" y="${f1(py - 6.4)}" width="3" height="4" fill="#fff" stroke="#555" stroke-width=".4"/>`;
+        const wt = s.sim ? s.sim.since : "";
+        o += `<g><rect x="${f1(px - 19)}" y="${f1(py - 24)}" width="38" height="10.5" rx="5" fill="var(--c-approve)"/><path d="M${f1(px - 2)},${f1(py - 14)} l2,3 l2,-3z" fill="var(--c-approve)"/><text x="${f1(px)}" y="${f1(py - 16.6)}" text-anchor="middle" font-size="5.6" font-weight="800" fill="#fff">human${wt ? " · " + wt : "?"}</text></g>`;
+      }
+      if (s.stage === "handover") { o += poly([[x + .25 * w, y + d + .01, 3], [x + .75 * w, y + d + .01, 3], [x + .75 * w, y + d + .01, 4.8], [x + .25 * w, y + d + .01, 4.8]], "", `fill="#e11d48"`); }
+      if (lit && fl > 1) { const [fx, fy] = P(x + .9 * w, y + .1 * d, hh); o += `<line x1="${f1(fx)}" y1="${f1(fy)}" x2="${f1(fx)}" y2="${f1(fy - 11)}" stroke="var(--ink)" stroke-width=".7"/><path d="M${f1(fx)},${f1(fy - 11)} l7,2 l-7,2z" fill="var(--gold)"/>`; }
+    }
+  }
+  if (t.critical) o += poly([[L.gx + .04, L.gy + .96, 0], [L.gx + .96, L.gy + .96, 0]], "", `stroke="var(--gold)" stroke-width="2.2" stroke-linecap="round"`);
+  return o;
+}
+function labelPos(k, s) {
+  const L = lot[k], t = by[k];
+  if (s.stage === "blocked" || s.stage === "ready") return P(L.gx + .4, L.gy + .4, s.stage === "ready" ? -7 : -2);
+  const nb = s.stage === "build" ? s.nb : t.points;
+  return P(L.gx + .5, L.gy + .5, nb * FH + (s.stage === "build" ? 0 : t.points === 1 ? 4 : 0));
+}
+function drawLabel(k, s) {
+  const [x, y] = labelPos(k, s), c = s.held ? "held" : s.stage, w = 42, r = s.stage === "verify" && s.round > 1 ? ` R${s.round}` : "";
+  return `<rect x="${f1(x - w / 2)}" y="${f1(y - 5.5)}" width="${w}" height="11" rx="5.5"/><circle cx="${f1(x - w / 2 + 6)}" cy="${f1(y)}" r="2.6" class="s-${c}"/><text x="${f1(x + 3.5)}" y="${f1(y + 2.4)}" text-anchor="middle">${k}</text>${r ? `<g><rect x="${f1(x + w / 2 - 2)}" y="${f1(y - 5)}" width="13" height="10" rx="5" style="fill:var(--c-verify);stroke:none"/><text x="${f1(x + w / 2 + 4.5)}" y="${f1(y + 2.3)}" text-anchor="middle" style="fill:#fff">${r.trim()}</text></g>` : ""}`;
+}
+
+// ---------- static ground ----------
+function drawGround() {
+  let o = "";
+  // slab sides
+  o += poly([[X0, Y1, 0], [X1, Y1, 0], [X1, Y1, -13], [X0, Y1, -13]], "", `fill="var(--earth)"`) + poly([[X1, Y1, 0], [X1, Y0, 0], [X1, Y0, -13], [X1, Y1, -13]], "", `fill="var(--earth2)"`);
+  o += quad(X0, Y0, LIMIT, Y1, "", `fill="var(--wild)"`);
+  o += quad(LIMIT, Y0, X1, CANAL[0], "", `fill="var(--mq)"`);
+  o += quad(LIMIT, CANAL[0], X1, CANAL[1], "", `fill="var(--water)"`);
+  for (let i = 0; i < 9; i++) o += pline([[LIMIT + .5 + i * 1.8, CANAL[0] + .2 + (i % 2) * .15, 0], [LIMIT + 1.1 + i * 1.8, CANAL[0] + .2 + (i % 2) * .15, 0]], "", `fill="none" stroke="var(--water2)" stroke-width="1"`);
+  o += quad(LIMIT, CANAL[1], X1, Y1, "", `fill="var(--ground)"`);
+  // block lawns
+  COLS.forEach((c, i) => { o += quad(lotX[i], WHY - .05, lotX[i] + c, WHY + 5 + .0, "", `fill="var(--ground2)"`); });
+  // avenues (bridges over the canal)
+  COLS.forEach((c, i) => {
+    o += quad(avX[i] + .12, YS + .65, avX[i] + AV - .12, BLVD[0], "", `fill="var(--road)"`);
+    o += pline([[avX[i] + AV / 2, YS + .8, 0], [avX[i] + AV / 2, BLVD[0], 0]], "", `fill="none" stroke="var(--roadline)" stroke-width=".7" stroke-dasharray="4 5" opacity=".7"`);
+    for (const e of [.12, AV - .12]) o += pline([[avX[i] + e, CANAL[0] - .05, 3], [avX[i] + e, CANAL[1] + .05, 3]], "", `fill="none" stroke="var(--slab)" stroke-width="1.4"`);
+    o += gtext(avX[i] + AV / 2 + .13, WHY + 3.3, `WAVE ${i + 1} AVE`, 8.5, true, `style="fill:var(--roadline);opacity:.9"`);
+  });
+  // boulevard + country road out of town
+  o += quad(X0, BLVD[0], LIMIT, BLVD[1], "", `fill="var(--dirt)" opacity=".8"`);
+  o += quad(LIMIT, BLVD[0], X1, BLVD[1], "", `fill="var(--road)"`);
+  o += quad(LIMIT, YS + .1, X1, YS + .65, "", `fill="var(--road)" opacity=".55"`);
+  // city limits
+  o += pline([[LIMIT, Y0, 0], [LIMIT, Y1, 0]], "", `fill="none" stroke="var(--held)" stroke-width="1.4" stroke-dasharray="7 5" opacity=".8"`);
+  o += gtext(LIMIT - .22, 6.55, "CITY LIMITS: OUTSIDE BOTH EPICS", 8, true, `style="fill:var(--held);opacity:.85"`);
+  // district names
+  const e1 = data.epics["KTL-100"], e2 = data.epics["KTL-90"];
+  const nW = T.filter(t => t.epic === "KTL-100").length, nM = T.length - nW;
+  o += `<a href="${e1.url}" target="_blank" rel="noopener">${gtext(1.2, Y1 - .16, `${e1.name.toUpperCase()} DISTRICT · KTL-100 · ${nW} PLOTS`, 15, false)}</a>`;
+  o += `<a href="${e2.url}" target="_blank" rel="noopener">${gtext(.2, YS - .02, `${e2.name.toUpperCase()} DISTRICT · KTL-90 · ${nM} PLOTS`, 12, false)}</a>`;
+  // critical boulevard in gold
+  const cp = data.criticalPath, mid = BLVD[0] + .3;
+  const a = ctr(cp[0]), b = ctr(cp[cp.length - 1]);
+  o += pline([[a[0], mid, 0], [b[0], mid, 0]], "goldline goldglow", `stroke-width="9" opacity=".3"`);
+  o += pline([[a[0], mid, 0], [b[0], mid, 0]], "goldline", `stroke-width="3.2"`);
+  cp.forEach(k => { const c = ctr(k); o += pline([[c[0], c[1] + .46, 0], [c[0], mid, 0]], "goldline", `stroke-width="2.4"`); const [x, y] = P(c[0], mid, 0); o += `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="5" ry="2.5" fill="var(--gold)"/>`; });
+  for (let gx = .2; gx < X1 - .2; gx += 1.15) { const [x, y] = P(gx, BLVD[1] - .04, 0); o += `<line x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x)}" y2="${f1(y - 11)}" stroke="var(--ink)" stroke-width=".7" opacity=".7"/><circle cx="${f1(x)}" cy="${f1(y - 12)}" r="2" fill="var(--gold)" class="twinkle"/>`; }
+  o += gtext(a[0] + .3, BLVD[1] - .1, `CRITICAL BOULEVARD · longest chain by ticket count: ${cp.length} lots, ${critPts} pt`, 8.2, false, `style="fill:light-dark(#5c4300,var(--gold));opacity:1;letter-spacing:.06em"`);
+  let sk = `<circle cx="968" cy="50" r="15" style="fill:light-dark(#ffe9a3,#dfe6ff)"/><circle cx="974" cy="46" r="13" style="fill:light-dark(transparent,#111a36)"/>`;
+  for (let i = 0; i < 46; i++) { const x = (i * 197 + 61) % 1400, y = (i * 89 + 23) % 300; sk += `<circle cx="${x}" cy="${y}" r="${.5 + (i % 3) * .35}" style="fill:light-dark(transparent,#fff)" opacity="${.35 + (i % 4) * .15}" ${i % 5 === 0 ? 'class="twinkle"' : ""}/>`; }
+  $("ground").innerHTML = sk + o;
+  // faint utility lines
+  $("pipes").innerHTML = data.links.map(([a, b]) => `<polyline class="pipe" points="${pts(route(a, b))}"/>`).join("");
+}
+function route(a, b) { const A = ctr(a), B = ctr(b), o = ((num(a) * 3 + num(b)) % 7 - 3) * .035; return [[A[0], A[1] + o, 0], [B[0] + o, A[1] + o, 0], [B[0] + o, B[1], 0]]; }
+
+function drawOutside(k) {
+  const L = OUT[k], o = outside[k], x = L.gx + PAD, y = L.gy + PAD, done = o.statusCategory === "done";
+  let s = quad(L.gx, L.gy, L.gx + 1, L.gy + 1, "hit") + quad(L.gx + .04, L.gy + .04, L.gx + .96, L.gy + .96, "plot edge", `fill="${done ? "var(--slab)" : "var(--dirt)"}"`);
+  if (done) {
+    s += `<ellipse cx="${f1(P(L.gx + .5, L.gy + .5)[0])}" cy="${f1(P(L.gx + .5, L.gy + .5)[1])}" rx="46" ry="23" fill="url(#glow)" opacity=".3"/>`;
+    s += box(x + .1, y + .1, .5, .5, 0, 10, "--wl:#a8d1ad;--wr:#84b28a;--wt:#d6ecd9") + windows(k, x + .1, y + .1, .5, .5, 1, true, false);
+    const [px, py] = P(x + .68, y + .2, 0);
+    s += `<g stroke="var(--ink)" stroke-width=".8" fill="none"><path d="M${f1(px - 3)},${f1(py)} L${f1(px)},${f1(py - 24)} L${f1(px + 3)},${f1(py)} M${f1(px - 6)},${f1(py - 18)} h12 M${f1(px - 4)},${f1(py - 13)} h8"/></g>`;
+    s += signBoard(L.gx + .3, L.gy + .92, [[k, 5.2, 800], ["outside · DONE (SAMPLE)", 4, 600, "var(--c-ready)"]], 5, 54);
+  } else {
+    // negotiating table under a tent: a people agreement, still open
+    s += poly([[x + .1, y + .62, 0], [x + .62, y + .62, 0], [x + .36, y + .36, 17]], "", `fill="#fff" stroke="var(--held)" stroke-width=".8"`) + poly([[x + .62, y + .62, 0], [x + .62, y + .1, 0], [x + .36, y + .36, 17]], "", `fill="#fecaca" stroke="var(--held)" stroke-width=".8"`);
+    s += box(x + .5, y + .72, .22, .12, 3, 4.2, "--wl:#8a6a45;--wr:#6d5235;--wt:#b08a5e");
+    s += person(x + .44, y + .8, "#2563eb", "#e5e7eb") + person(x + .8, y + .8, "#9333ea", "#e5e7eb");
+    const [qx, qy] = P(x + .62, y + .8, 15); s += `<text x="${f1(qx)}" y="${f1(qy)}" text-anchor="middle" font-size="9" font-weight="800" fill="var(--held)" class="pulse">?</text>`;
+    s += signBoard(L.gx + .28, L.gy + 1.12, [[k, 5.2, 800], ["people agreement", 4, 600], ["OPEN · SAMPLE hold", 4, 800, "var(--held)"]], 4, 54);
+  }
+  return s;
+}
+function drawPark(gx, gy, seed) {
+  let o = "";
+  for (let i = 0; i < 3; i++) { const a = ((seed * 37 + i * 53) % 60) / 100 + .2, b = ((seed * 17 + i * 71) % 60) / 100 + .2, [x, y] = P(gx + a, gy + b, 0), r = 5 + (seed + i) % 3; o += `<line x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x)}" y2="${f1(y - 7)}" stroke="#6b4a2a" stroke-width="1.4"/><circle cx="${f1(x)}" cy="${f1(y - 9 - r / 2)}" r="${r}" fill="var(--tree)"/><circle cx="${f1(x - 1.5)}" cy="${f1(y - 10 - r / 2)}" r="${r * .55}" fill="var(--tree2)" opacity=".6"/>`; }
+  return o;
+}
+
+// ---------- scene graph ----------
+const lotsG = $("lots"), labelsG = $("labels"), fxG = $("fx");
+const node = {}, labNode = {}, lastSig = {};
+function build() {
+  drawGround();
+  const items = [];
+  T.forEach(t => items.push({ k: t.key, depth: lot[t.key].gx + lot[t.key].gy }));
+  Object.keys(OUT).forEach(k => items.push({ k, out: true, depth: OUT[k].gx + OUT[k].gy }));
+  for (let w = 1; w <= 7; w++) for (let c = 0; c < COLS[w - 1]; c++) for (let r = 0; r < 5; r++) if (!used.has(`${w}:${c}:${r}`)) items.push({ park: [lotX[w - 1] + c, WHY + r], depth: lotX[w - 1] + c + WHY + r, seed: w * 7 + c * 3 + r });
+  [[-3.1, 5.6], [-1.5, 5.6], [-1.3, .1], [-2.7, -.9], [-1.25, 2.9], [-2.9, 7.9], [-1.2, 7.95]].forEach((p, i) => items.push({ park: p, depth: p[0] + p[1], seed: i + 3 }));
+  items.sort((a, b) => a.depth - b.depth);
+  const NS = "http://www.w3.org/2000/svg";
+  items.forEach(it => {
+    const g = document.createElementNS(NS, "g");
+    if (it.park) { g.innerHTML = drawPark(...it.park, it.seed); g.setAttribute("pointer-events", "none"); }
+    else { g.setAttribute("class", "lot"); g.dataset.k = it.k; if (it.out) g.innerHTML = drawOutside(it.k); node[it.k] = g; }
+    lotsG.appendChild(g);
+  });
+  T.forEach(t => {
+    const a = document.createElementNS(NS, "a");
+    a.setAttribute("href", t.url); a.setAttribute("target", "_blank"); a.setAttribute("rel", "noopener");
+    a.setAttribute("class", "lab" + (t.critical ? " crit" : "")); a.dataset.k = t.key;
+    a.setAttribute("aria-label", `${t.key}: ${t.title}`);
+    labelsG.appendChild(a); labNode[t.key] = a;
+  });
+  const sp = document.createElementNS(NS, "g"); sp.setAttribute("pointer-events", "none");
+  sp.innerHTML = COLS.map((c, i) => { const [x, y] = P(avX[i] + AV / 2, Y0 + .1, 0); const n = T.filter(t => t.wave === i + 1).length; return `<line x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x)}" y2="${f1(y - 16)}" stroke="var(--ink)" stroke-width="1"/><rect x="${f1(x - 23)}" y="${f1(y - 28)}" width="46" height="13" rx="2.5" fill="#1d6b3a" stroke="#fff" stroke-width=".8"/><text x="${f1(x)}" y="${f1(y - 19)}" text-anchor="middle" font-size="6.6" font-weight="800" fill="#fff">WAVE ${i + 1} AVE</text><text x="${f1(x)}" y="${f1(y - 31)}" text-anchor="middle" font-size="5.6" font-weight="700" fill="var(--ink)">${n} plots</text>`; }).join("");
+  $("fx").before(sp);
+}
+
+// ---------- per-frame update ----------
+let states = {};
+function update() {
+  states = {};
+  T.forEach(t => {
+    const k = t.key, s = states[k] = stateAt(k), g = sig(k, s);
+    if (lastSig[k] !== g) { lastSig[k] = g; node[k].innerHTML = drawLot(k, s); labNode[k].innerHTML = drawLabel(k, s); }
+  });
+  drawFx(); drawBoard(); drawCtl();
+  if (sel) drawDetail();
+}
+
+function drawFx() {
+  let o = "";
+  // the SAMPLE hold tether
+  Object.entries(held).forEach(([k, h]) => {
+    if (!states[k].held) return;
+    const A = ctr(h.by), B = ctr(k), [mx, my] = P((A[0] + B[0]) / 2, A[1] - .28, 0);
+    o += `<polyline class="tether" points="${pts([[A[0] + .3, A[1] - .1, 3], [LIMIT, A[1] - .1, 3], [B[0] - .4, B[1] - .1, 5]])}"/>`;
+    o += `<g><rect x="${f1(mx - 50)}" y="${f1(my - 19)}" width="100" height="12" rx="6" fill="var(--held)"/><text x="${f1(mx)}" y="${f1(my - 10.6)}" text-anchor="middle" font-size="6.6" font-weight="800" fill="#fff">SAMPLE hold: ${k.split("-")[1]} waits on ${h.by.split("-")[1]}</text></g>`;
+  });
+  const focus = hov || sel;
+  lotsG.classList.toggle("dim", !!focus); labelsG.classList.toggle("dim", !!focus);
+  document.querySelectorAll(".hot").forEach(n => n.classList.remove("hot"));
+  if (focus) {
+    const ups = (by[focus]?.blockedBy) || [], downs = by[focus] ? kid[focus] : data.links.filter(l => l[0] === focus).map(l => l[1]);
+    [focus, ...ups, ...downs].forEach(k => { node[k]?.classList.add("hot"); labNode[k]?.classList.add("hot"); });
+    const seg = (a, b, cls, col) => { const p = pts(route(a, b)); return `<polyline class="halo" stroke="${col}" points="${p}"/><polyline class="${cls}" points="${p}"/>`; };
+    ups.forEach(u => o += seg(u, focus, "hot-in", "var(--in)"));
+    downs.forEach(dn => o += seg(focus, dn, "hot-out", "var(--out)"));
+    ups.forEach(u => { const [x, y] = P(...ctr(u), 0); const dn = by[u] ? states[u].stage === "shipped" : doneNow(u); o += `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="38" ry="19" fill="none" stroke="var(--in)" stroke-width="1.6" ${dn ? "" : 'stroke-dasharray="4 3"'}/>`; });
+    downs.forEach(u => { const [x, y] = P(...ctr(u), 0); o += `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="38" ry="19" fill="none" stroke="var(--out)" stroke-width="1.6" stroke-dasharray="1 3"/>`; });
+  }
+  fxG.innerHTML = o;
+  // fireworks when topped out
+  const doneAll = mode === "lapse" && tt >= END - 1e-9;
+  $("sky").innerHTML = doneAll ? [[430, 120, "#ffd95e"], [640, 70, "#ff6b9d"], [900, 150, "#60a5fa"], [760, 40, "#34d399"], [1050, 250, "#ffd95e"]].map(([x, y, c], i) => `<g class="fw" style="animation-delay:${i * .28}s">${Array.from({ length: 12 }, (_, j) => { const a = j * Math.PI / 6; return `<line x1="${x + 8 * Math.cos(a)}" y1="${y + 8 * Math.sin(a)}" x2="${f1(x + 34 * Math.cos(a))}" y2="${f1(y + 34 * Math.sin(a))}" stroke="${c}" stroke-width="2" stroke-linecap="round"/>`; }).join("")}</g>`).join("") : "";
+}
+
+const listKeys = (ks, n = 5) => ks.slice(0, n).map(k => link(k)).join(", ") + (ks.length > n ? ` +${ks.length - n}` : "");
+const R = `<span class="tag r">SAMPLE</span>`, SM = `<span class="tag s">SIMULATED</span>`;
+let lastBoard = "";
+function drawBoard() {
+  const g = st => T.filter(t => states[t.key].stage === st).map(t => t.key);
+  const blocked = g("blocked"), ready = g("ready").sort((a, b) => SCH.tail[b] - SCH.tail[a] || a.localeCompare(b));
+  const build_ = g("build"), settle = g("settle"), verify = g("verify"), approve = g("approve"), hand = g("handover"), shipped = g("shipped");
+  const heldK = Object.keys(held).filter(k => states[k].held);
+  const cr = build_.length, lapse = mode === "lapse";
+  const stuck = [], whose = [], next = [];
+  heldK.forEach(k => stuck.push(`<div>${link(k)} has a stop-work notice: it waits on ${link(held[k].by)}, a people agreement outside the city, still open. ${R}</div>`));
+  if (blocked.length - heldK.length > 0) stuck.push(`<div><b>${blocked.length - heldK.length}</b> fenced plots wait on supplier lots. ${lapse ? SM : R}</div>`);
+  approve.forEach(k => stuck.push(`<div>${link(k)} is built but dark: an inspector waits at the door${states[k].sim ? ` (${states[k].sim.since})` : ""}. ${SM}</div>`));
+  if (!stuck.length) stuck.push(`<div>Nothing. ${lapse ? SM : ""}</div>`);
+  if (approve.length) whose.push(`<div><b style="color:var(--c-approve)">A human</b>: approve ${listKeys(approve)}. ${SM}</div>`);
+  if (hand.length) whose.push(`<div><b style="color:var(--c-handover)">Morag</b>: merge queue, then /deploy ${listKeys(hand)}. ${SM}</div>`);
+  heldK.forEach(k => whose.push(`<div><b style="color:var(--held)">The Kettle Owners' Council</b>: agree ${link(held[k].by)}. ${R}</div>`));
+  const ag = [...build_, ...settle, ...verify];
+  if (ag.length) whose.push(`<div><b style="color:var(--c-build)">Agents</b>: ${build_.length ? "building " + listKeys(build_, 4) : ""}${settle.length ? `${build_.length ? "; " : ""}settling ${listKeys(settle, 3)}` : ""}${verify.length ? `; verifying ${listKeys(verify, 3)}` : ""}. ${SM}</div>`);
+  if (!whose.length) whose.push(lapse && shipped.length === T.length ? `<div>Nobody. The city is lit.</div>` : `<div><b>The factory</b>: ${ready.length} foundations are marked and no crane has started. ${R}</div>`);
+  if (ready.length) next.push(`<div>${listKeys(ready, 4)} <span style="color:var(--muted-foreground)">in crane order</span></div>`);
+  else next.push(`<div>${shipped.length === T.length ? "Nothing left to build." : "No marked foundation is waiting."}</div>`);
+  const html = `<h2><span>City hall notice board</span><span><span id="cranes">${[0, 1, 2, 3].map(i => `<i class="${i < cr ? "on" : ""}"></i>`).join("")}</span><span style="letter-spacing:0;text-transform:none;font-weight:600">${cr} of ${proj.maxParallel} cranes up</span></span></h2>
+  <div class="q"><b class="h" style="color:var(--held)">Stuck</b><div>${stuck.join("")}</div></div>
+  <div class="q"><b class="h" style="color:var(--c-approve)">Whose move</b><div>${whose.join("")}</div></div>
+  <div class="q"><b class="h" style="color:var(--c-ready)">Next up</b><div>${next.join("")}</div></div>
+  <div class="q"><b class="h" style="color:var(--gold)">Finish</b><div><b>${FINISH}</b> ${SM}</div>`;
+  if (html !== lastBoard) { $("board").innerHTML = lastBoard = html; }
+  const pct = shipped.length / T.length * 100;
+  $("finish").innerHTML = `<div class="l">${lapse && shipped.length === T.length ? "Topped out" : "Skyline complete"} ${SM}</div><div class="d">${FINISH}</div><div id="bar"><i style="width:${pct}%"></i></div><div class="s"><b>${shipped.length}</b> of ${T.length} buildings lit${lapse ? "" : ` · today: ${T.filter(t => t.statusCategory === "done").length} shipped ${R}`}</div>`;
+}
+function drawCtl() {
+  document.querySelectorAll("#ctl button[data-m]").forEach(b => b.classList.toggle("on", b.dataset.m === mode));
+  $("play").classList.toggle("on", mode === "lapse");
+  $("play").textContent = playing ? "Pause time-lapse (SIMULATED)" : mode === "lapse" && tt >= END - 1e-9 ? "Replay time-lapse (SIMULATED)" : "Play time-lapse (SIMULATED)";
+  if (mode === "lapse") {
+    $("date").textContent = fmtY(tt >= END - 1e-9 ? endDay(END) : startDay(tt));
+    $("tlnote").innerHTML = `SIMULATED projection, working day ${Math.min(Math.ceil(END), Math.floor(tt + 1e-9) + 1)} of ${Math.ceil(END)}. Each site's time is split across the stations for show; a crane is up only during Build.`;
+  } else {
+    $("date").textContent = fmtY(new Date(data.readAt));
+    $("tlnote").innerHTML = mode === "sim" ? "SAMPLE tracker state, plus 4 SIMULATED sites mid-process so you can see every construction stage." : "SAMPLE tracker state only: 9 marked foundations, 31 fenced plots, nothing started.";
+  }
+}
+
+// ---------- detail: zoom into one building ----------
+function drawDetail() {
+  const k = sel, t = by[k], o = outside[k], d = $("detail");
+  if (o) {
+    d.innerHTML = `<button class="x">Close</button><h3>Outside the city limits ${R}</h3><div class="key">${link(k)}</div><div class="ttl">${esc(o.title)}</div><div class="chips"><span class="chip">Tracker: ${esc(o.status)}</span><span class="chip">${o.type}</span></div>
+    <p style="font-size:12px;line-height:1.45">${o.statusCategory === "done" ? `Done. It supplies ${listKeys(data.links.filter(l => l[0] === k).map(l => l[1]))}, which no longer waits on it.` : `Still open. It is a people agreement, not code: no crane can build it. Until it is agreed, ${listKeys(data.links.filter(l => l[0] === k).map(l => l[1]))} keeps its stop-work notice.`}</p>`;
+    return;
+  }
+  const s = states[k], cur = s.station === "done" ? STN.length : s.station ? STI[s.station] : -1;
+  // elevation: one floor per station
+  const W = 236, Hh = 392, bx = 96, bw = 132, fh = 43, base = Hh - 20; let e = "";
+  e += `<rect x="${bx - 8}" y="${base}" width="${bw + 16}" height="6" fill="var(--slab)" stroke="var(--border)"/>`;
+  STN.forEach((st, i) => {
+    const y = base - (i + 1) * fh, passed = i < cur, here = i === cur, human = st.gate === "human";
+    e += `<rect x="${bx}" y="${y}" width="${bw}" height="${fh}" fill="${passed ? "light-dark(#f0b48a,#5a4636)" : here ? "light-dark(#ecece8,#3a4152)" : "none"}" stroke="${passed || here ? "var(--ink)" : "var(--muted-foreground)"}" stroke-width="${passed || here ? 1 : .8}" ${passed || here ? "" : 'stroke-dasharray="3 3"'} style="fill:${passed ? "light-dark(#f0b48a,#5a4636)" : here ? "light-dark(#ecece8,#3a4152)" : "none"}"/>`;
+    for (let j = 0; j < 4; j++) { const wx = bx + 12 + j * 29, lit = passed || (here && j === 3); e += `<rect x="${wx}" y="${y + 11}" width="19" height="22" rx="1.5" style="fill:${lit ? "var(--lit)" : passed || here ? "var(--glass)" : "none"}" stroke="${passed || here ? "var(--ink)" : "var(--muted-foreground)"}" stroke-width=".7" ${passed || here ? "" : 'stroke-dasharray="2 2"'} ${here && j === 3 ? 'class="pulse"' : ""}/>`; }
+    if (here) e += `<polygon points="${bx + 12 + 87 + 19},${y + 11} ${W},${y - 30 < 4 ? 4 : y - 30} ${W},${Math.min(Hh, y + 90)} ${bx + 12 + 87 + 19},${y + 33}" fill="var(--lit)" opacity=".22"/>`;
+    e += `<text x="${bx - 8}" y="${y + 18}" text-anchor="end" font-size="11" font-weight="${here ? 800 : 600}" fill="${here ? "var(--ink)" : passed ? "var(--ink)" : "var(--muted-foreground)"}">${st.name}${human ? " *" : ""}</text><text x="${bx - 8}" y="${y + 29}" text-anchor="end" font-size="7.8" fill="var(--muted-foreground)">${esc(st.who.replace(" (fresh session)", ""))}</text>`;
+    if (here && st.id === "verify") e += `<text x="${bx - 8}" y="${y + 39}" text-anchor="end" font-size="7.8" font-weight="800" fill="var(--c-verify)">round ${s.round} of max 3</text>`;
+  });
+  if (cur >= STN.length) e += `<line x1="${bx + bw - 14}" y1="${base - 8 * fh}" x2="${bx + bw - 14}" y2="${base - 8 * fh - 16}" stroke="var(--ink)"/><path d="M${bx + bw - 14},${base - 8 * fh - 16} l12,3.5 l-12,3.5z" fill="var(--gold)"/>`;
+  e += `<text x="${W - 4}" y="${Hh - 3}" text-anchor="end" font-size="7.8" fill="var(--muted-foreground)">floors = stations passed · * = a human gate</text>`;
+  // peek
+  let peek;
+  const gs = `<div class="m" style="margin-top:4px">Great Scott would draw the real session graph here (planned).</div>`;
+  if (s.sim) peek = `<div class="hd">PEEK THROUGH THE LIT WINDOW · SIMULATED</div><div><span class="m">station</span> ${STN[cur].name}${s.station === "verify" ? ` (round ${s.round} of max 3)` : ""}</div><div><span class="m">session</span> <span class="g">${esc(s.sim.session)}</span></div><div><span class="m">on site</span> ${esc(s.sim.since)}</div>${s.sim.branch ? `<div><span class="m">branch</span> ${esc(s.sim.branch)}</div>` : ""}${s.sim.pr ? `<div><span class="m">pr</span> ${esc(s.sim.pr)}</div>` : ""}<div style="margin-top:4px">&gt; ${esc(s.sim.detail)}</div>${gs}`;
+  else if (cur >= STN.length) peek = `<div class="hd">LIGHTS ON · SIMULATED</div><div>Every floor passed. Deployed ${fmt(endDay(SCH.E[k]))} in the projection.</div>`;
+  else if (cur > 0) peek = `<div class="hd">PEEK THROUGH THE LIT WINDOW · SIMULATED</div><div><span class="m">station</span> ${STN[cur].name}</div><div><span class="m">who</span> <span class="g">${esc(STN[cur].who)}</span></div><div style="margin-top:4px">&gt; ${esc(STN[cur].what)}</div><div class="m" style="margin-top:4px">Projected, not a real session.</div>`;
+  else if (s.held) peek = `<div class="hd" style="color:#f87171">STOP WORK · SAMPLE</div><div>No session. Picket line at the gate.</div><div style="margin-top:4px">&gt; ${esc(s.held.reason)}.</div><div class="m" style="margin-top:4px">Whose move: the people behind ${s.held.by}.</div>`;
+  else if (s.stage === "ready") peek = `<div class="hd" style="color:#7ee2a8">FOUNDATION MARKED${mode === "lapse" ? " · SIMULATED" : " · SAMPLE"}</div><div>No session yet. Every supplier lot is done; it starts when a crane is free.</div>`;
+  else peek = `<div class="hd" style="color:#9aa3b8">FENCED PLOT${mode === "lapse" ? " · SIMULATED" : " · SAMPLE"}</div><div>No session. Waiting on ${s.wait.length} supplier lot${s.wait.length > 1 ? "s" : ""}:</div><div>${s.wait.map(w => `<span class="g">${w}</span>`).join(", ")}</div>`;
+  const stDone = b => by[b] ? states[b].stage === "shipped" : doneNow(b);
+  const li = b => `<div><span class="dot" style="background:${stDone(b) ? "var(--c-shipped)" : "var(--c-blocked)"}"></span>${link(b)}${by[b] ? "" : " (outside)"} <span style="color:var(--muted-foreground)">${stDone(b) ? "done" : "not done"}</span></div>`;
+  d.innerHTML = `<button class="x">Close</button><h3>Site office · ${data.epics[t.epic].name} district · Wave ${t.wave} Ave${t.critical ? " · on the gold boulevard" : ""}</h3>
+  <div class="key">${link(k)}</div><div class="ttl">${esc(t.title)}</div>
+  <div class="chips"><span class="chip">Tracker: ${esc(t.status)} ${R}</span><span class="chip">${t.points} pt = ${t.points} floor${t.points > 1 ? "s" : ""} in the city</span><span class="chip"><span class="dot s-x" style="background:var(--c-${s.held ? "held" : s.stage});${s.held ? "background:var(--held)" : ""}"></span>${STAGE_NAME[s.stage].split(":")[0]}${s.sim || mode === "lapse" ? " " + SM : ""}</span></div>
+  <div class="row"><svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}">${e}</svg><div id="peek">${peek}</div></div>
+  <div class="cols"><div><h4>Supplier lots (must finish first)</h4>${t.blockedBy.length ? t.blockedBy.map(li).join("") : "<div>None: it can start any time.</div>"}</div><div><h4>Supplies power to</h4>${kid[k].length ? kid[k].map(li).join("") : "<div>Nothing downstream.</div>"}</div></div>
+  <div class="crit"><h4>Acceptance criteria (${t.criteria.length}) ${R}</h4><ul>${t.criteria.slice(0, 2).map(c => `<li>${esc(c)}</li>`).join("")}</ul>${t.criteria.length > 2 ? `<div>+${t.criteria.length - 2} more in the tracker</div>` : ""}</div>
+  <div class="crit" style="margin-top:5px">${SM} Projection: crane arrives ${fmt(startDay(SCH.S[k]))}, lights on ${fmt(endDay(SCH.E[k]))}.</div>`;
+}
+
+// ---------- camera ----------
+const svg = $("city"); let vb = [0, 0, 1400, 788], camRaf = 0;
+function camTo(target) {
+  cancelAnimationFrame(camRaf);
+  if (RM) { vb = target; svg.setAttribute("viewBox", vb.join(" ")); return; }
+  const from = [...vb], t0 = performance.now();
+  const step = now => { const u = Math.min(1, (now - t0) / 520), e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; vb = from.map((v, i) => v + (target[i] - v) * e); svg.setAttribute("viewBox", vb.map(f1).join(" ")); if (u < 1) camRaf = requestAnimationFrame(step); };
+  camRaf = requestAnimationFrame(step);
+}
+function select(k) {
+  sel = k;
+  document.querySelectorAll(".lot.sel").forEach(n => n.classList.remove("sel"));
+  const show = !!k;
+  $("detail").style.display = show ? "block" : "none";
+  $("board").style.display = show ? "none" : ""; $("finish").style.display = show ? "none" : "";
+  if (k) {
+    node[k].classList.add("sel");
+    const [cx, cy] = P(...ctr(k), (by[k]?.points || 1) * FH / 2), z = 2.1, w = 1400 / z, h = 788 / z;
+    camTo([cx - w * .36, cy - h * .52, w, h]);
+  } else camTo([0, 0, 1400, 788]);
+  update();
+}
+
+// ---------- events ----------
+const tip = $("tip"), stageEl = $("stage"); let scale = 1;
+function fit() { scale = Math.min(innerWidth / 1400, innerHeight / 788); stageEl.style.transform = `translate(-50%,-50%) scale(${scale})`; }
+addEventListener("resize", fit); fit();
+svg.addEventListener("mousemove", ev => {
+  const k = ev.target.closest("[data-k]")?.dataset.k || null;
+  if (k !== hov) { hov = k; drawFx(); }
+  if (!k) { tip.style.display = "none"; return; }
+  const t = by[k], o = outside[k], s = t && states[k];
+  tip.innerHTML = t ? `<b>${k}</b> · ${t.points} pt · wave ${t.wave} · ${data.epics[t.epic].name}<br>${esc(t.title)}<br><span style="color:var(--c-${s.held ? "blocked" : s.stage});font-weight:700">${s.held ? "Stop-work notice: held by " + s.held.by + " (SAMPLE)" : STAGE_NAME[s.stage]}${s.sim || mode === "lapse" ? " (SIMULATED)" : s.held ? "" : " (SAMPLE)"}</span>${s.wait.length && !s.held ? `<br>waiting on ${s.wait.join(", ")}` : ""}<br><span style="color:var(--in)">${t.blockedBy.length} supplier${t.blockedBy.length === 1 ? "" : "s"} in</span> · <span style="color:var(--out)">supplies ${kid[k].length}</span> · click to zoom in`
+    : `<b>${k}</b> · outside both epics (SAMPLE)<br>${esc(o.title)}<br><b>Tracker: ${esc(o.status)}</b>`;
+  tip.style.display = "block";
+});
+svg.addEventListener("mouseleave", () => { hov = null; tip.style.display = "none"; drawFx(); });
+svg.addEventListener("click", ev => {
+  const lab = ev.target.closest("a.lab");
+  if (lab && (ev.metaKey || ev.ctrlKey || ev.shiftKey)) return; // let the tracker link open
+  const k = ev.target.closest("[data-k]")?.dataset.k;
+  if (ev.target.closest("a") && !lab) return;
+  if (lab) ev.preventDefault();
+  select(k && k !== sel ? k : null);
+});
+$("detail").addEventListener("click", ev => { if (ev.target.closest(".x")) select(null); });
+addEventListener("keydown", ev => { if (ev.key === "Escape" && sel) select(null); });
+
+const tl = $("tl"); tl.max = END; $("e0").textContent = fmt(D(proj.start)); $("e1").textContent = fmt(endDay(END));
+let last = 0, stepTimer = 0;
+function stop() { playing = false; clearInterval(stepTimer); }
+function frame(now) {
+  if (!playing) return;
+  tt = Math.min(END, tt + (now - last) / 1000 * (END / 26)); last = now; tl.value = tt; update();
+  if (tt >= END) { stop(); update(); return; }
+  requestAnimationFrame(frame);
+}
+$("play").addEventListener("click", () => {
+  if (playing) { stop(); update(); return; }
+  if (mode !== "lapse" || tt >= END - 1e-9) tt = 0;
+  mode = "lapse"; playing = true; tl.value = tt;
+  if (RM) { update(); stepTimer = setInterval(() => { tt = Math.min(END, tt + .5); tl.value = tt; if (tt >= END) stop(); update(); }, 600); }
+  else { last = performance.now(); requestAnimationFrame(frame); update(); }
+});
+tl.addEventListener("input", () => { stop(); mode = "lapse"; tt = +tl.value; update(); });
+document.querySelectorAll("#ctl button[data-m]").forEach(b => b.addEventListener("click", () => { stop(); mode = b.dataset.m; tt = 0; tl.value = 0; update(); }));
+
+// ---------- static chrome ----------
+const statuses = [...new Set(T.map(t => t.status))];
+const readAt = new Date(data.readAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
+$("realnote").textContent = statuses.length === 1 ? `SAMPLE · made-up data: all ${T.length} are "${statuses[0]}" in the sample tracker (${data.counts.ready} ready, ${data.counts.blocked} blocked), as of ${readAt}` : `SAMPLE · made-up data: ${T.length} tickets, as of ${readAt}`;
+$("simnote").textContent = "SIMULATED: 4 sites mid-process, the time-lapse and every date";
+$("legend").innerHTML = [["blocked", "Fenced plot: blocked"], ["ready", "Marked foundation: ready"], ["build", "Scaffold + crane: Build"], ["settle", "Hazard tape: Settle"], ["verify", "Blue tape: Verify"], ["approve", "Inspector at door: Approve"], ["handover", "Ribbon: Merge, Deploy"], ["shipped", "Finished and lit: shipped"]].map(([c, n]) => `<div><i style="background:var(--c-${c})"></i>${n}</div>`).join("") + `<div class="wide">Floors = story points. Hover a lot: <b style="color:var(--in)">supplier lines in</b>, <b style="color:var(--out)">supplied lots out</b>. Click to zoom into the site.</div><div class="wide"><b style="color:var(--gold)">Gold boulevard</b> = the longest chain by ticket count (${data.criticalPath.length} lots, ${critPts} pt). By points, the chains ending at ${heavy.map(k => link(k, k.split("-")[1])).join(", ")} are longer: ${maxPts} pt.</div><div class="wide">${SM} projection: ${proj.daysPerPoint} working day per point, at most ${proj.maxParallel} builders at once, from ${fmt(D(proj.start))}, weekdays only. It assumes ${Object.values(held)[0].by} is agreed by then.</div>`;
+
+build(); update();
+</script>
+<div id="kc-sample" role="note">Sample data: Kettle Cloud is made up.</div></body>
+</html>

@@ -1,0 +1,1509 @@
+{
+ "feature": "Kettle Cloud Brew Scheduler",
+ "jql": "parent in (KTL-100, KTL-90)",
+ "readAt": "2027-01-01T16:00:00.000Z",
+ "site": "https://tracker.kettle.example",
+ "criticalPath": [
+  "KTL-133",
+  "KTL-115",
+  "KTL-121",
+  "KTL-125",
+  "KTL-139",
+  "KTL-117",
+  "KTL-118"
+ ],
+ "warnings": [
+  "KTL-77, outside the feature, isn't done and holds up KTL-119"
+ ],
+ "counts": {
+  "done": 0,
+  "needs-you": 0,
+  "in-review": 0,
+  "building": 0,
+  "ready": 9,
+  "blocked": 31
+ },
+ "outside": [
+  {
+   "key": "KTL-64",
+   "title": "Firmware 4.1 reports how much water is in the kettle",
+   "status": "Done",
+   "statusCategory": "done",
+   "url": "https://tracker.kettle.example/browse/KTL-64",
+   "type": "Story"
+  },
+  {
+   "key": "KTL-77",
+   "title": "The Kettle Owners' Council agrees what 'builder's tea' means",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-77",
+   "type": "Story"
+  }
+ ],
+ "epics": {
+  "KTL-100": {
+   "name": "Scheduler",
+   "url": "https://tracker.kettle.example/browse/KTL-100"
+  },
+  "KTL-90": {
+   "name": "Voice",
+   "url": "https://tracker.kettle.example/browse/KTL-90"
+  }
+ },
+ "tickets": [
+  {
+   "key": "KTL-101",
+   "tprd": "T1",
+   "title": "The Schedules tab lets members plan the week's brews",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-101",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 4,
+   "critical": false,
+   "blockedBy": [
+    "KTL-115",
+    "KTL-116",
+    "KTL-121"
+   ],
+   "blocks": [
+    "KTL-102",
+    "KTL-126",
+    "KTL-130"
+   ],
+   "waitingOn": [
+    "KTL-115",
+    "KTL-116",
+    "KTL-121"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "A member plans a brew by dragging it onto the week view",
+    "Tapping a brew opens it for editing, and long-pressing skips it once",
+    "Only the household owner can remove somebody else's brew"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-102",
+   "tprd": "T2",
+   "title": "Households can plan a brew out loud",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-102",
+   "epic": "KTL-90",
+   "points": 5,
+   "wave": 6,
+   "critical": false,
+   "blockedBy": [
+    "KTL-101",
+    "KTL-104",
+    "KTL-123",
+    "KTL-130"
+   ],
+   "blocks": [
+    "KTL-109",
+    "KTL-132"
+   ],
+   "waitingOn": [
+    "KTL-101",
+    "KTL-104",
+    "KTL-123",
+    "KTL-130"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "'Strong tea at seven tomorrow' plans the right brew for whoever said it",
+    "The skill reads the brew back before saving it",
+    "A brew planned by voice shows up in the week view at once"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-103",
+   "tprd": "T3",
+   "title": "The kettle's display shows a little clock when a brew is planned",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-103",
+   "epic": "KTL-100",
+   "points": 1,
+   "wave": 1,
+   "critical": false,
+   "blockedBy": [],
+   "blocks": [],
+   "waitingOn": [],
+   "state": "ready",
+   "criteria": [
+    "The clock appears within 5 seconds of planning a brew in the app"
+   ],
+   "size": "XS"
+  },
+  {
+   "key": "KTL-104",
+   "tprd": "T4",
+   "title": "The voice skill knows a household's kettles apart",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-104",
+   "epic": "KTL-90",
+   "points": 5,
+   "wave": 2,
+   "critical": false,
+   "blockedBy": [
+    "KTL-133",
+    "KTL-136"
+   ],
+   "blocks": [
+    "KTL-102",
+    "KTL-122",
+    "KTL-123"
+   ],
+   "waitingOn": [
+    "KTL-133",
+    "KTL-136"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "Each kettle answers to its nickname, such as 'the big one' or 'Gran's'",
+    "In a home with one kettle the skill never asks which one"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-105",
+   "tprd": "T5",
+   "title": "Kettles won't boil dry",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-105",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 1,
+   "critical": false,
+   "blockedBy": [],
+   "blocks": [
+    "KTL-139"
+   ],
+   "waitingOn": [],
+   "state": "ready",
+   "criteria": [
+    "With under 250 ml inside, the kettle refuses and blinks amber",
+    "Each refusal is reported to Kettle Cloud along with the water level"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-106",
+   "tprd": "T6",
+   "title": "The night before a planned brew, a nearly empty kettle asks for a top-up",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-106",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 5,
+   "critical": false,
+   "blockedBy": [
+    "KTL-112",
+    "KTL-125"
+   ],
+   "blocks": [
+    "KTL-110"
+   ],
+   "waitingOn": [
+    "KTL-112",
+    "KTL-125"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "At 21:00 the household hears if tomorrow's first brew needs more water",
+    "The message says how many mugs the water in the kettle will make"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-107",
+   "tprd": "T7",
+   "title": "Boil history shows the last 30 days for each kettle",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-107",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 3,
+   "critical": false,
+   "blockedBy": [
+    "KTL-108"
+   ],
+   "blocks": [],
+   "waitingOn": [
+    "KTL-108"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "The history lists every boil with its time and temperature",
+    "Hiding a day removes it from the leaderboard but not from the history"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-108",
+   "tprd": "T8",
+   "title": "Kettles tell Kettle Cloud each time they boil",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-108",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 2,
+   "critical": false,
+   "blockedBy": [
+    "KTL-133"
+   ],
+   "blocks": [
+    "KTL-107",
+    "KTL-125",
+    "KTL-127"
+   ],
+   "waitingOn": [
+    "KTL-133"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "Each boil arrives with the kettle's own clock time and the temperature it reached",
+    "A kettle that was offline sends its boils when it reconnects, oldest first"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-109",
+   "tprd": "T9",
+   "title": "The voice skill understands regional words for tea",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-109",
+   "epic": "KTL-90",
+   "points": 3,
+   "wave": 7,
+   "critical": false,
+   "blockedBy": [
+    "KTL-102"
+   ],
+   "blocks": [],
+   "waitingOn": [
+    "KTL-102"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "'A brew', 'a cuppa' and 'a cup of char' all plan tea",
+    "Asking it for coffee gets a polite, slightly wounded refusal"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-110",
+   "tprd": "T10",
+   "title": "Holiday mode warns about a kettle left full",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-110",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 7,
+   "critical": false,
+   "blockedBy": [
+    "KTL-106",
+    "KTL-117"
+   ],
+   "blocks": [],
+   "waitingOn": [
+    "KTL-106",
+    "KTL-117"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "Starting holiday mode with water in any kettle suggests emptying it",
+    "The warning can be turned off for good, kettle by kettle"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-111",
+   "tprd": "T11",
+   "title": "A setup guide takes a new household to its first planned brew",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-111",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 6,
+   "critical": false,
+   "blockedBy": [
+    "KTL-126",
+    "KTL-134"
+   ],
+   "blocks": [
+    "KTL-124"
+   ],
+   "waitingOn": [
+    "KTL-126",
+    "KTL-134"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "In usability sessions a new household plans a working morning brew in under 3 minutes",
+    "Anyone can skip the guide and find it again under Settings"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-112",
+   "tprd": "T12",
+   "title": "Low-water alerts nudge the household to refill",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-112",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 4,
+   "critical": false,
+   "blockedBy": [
+    "KTL-127",
+    "KTL-140",
+    "KTL-64"
+   ],
+   "blocks": [
+    "KTL-106",
+    "KTL-129"
+   ],
+   "waitingOn": [
+    "KTL-127",
+    "KTL-140"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "An alert goes out when there's less than one mug's worth left",
+    "No alert is sent between 22:00 and 07:00"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-113",
+   "tprd": "T13",
+   "title": "The app says 'Brew Scheduler' everywhere, never 'Timer'",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-113",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 1,
+   "critical": false,
+   "blockedBy": [],
+   "blocks": [],
+   "waitingOn": [],
+   "state": "ready",
+   "criteria": [
+    "No screen, email or notification still says 'Timer'"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-114",
+   "tprd": "T14",
+   "title": "A descale reminder can be put off once, for a week",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-114",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 5,
+   "critical": false,
+   "blockedBy": [
+    "KTL-131"
+   ],
+   "blocks": [],
+   "waitingOn": [
+    "KTL-131"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "A put-off reminder returns after 7 days and can't be put off again",
+    "The leaderboard shows a small sad kettle beside whoever put it off"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-115",
+   "tprd": "T15",
+   "title": "Brew schedules are saved in Kettle Cloud, one set per kettle",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-115",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 2,
+   "critical": true,
+   "blockedBy": [
+    "KTL-133"
+   ],
+   "blocks": [
+    "KTL-101",
+    "KTL-121",
+    "KTL-123"
+   ],
+   "waitingOn": [
+    "KTL-133"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "A schedule has a time of day, a set of weekdays and a kettle",
+    "Two brews on one kettle must be at least 10 minutes apart"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-116",
+   "tprd": "T16",
+   "title": "A household has members, and every member has a favourite mug",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-116",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 1,
+   "critical": false,
+   "blockedBy": [],
+   "blocks": [
+    "KTL-101",
+    "KTL-121",
+    "KTL-123",
+    "KTL-127"
+   ],
+   "waitingOn": [],
+   "state": "ready",
+   "criteria": [
+    "A household owner can invite up to 8 members",
+    "Each member picks a name, an avatar and a mug size",
+    "Leaving a household keeps your own brew history but takes you off its leaderboard"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-117",
+   "tprd": "T17",
+   "title": "Holiday mode pauses every brew until somebody is home",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-117",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 6,
+   "critical": true,
+   "blockedBy": [
+    "KTL-139"
+   ],
+   "blocks": [
+    "KTL-110",
+    "KTL-118"
+   ],
+   "waitingOn": [
+    "KTL-139"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "Holiday mode has an end date, and brews start again the morning after it",
+    "Switching the kettle on by hand ends holiday mode early"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-118",
+   "tprd": "T18",
+   "title": "Next brew, and whose it is, sits on top of the home screen",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-118",
+   "epic": "KTL-100",
+   "points": 1,
+   "wave": 7,
+   "critical": true,
+   "blockedBy": [
+    "KTL-117",
+    "KTL-130"
+   ],
+   "blocks": [],
+   "waitingOn": [
+    "KTL-117",
+    "KTL-130"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "The card shows time, member and preset, and counts down during the final hour"
+   ],
+   "size": "XS"
+  },
+  {
+   "key": "KTL-119",
+   "tprd": "T19",
+   "title": "The builder's tea preset brews to an agreed strength",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-119",
+   "epic": "KTL-100",
+   "points": 1,
+   "wave": 1,
+   "critical": false,
+   "blockedBy": [
+    "KTL-77"
+   ],
+   "blocks": [],
+   "waitingOn": [
+    "KTL-77"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "The preset uses the steep time the Kettle Owners' Council settled on",
+    "Its description quotes the Council's definition word for word"
+   ],
+   "size": "XS"
+  },
+  {
+   "key": "KTL-120",
+   "tprd": "T20",
+   "title": "Keep-warm switches itself off after two hours",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-120",
+   "epic": "KTL-100",
+   "points": 1,
+   "wave": 1,
+   "critical": false,
+   "blockedBy": [],
+   "blocks": [
+    "KTL-128"
+   ],
+   "waitingOn": [],
+   "state": "ready",
+   "criteria": [
+    "After 120 minutes of keep-warm the kettle turns off",
+    "Households may shorten the limit but never lengthen it"
+   ],
+   "size": "XS"
+  },
+  {
+   "key": "KTL-121",
+   "tprd": "T21",
+   "title": "Every planned brew names a member and a preset",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-121",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 3,
+   "critical": true,
+   "blockedBy": [
+    "KTL-115",
+    "KTL-116",
+    "KTL-134"
+   ],
+   "blocks": [
+    "KTL-101",
+    "KTL-125"
+   ],
+   "waitingOn": [
+    "KTL-115",
+    "KTL-116",
+    "KTL-134"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "A brew planned without a member belongs to whoever planned it",
+    "Deleting a preset moves its brews to 'normal' and tells their members"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-122",
+   "tprd": "T22",
+   "title": "Households connect the voice skill to Kettle Cloud",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-122",
+   "epic": "KTL-90",
+   "points": 3,
+   "wave": 3,
+   "critical": false,
+   "blockedBy": [
+    "KTL-104"
+   ],
+   "blocks": [
+    "KTL-123"
+   ],
+   "waitingOn": [
+    "KTL-104"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "Connecting takes one sign-in and one tap",
+    "Disconnecting in the app silences the skill within a minute"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-123",
+   "tprd": "T23",
+   "title": "'Is the kettle on?' gets a spoken answer",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-123",
+   "epic": "KTL-90",
+   "points": 5,
+   "wave": 4,
+   "critical": false,
+   "blockedBy": [
+    "KTL-104",
+    "KTL-115",
+    "KTL-116",
+    "KTL-122"
+   ],
+   "blocks": [
+    "KTL-102"
+   ],
+   "waitingOn": [
+    "KTL-104",
+    "KTL-115",
+    "KTL-116",
+    "KTL-122"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "The answer says boiling, keeping warm or off, and roughly how many mugs are left",
+    "After 22:00 the skill whispers",
+    "'When's my next brew?' answers from the speaker's own plans"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-124",
+   "tprd": "T24",
+   "title": "A printable fridge-magnet version of the setup guide",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-124",
+   "epic": "KTL-100",
+   "points": 1,
+   "wave": 7,
+   "critical": false,
+   "blockedBy": [
+    "KTL-111"
+   ],
+   "blocks": [],
+   "waitingOn": [
+    "KTL-111"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "The magnet fits A6 and carries a QR code back to the guide"
+   ],
+   "size": "XS"
+  },
+  {
+   "key": "KTL-125",
+   "tprd": "T25",
+   "title": "The kettle brews at the planned time, to the chosen preset",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-125",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 4,
+   "critical": true,
+   "blockedBy": [
+    "KTL-108",
+    "KTL-121",
+    "KTL-134"
+   ],
+   "blocks": [
+    "KTL-106",
+    "KTL-126",
+    "KTL-129",
+    "KTL-139"
+   ],
+   "waitingOn": [
+    "KTL-108",
+    "KTL-121",
+    "KTL-134"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "The water reaches the preset's temperature within a minute of the planned time",
+    "Two brews due together on one kettle run in the order they were planned"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-126",
+   "tprd": "T26",
+   "title": "A 'test brew' button tries a plan straight away",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-126",
+   "epic": "KTL-100",
+   "points": 1,
+   "wave": 5,
+   "critical": false,
+   "blockedBy": [
+    "KTL-101",
+    "KTL-125"
+   ],
+   "blocks": [
+    "KTL-111"
+   ],
+   "waitingOn": [
+    "KTL-101",
+    "KTL-125"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "'Test brew' boils the kettle now with that brew's preset"
+   ],
+   "size": "XS"
+  },
+  {
+   "key": "KTL-127",
+   "tprd": "T27",
+   "title": "Each boil is credited to a household and, when we can tell, a member",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-127",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 3,
+   "critical": false,
+   "blockedBy": [
+    "KTL-108",
+    "KTL-116"
+   ],
+   "blocks": [
+    "KTL-112",
+    "KTL-131",
+    "KTL-135"
+   ],
+   "waitingOn": [
+    "KTL-108",
+    "KTL-116"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "A planned brew is credited to the member it was planned for",
+    "An unplanned boil goes to whoever last touched the kettle in the app within 10 minutes, or else to 'Someone'"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-128",
+   "tprd": "T28",
+   "title": "Kettles say when they have kept water warm for an hour",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-128",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 2,
+   "critical": false,
+   "blockedBy": [
+    "KTL-120"
+   ],
+   "blocks": [
+    "KTL-135"
+   ],
+   "waitingOn": [
+    "KTL-120"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "A keep-warm notice goes out at 60 minutes and again at 120"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-129",
+   "tprd": "T29",
+   "title": "A household leaderboard ranks members by brews made, descales done and refills",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-129",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 5,
+   "critical": false,
+   "blockedBy": [
+    "KTL-112",
+    "KTL-125",
+    "KTL-131",
+    "KTL-135"
+   ],
+   "blocks": [],
+   "waitingOn": [
+    "KTL-112",
+    "KTL-125",
+    "KTL-131",
+    "KTL-135"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "The board starts afresh every Monday at 06:00",
+    "A descale scores 10, a refill 2 and a brew 1",
+    "Ties go to whoever made the most tea for other people"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-130",
+   "tprd": "T30",
+   "title": "Brews can repeat on weekdays, weekends or chosen days",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-130",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 5,
+   "critical": false,
+   "blockedBy": [
+    "KTL-101"
+   ],
+   "blocks": [
+    "KTL-102",
+    "KTL-118"
+   ],
+   "waitingOn": [
+    "KTL-101"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "A repeating brew shows its pattern under its time",
+    "Changing one morning's brew asks: just this morning, or every week?"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-131",
+   "tprd": "T31",
+   "title": "Descale reminders arrive every 300 boils, sooner where the water is hard",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-131",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 4,
+   "critical": false,
+   "blockedBy": [
+    "KTL-127",
+    "KTL-140"
+   ],
+   "blocks": [
+    "KTL-114",
+    "KTL-129",
+    "KTL-138"
+   ],
+   "waitingOn": [
+    "KTL-127",
+    "KTL-140"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "Tapping 'Descaled it' starts the count again",
+    "Households in hard-water postcodes hear after 200 boils"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-132",
+   "tprd": "T32",
+   "title": "The voice skill's store page shows example phrases",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-132",
+   "epic": "KTL-90",
+   "points": 3,
+   "wave": 7,
+   "critical": false,
+   "blockedBy": [
+    "KTL-102"
+   ],
+   "blocks": [],
+   "waitingOn": [
+    "KTL-102"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "Six example phrases and a 30-second demo clip are on it"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-133",
+   "tprd": "T33",
+   "title": "Firmware 4.2 gives every kettle a real clock, rolled out a fifth of the fleet at a time",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-133",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 1,
+   "critical": true,
+   "blockedBy": [],
+   "blocks": [
+    "KTL-104",
+    "KTL-108",
+    "KTL-115"
+   ],
+   "waitingOn": [],
+   "state": "ready",
+   "criteria": [
+    "Each stage waits a day and halts itself if more than 1 kettle in 500 fails to update",
+    "A kettle unplugged overnight still knows the time when it is plugged back in"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-134",
+   "tprd": "T34",
+   "title": "A preset library: weak, normal, strong and builder's",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-134",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 1,
+   "critical": false,
+   "blockedBy": [],
+   "blocks": [
+    "KTL-111",
+    "KTL-121",
+    "KTL-125"
+   ],
+   "waitingOn": [],
+   "state": "ready",
+   "criteria": [
+    "Each preset sets a water temperature and a steep time",
+    "Members can save up to 5 presets of their own"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-135",
+   "tprd": "T35",
+   "title": "A 'someone left the kettle on' alert goes to the whole household",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-135",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 4,
+   "critical": false,
+   "blockedBy": [
+    "KTL-127",
+    "KTL-128",
+    "KTL-140"
+   ],
+   "blocks": [
+    "KTL-129"
+   ],
+   "waitingOn": [
+    "KTL-127",
+    "KTL-128",
+    "KTL-140"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "The alert names the kettle and how long it has been keeping warm",
+    "Anyone in the household can switch the kettle off from the alert",
+    "Each hour of keep-warm sends one alert at most"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-136",
+   "tprd": "T36",
+   "title": "The skill's wake phrases are tried in twelve real homes",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-136",
+   "epic": "KTL-90",
+   "points": 3,
+   "wave": 1,
+   "critical": false,
+   "blockedBy": [],
+   "blocks": [
+    "KTL-104"
+   ],
+   "waitingOn": [],
+   "state": "ready",
+   "criteria": [
+    "The write-up lists every phrase that misfired",
+    "At least four of the homes are north of Birmingham"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-137",
+   "tprd": "T37",
+   "title": "Customer care can see why a household's brew didn't happen",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-137",
+   "epic": "KTL-100",
+   "points": 1,
+   "wave": 6,
+   "critical": false,
+   "blockedBy": [
+    "KTL-139"
+   ],
+   "blocks": [],
+   "waitingOn": [
+    "KTL-139"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "The care console lists a household's last 20 missed brews with the reason for each"
+   ],
+   "size": "XS"
+  },
+  {
+   "key": "KTL-138",
+   "tprd": "T38",
+   "title": "Descale reminders cover the travel kettle too",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-138",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 5,
+   "critical": false,
+   "blockedBy": [
+    "KTL-131"
+   ],
+   "blocks": [],
+   "waitingOn": [
+    "KTL-131"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "The travel kettle counts its own boils toward its own reminder",
+    "Each reminder says which kettle it means"
+   ],
+   "size": "S"
+  },
+  {
+   "key": "KTL-139",
+   "tprd": "T39",
+   "title": "When a planned brew can't happen, the household hears why",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-139",
+   "epic": "KTL-100",
+   "points": 5,
+   "wave": 5,
+   "critical": true,
+   "blockedBy": [
+    "KTL-105",
+    "KTL-125"
+   ],
+   "blocks": [
+    "KTL-117",
+    "KTL-137"
+   ],
+   "waitingOn": [
+    "KTL-105",
+    "KTL-125"
+   ],
+   "state": "blocked",
+   "criteria": [
+    "An empty kettle, an unplugged kettle and a kettle that's already boiling each get their own message",
+    "The message offers 'Try in 5 minutes'"
+   ],
+   "size": "M"
+  },
+  {
+   "key": "KTL-140",
+   "tprd": "T40",
+   "title": "Kettle notifications share one tone of voice and one icon set",
+   "status": "Ready for Development",
+   "statusCategory": "new",
+   "url": "https://tracker.kettle.example/browse/KTL-140",
+   "epic": "KTL-100",
+   "points": 3,
+   "wave": 1,
+   "critical": false,
+   "blockedBy": [],
+   "blocks": [
+    "KTL-112",
+    "KTL-131",
+    "KTL-135"
+   ],
+   "waitingOn": [],
+   "state": "ready",
+   "criteria": [
+    "Every notification takes its wording from the copy deck",
+    "Each kind of notification has its own icon, and none of them is a teapot emoji"
+   ],
+   "size": "S"
+  }
+ ],
+ "links": [
+  [
+   "KTL-102",
+   "KTL-109"
+  ],
+  [
+   "KTL-102",
+   "KTL-132"
+  ],
+  [
+   "KTL-136",
+   "KTL-104"
+  ],
+  [
+   "KTL-101",
+   "KTL-102"
+  ],
+  [
+   "KTL-130",
+   "KTL-102"
+  ],
+  [
+   "KTL-104",
+   "KTL-102"
+  ],
+  [
+   "KTL-123",
+   "KTL-102"
+  ],
+  [
+   "KTL-115",
+   "KTL-123"
+  ],
+  [
+   "KTL-116",
+   "KTL-123"
+  ],
+  [
+   "KTL-104",
+   "KTL-123"
+  ],
+  [
+   "KTL-122",
+   "KTL-123"
+  ],
+  [
+   "KTL-104",
+   "KTL-122"
+  ],
+  [
+   "KTL-133",
+   "KTL-104"
+  ],
+  [
+   "KTL-120",
+   "KTL-128"
+  ],
+  [
+   "KTL-139",
+   "KTL-137"
+  ],
+  [
+   "KTL-131",
+   "KTL-114"
+  ],
+  [
+   "KTL-117",
+   "KTL-110"
+  ],
+  [
+   "KTL-106",
+   "KTL-110"
+  ],
+  [
+   "KTL-131",
+   "KTL-138"
+  ],
+  [
+   "KTL-111",
+   "KTL-124"
+  ],
+  [
+   "KTL-134",
+   "KTL-111"
+  ],
+  [
+   "KTL-126",
+   "KTL-111"
+  ],
+  [
+   "KTL-131",
+   "KTL-129"
+  ],
+  [
+   "KTL-135",
+   "KTL-129"
+  ],
+  [
+   "KTL-112",
+   "KTL-129"
+  ],
+  [
+   "KTL-125",
+   "KTL-129"
+  ],
+  [
+   "KTL-117",
+   "KTL-118"
+  ],
+  [
+   "KTL-130",
+   "KTL-118"
+  ],
+  [
+   "KTL-101",
+   "KTL-130"
+  ],
+  [
+   "KTL-112",
+   "KTL-106"
+  ],
+  [
+   "KTL-125",
+   "KTL-106"
+  ],
+  [
+   "KTL-101",
+   "KTL-126"
+  ],
+  [
+   "KTL-125",
+   "KTL-126"
+  ],
+  [
+   "KTL-139",
+   "KTL-117"
+  ],
+  [
+   "KTL-125",
+   "KTL-139"
+  ],
+  [
+   "KTL-108",
+   "KTL-125"
+  ],
+  [
+   "KTL-105",
+   "KTL-139"
+  ],
+  [
+   "KTL-134",
+   "KTL-125"
+  ],
+  [
+   "KTL-121",
+   "KTL-125"
+  ],
+  [
+   "KTL-140",
+   "KTL-112"
+  ],
+  [
+   "KTL-127",
+   "KTL-112"
+  ],
+  [
+   "KTL-64",
+   "KTL-112"
+  ],
+  [
+   "KTL-140",
+   "KTL-135"
+  ],
+  [
+   "KTL-128",
+   "KTL-135"
+  ],
+  [
+   "KTL-127",
+   "KTL-135"
+  ],
+  [
+   "KTL-140",
+   "KTL-131"
+  ],
+  [
+   "KTL-127",
+   "KTL-131"
+  ],
+  [
+   "KTL-108",
+   "KTL-127"
+  ],
+  [
+   "KTL-116",
+   "KTL-127"
+  ],
+  [
+   "KTL-121",
+   "KTL-101"
+  ],
+  [
+   "KTL-116",
+   "KTL-121"
+  ],
+  [
+   "KTL-134",
+   "KTL-121"
+  ],
+  [
+   "KTL-115",
+   "KTL-121"
+  ],
+  [
+   "KTL-116",
+   "KTL-101"
+  ],
+  [
+   "KTL-115",
+   "KTL-101"
+  ],
+  [
+   "KTL-133",
+   "KTL-115"
+  ],
+  [
+   "KTL-77",
+   "KTL-119"
+  ],
+  [
+   "KTL-108",
+   "KTL-107"
+  ],
+  [
+   "KTL-133",
+   "KTL-108"
+  ]
+ ],
+ "stations": [
+  {
+   "id": "ready",
+   "name": "Ready",
+   "who": "Tracker",
+   "gate": "auto",
+   "what": "Ticket in the tracker with signed criteria; every blocker settled"
+  },
+  {
+   "id": "build",
+   "name": "Build",
+   "who": "Builder agent",
+   "gate": "auto",
+   "what": "One writer per ticket in its own worktree: code, check, tests, PR"
+  },
+  {
+   "id": "settle",
+   "name": "Settle",
+   "who": "CI + reviewers",
+   "gate": "auto",
+   "what": "PR environment deployed and checked, CodeRabbit clear, /unclebob CLEAN"
+  },
+  {
+   "id": "verify",
+   "name": "Verify",
+   "who": "Verifier agent (fresh session)",
+   "gate": "auto",
+   "what": "Each acceptance criterion checked against diff, tests and PR env: pass/fail with evidence. Fail → back to Build, max 3 rounds"
+  },
+  {
+   "id": "proof",
+   "name": "Proof",
+   "who": "Builder agent",
+   "gate": "auto",
+   "what": "Proof artifact + 'Tested in the PR environment' section on the PR"
+  },
+  {
+   "id": "approve",
+   "name": "Approve",
+   "who": "A human writer",
+   "gate": "human",
+   "what": "One approval on the evidence"
+  },
+  {
+   "id": "merge",
+   "name": "Merge",
+   "who": "Merge queue",
+   "gate": "auto",
+   "what": "Merge queue; the next ticket stacks on this one once settled"
+  },
+  {
+   "id": "deploy",
+   "name": "Deploy",
+   "who": "Morag",
+   "gate": "human",
+   "what": "/deploy, in order"
+  }
+ ],
+ "simulated": {
+  "note": "SIMULATED: every Brew Scheduler ticket is really 'Ready for Development' in the sample tracker. These overlays show what mid-process tickets would look like.",
+  "tickets": {
+   "KTL-133": {
+    "station": "build",
+    "round": 1,
+    "since": "42 min",
+    "session": "builder · running",
+    "branch": "KTL-133-…",
+    "detail": "Halfway through the rollout code; nothing pushed"
+   },
+   "KTL-134": {
+    "station": "settle",
+    "round": 1,
+    "since": "18 min",
+    "session": "builder · waiting on CI",
+    "pr": "PR (simulated)",
+    "detail": "Preview app warming up; the review bot left 2 notes"
+   },
+   "KTL-113": {
+    "station": "verify",
+    "round": 2,
+    "since": "7 min",
+    "session": "verifier · running",
+    "pr": "PR (simulated)",
+    "detail": "Second go: settings still said 'Timer'; now checked again"
+   },
+   "KTL-140": {
+    "station": "approve",
+    "round": 1,
+    "since": "3 h",
+    "session": "none — waiting on a human",
+    "pr": "PR (simulated)",
+    "detail": "Icons look right on every screen; a human must sign it off"
+   }
+  },
+  "projection": {
+   "note": "SIMULATED projection: 1 story point ≈ 0.5 working day elapsed per ticket, at most 4 agents building at once, start Mon 4 Jan 2027, weekdays only",
+   "daysPerPoint": 0.5,
+   "maxParallel": 4,
+   "start": "2027-01-04"
+  }
+ },
+ "held": {
+  "KTL-119": {
+   "by": "KTL-77",
+   "kind": "people",
+   "real": true,
+   "reason": "The Kettle Owners' Council agrees what 'builder's tea' means"
+  }
+ },
+ "greatScott": {
+  "what": "Great Scott (local, Bun on :4777) draws agent session transcripts as a graph: one session's turns, tool calls and cost. It has no tracker data.",
+  "runFile": ".context/factory-run.json records each ticket's station, PR, fix rounds, verified commit, sessions and cost (planned, /factory-line not built yet)",
+  "linkExample": "http://localhost:4777/#run=brew-scheduler&ticket=KTL-113"
+ }
+}

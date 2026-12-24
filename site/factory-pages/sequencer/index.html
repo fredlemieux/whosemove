@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="en">
+<head><style>:root{--background:#0b0d12;--foreground:#e6e8ee;--card:#12151c;--card-foreground:#e6e8ee;--muted:#1b1f29;--muted-foreground:#8b93a7;--faint:#5b6275;--accent:#1b1f29;--accent-foreground:#e6e8ee;--border:#262b38;--primary:#7c9cff;--primary-foreground:#0b0d12;--secondary:#1b1f29;--secondary-foreground:#e6e8ee;--ring:#7c9cff;--success:#34d399;--warning:#fbbf24;--destructive:#f87171;--info:#22d3ee;--popover:#12151c;--popover-foreground:#e6e8ee;--highlight:#2a3350;--radius:10px;--font-mono:ui-monospace,monospace;--font-sans:-apple-system,system-ui,sans-serif;color-scheme:dark}body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans)}</style>
+<meta charset="utf-8">
+<script type="importmap">{"imports":{"conductor":"../conductor.js"}}</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="conductor-theme" content="none">
+<title>Kettle Cloud Brew Scheduler: the factory sequencer (jungle mix)</title>
+<style>
+:root{
+  --bg:#07080b;--panel:#0e1016;--panel2:#141722;--line:#232736;--line2:#181b26;--fg:#e9ebf3;--dim:#8e95ab;--faint:#5a6078;
+  --gold:#ffd84d;--sim:#ffb020;--real:#5fe3a1;--hold:#ff5d6c;
+  --build:#4d8dff;--settle:#22c7d6;--verify:#a06bff;--proof:#ff6bb5;--approve:#ff9f1c;--merge:#5fd38a;--deploy:#f4f1e8;
+  --c0:#5fd0ff;--c1:#b48cff;--c2:#5fe3a1;--c3:#ff8a5c;--ch:#ffb020;--cp:#ff5d6c;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--sans);overflow:hidden}
+a{color:inherit}
+#stage{position:absolute;left:0;top:0;width:1200px;height:675px;transform-origin:0 0;background:
+  radial-gradient(700px 260px at 78% -8%,#1d0f14 0,transparent 70%),radial-gradient(600px 240px at 12% -10%,#0d1a12 0,transparent 70%),var(--bg);overflow:hidden}
+/* transport */
+#top{position:absolute;left:0;top:0;width:1200px;height:50px;display:flex;align-items:center;gap:7px;padding:0 10px;border-bottom:1px solid var(--line);background:linear-gradient(#14161f,#0b0c12)}
+#top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,#d8342c 0 33.3%,#f2c230 33.3% 66.6%,#2fa860 66.6%);opacity:.75}
+.brand{font-weight:800;font-size:13.5px;letter-spacing:.02em;line-height:1.1;white-space:nowrap}
+.brand small{display:block;font-weight:500;font-size:9.5px;color:var(--dim);letter-spacing:.04em}
+.brand small b{color:#f2c230;font-weight:800;letter-spacing:.1em}
+button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap;flex:none}
+#play{width:78px;height:32px;border-radius:6px;border:1px solid #3d7a55;background:linear-gradient(#1e4a33,#143524);font-weight:800;font-size:12px;letter-spacing:.08em;color:#b9ffd6}
+#play.on{border-color:#7a5a2a;background:linear-gradient(#4a3a1e,#352814);color:#ffe2a8}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.tbtn{height:32px;padding:0 8px;border-radius:6px;border:1px solid var(--line);background:#151822;font-size:10.5px;font-weight:700;color:var(--dim);font-family:var(--mono)}
+.tbtn.on{color:var(--fg);border-color:#4a5170}
+.lcd{height:36px;border-radius:6px;border:1px solid #23331f;background:#0a110b;padding:3px 9px;font-family:var(--mono);display:flex;flex-direction:column;justify-content:center;line-height:1.25;white-space:nowrap;overflow:hidden}
+.lcd .k{font-size:8px;letter-spacing:.05em;color:#5d8a63}
+.lcd .v{font-size:12.5px;font-weight:700;color:#9dffb0;text-shadow:0 0 6px #2fa84b88}
+.lcd.key{border-color:#3a2a12;background:#120c05}.lcd.key .k{color:#a07a3a}
+.lcd.key .v{color:#6b5226;text-shadow:none;display:flex;gap:9px}
+.lcd.key .v span.on{color:#ffc55a;text-shadow:0 0 7px #e08a1aaa}
+.lcd.key .v em{font-style:normal;font-size:8.5px;margin-left:2px;opacity:.8}
+#scope{width:84px;height:36px;border-radius:6px;border:1px solid var(--line);background:#090a10}
+.pill{font-size:9.5px;font-weight:800;letter-spacing:.07em;padding:2px 6px;border-radius:4px;white-space:nowrap;font-family:var(--mono)}
+.pill.sim{background:#3a2a08;color:var(--sim);border:1px dashed #8a6412}
+.pill.real{background:#0e2a1d;color:var(--real);border:1px solid #1f6a47}
+.grow{flex:1}
+#realnote{white-space:nowrap;font-size:9.5px;color:var(--real);font-family:var(--mono);line-height:1.25;text-align:right}
+#realnote b{display:block;font-size:9px;letter-spacing:.1em}
+/* roll */
+#roll{position:absolute;left:0;top:50px;width:1200px;height:466px}
+.th{position:absolute;left:0;width:132px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);background:var(--panel);padding:5px 0 0 10px;border-left:3px solid var(--tc)}
+.th .n{font-size:11px;line-height:13px;font-weight:800;letter-spacing:.06em}
+.th .ins{font:700 8.5px/1.25 var(--mono);color:var(--tc);margin-top:2px;width:88px;letter-spacing:.01em}
+.th .now{font:700 8.5px/1.15 var(--mono);color:var(--dim);margin-top:2px;white-space:nowrap;width:92px;overflow:hidden}
+.th .now span{display:block;font-weight:500;color:var(--faint)}
+.th .now i{display:inline-block;width:6px;height:6px;border-radius:1px;margin-right:3px}
+.th .now a{color:#cfd6ee;text-decoration:none}
+.ms{position:absolute;left:10px;bottom:3px;display:flex;gap:3px}
+.th.sm .ms{left:auto;right:20px;top:5px;bottom:auto;gap:2px}.th.sm .ms button{width:16px}
+.ms button{width:18px;height:14px;border-radius:3px;border:1px solid #343a50;background:#181b27;font:800 8.5px/12px var(--mono);color:#8e95ab;padding:0;text-align:center}
+.ms button.m.on{background:#c0392b;border-color:#ff7b6b;color:#fff}
+.ms button.s.on{background:#f2c230;border-color:#fff2b0;color:#1a1400}
+.th.off .n,.th.off .ins{opacity:.35}
+.vu{position:absolute;right:19px;top:6px;bottom:6px;width:8px;display:flex;flex-direction:column-reverse;gap:1px}
+.th.sm .vu{right:7px}
+.vu i{flex:1;background:#1d2130;border-radius:1px}
+.vu i.on{background:var(--tc);box-shadow:0 0 4px var(--tc)}
+.vu i.on.hi{background:#ffd84d;box-shadow:0 0 4px #ffd84d}
+.vu i.on.clip{background:#ff5d6c;box-shadow:0 0 4px #ff5d6c}
+.vu i.pk{background:#cfd4e6}
+.keys{position:absolute;right:0;top:0;bottom:0;width:13px;display:flex;flex-direction:column;padding:1px 0}
+.keys span{flex:1;border-bottom:1px solid #07080b;background:#c9ccd8;color:#333;font:700 7px/11px var(--mono);text-align:center}
+.keys span.b{background:#22252f;color:#99a}
+.lane{position:absolute;left:132px;right:0;border-bottom:1px solid #2e3346}
+.lane.b{background:repeating-linear-gradient(#10121a 0 12px,#0c0e15 12px 24px);background-position:0 1px}
+.lane.h{background:#110d0a}.lane.p{background:#150c0f}
+#tl{position:absolute;left:300px;top:0;width:900px;height:466px;overflow:hidden}
+#tlin{position:absolute;left:0;top:0;height:466px;will-change:transform}
+#ruler{position:absolute;left:0;top:0;width:100%;height:24px;background:#0b0c12;border-bottom:1px solid var(--line);cursor:ew-resize;user-select:none}
+#ruler .bar{position:absolute;top:0;height:24px;border-left:1px solid var(--line);font:600 8.5px/1 var(--mono);color:var(--dim);padding:3px 0 0 3px;pointer-events:none;white-space:nowrap;overflow:hidden}
+#ruler .bar b{display:block;color:var(--fg);font-size:9.5px;margin-bottom:2px}
+#ruler .bar b small{color:var(--faint);font-weight:600;font-size:8px;margin-left:5px}
+#ruler .bar.mon{border-left:3px double #5a6078}
+#dayfix,#secfix{position:absolute;left:0;z-index:4;pointer-events:none;display:none}
+#dayfix{top:0;height:23px;background:#0b0c12;font:600 8.5px/1 var(--mono);color:var(--dim);padding:3px 8px 0 4px;white-space:nowrap;box-shadow:6px 0 6px #0b0c12}
+#dayfix b{display:block;color:var(--fg);font-size:9.5px;margin-bottom:2px}#dayfix b small{color:var(--faint);font-weight:600;font-size:8px;margin-left:5px}
+#secfix{top:24px;border-left:0;padding-right:6px}
+#rfix{position:absolute;left:0;top:0;width:300px;height:36px;background:var(--panel);border-right:1px solid var(--line);border-bottom:1px solid var(--line);z-index:5}
+#rfix .hd{position:absolute;left:0;top:0;width:132px;height:36px;font:700 9px/36px var(--mono);color:var(--faint);padding-left:12px;letter-spacing:.1em;border-right:1px solid var(--line)}
+#rfix .ci{position:absolute;left:132px;top:0;width:168px;height:24px;font:800 9px/24px var(--mono);letter-spacing:.04em;color:var(--real);padding-left:6px;background:#0e2018;white-space:nowrap;overflow:hidden;cursor:ew-resize}
+#rfix .cs{position:absolute;left:132px;top:24px;width:168px;height:12px;font:800 7.5px/12px var(--mono);letter-spacing:.1em;color:#9bb8a8;padding-left:6px;background:#12241c;white-space:nowrap;overflow:hidden}
+.sec{position:absolute;top:24px;height:12px;font:800 7.5px/12px var(--mono);letter-spacing:.08em;padding-left:3px;white-space:nowrap;overflow:hidden;border-left:1px solid #07080b;color:#fff;cursor:default}
+.sec small{font-weight:600;opacity:.7;margin-left:6px;letter-spacing:.02em}
+.sec.intro,.sec.outro{background:#27324d;color:#b9c6ea}.sec.build,.sec.break{background:#7a5410;color:#ffe0a0}
+.sec.drop{background:#8f1d2a}.sec.final{background:#d8342c;color:#fff}.sec.breakdown{background:#17506a;color:#bfeaff}.sec.roller{background:#4a2a7a;color:#e0ccff}
+#tlin.z1 .sec small,#tlin.z1 #ruler .bar b small{display:none}#tlin.z1 .sec{letter-spacing:0;padding-left:2px;font-size:7px}
+.sec.cur{box-shadow:inset 0 0 0 1px #fff}
+#cv{position:absolute;left:300px;top:0;width:900px;height:466px;pointer-events:none;z-index:3}
+#tacet{position:absolute;top:36px;bottom:0;background:repeating-linear-gradient(135deg,#07080b 0 5px,#131621 5px 10px);border-left:1px solid var(--line);border-right:1px solid var(--line);pointer-events:none}
+#tacet span{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) rotate(-90deg);white-space:nowrap;font:700 8.5px var(--mono);letter-spacing:.18em;color:var(--dim);background:#07080b;padding:2px 8px;border-radius:3px}
+#fine{position:absolute;top:36px;bottom:0;border-left:2px solid var(--gold);box-shadow:5px 0 0 -1px var(--bg),8px 0 0 -1px var(--gold);pointer-events:none}
+#fine span{position:absolute;left:13px;top:50%;transform:translateY(-50%) rotate(90deg);transform-origin:0 50%;margin-top:-150px;white-space:nowrap;font:800 9.5px var(--mono);letter-spacing:.14em;color:var(--gold)}
+#fine em{font-style:normal;color:var(--sim)}
+/* count-in block */
+#cin{position:absolute;top:36px;height:344px;background:linear-gradient(#0c1813,#0a120f);border-right:1px solid #1f6a47;padding:4px 4px 0 6px;overflow:hidden}
+#cin h4{margin:0 0 1px;font:800 9px var(--mono);letter-spacing:.08em;color:var(--real)}
+#cin p{margin:0 0 3px;font-size:8.5px;line-height:1.22;color:#9bb8a8}
+.wrow{display:flex;gap:3px;margin-bottom:3px;align-items:flex-start}
+.wrow>span{font:700 7.5px/14px var(--mono);color:var(--faint);width:13px;flex:none}
+.wrow>div{display:flex;flex-wrap:wrap;gap:2px}
+.cell{width:23px;height:14px;border-radius:2px;font:700 8px/12px var(--mono);text-align:center;text-decoration:none;border:1px solid #6d7690;color:#dfe3f0;background:#1d2130;position:relative;cursor:pointer}
+.cell.blocked{border-style:dashed;border-color:#454b62;color:#7b829a;background:transparent}
+.cell.crit{border-color:var(--gold);color:var(--gold)}
+.cell.blocked.crit{border-color:#8f7a2c;color:#b59c3e}
+.cell.simc{color:#0a0b10;border:1px dashed #fff;font-weight:800}
+.cell.heldc{border:1px solid var(--hold);color:var(--hold);background:#2a1016}
+#cin .simleg{margin-top:3px;border-top:1px dashed #8a6412;padding-top:3px;font-size:8.5px;line-height:1.3;color:#d9c9a0}
+#cin .simleg i{display:inline-block;width:7px;height:7px;border-radius:1px;margin-right:3px}
+/* notes */
+.note{position:absolute;height:11px;border-radius:2px;text-decoration:none;cursor:pointer;border:1px solid transparent;z-index:2}
+.note .bg{position:absolute;inset:0;border-radius:1px;opacity:.9;transition:opacity .25s}
+.note b{position:absolute;left:3px;top:0;font:800 8.5px/9px var(--mono);color:#fff;text-shadow:0 0 2px #000,0 0 3px #000,0 1px 1px #000;pointer-events:none;letter-spacing:-.02em}
+.note.mq{border-radius:6px}.note.mq .bg{border-radius:5px}
+.note.mq::after{content:"";position:absolute;right:2px;top:2px;width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0008}
+.note.s-blocked{border:1px dashed #5a6078}.note.s-blocked .bg{opacity:.26}.note.s-blocked b{color:#aeb4c8}
+.note.s-ready{border:1px solid #aab1c8}.note.s-ready .bg{opacity:.6}
+.note.s-playing{border-color:#fff;box-shadow:0 0 10px 1px #9fc2ffcc;z-index:4}.note.s-playing .bg{opacity:1}
+.note.s-done .bg{opacity:.8;filter:saturate(.8)}
+.note.crit{border:1.5px solid var(--gold);box-shadow:0 0 7px #ffd84d77}
+.note.crit.s-blocked{border-style:dashed;box-shadow:none}
+.note.crit.s-playing{box-shadow:0 0 14px 2px #ffd84dee}
+.lead{position:absolute;height:0;border-top:1px dotted #6f7690;z-index:1;pointer-events:none}
+.hit{position:absolute;height:11px;min-width:4px;border-radius:2px;z-index:2;cursor:pointer;opacity:.34;transition:opacity .2s}
+.hit.ap{background:repeating-linear-gradient(135deg,var(--approve) 0 2px,#b36a00 2px 4px)}
+.hit.dp{background:var(--deploy)}
+.hit.s-done{opacity:.85}.hit.s-playing{opacity:1;box-shadow:0 0 9px 1px #ffb020}
+.hit.crit{outline:1px solid var(--gold)}
+.rowlab{position:absolute;font:700 7.5px var(--mono);letter-spacing:.1em;color:var(--faint);pointer-events:none;z-index:1}
+.rowlab.dr{color:#a8834a;letter-spacing:.04em}
+.rowlab.dr.hit{color:#fff;text-shadow:0 0 6px #ffb020}
+.pnote{position:absolute;height:15px;border-radius:3px;font:800 8.5px/13px var(--mono);padding:0 5px;white-space:nowrap;text-decoration:none;cursor:pointer;z-index:2;overflow:hidden}
+#n77{background:repeating-linear-gradient(135deg,#5a1420 0 4px,#3d0e17 4px 8px);border:1px solid var(--hold);color:#ffd0d5}
+#n64{background:#12301f;border:1px solid #1f6a47;color:var(--real)}
+.ptext{position:absolute;font-size:9px;color:var(--dim);white-space:nowrap;pointer-events:none}
+.ptext b{color:var(--sim)}
+#ov{position:absolute;left:0;top:0;height:466px;pointer-events:none;z-index:3;overflow:visible}
+#ph{position:absolute;top:0;bottom:0;width:0;border-left:2px solid #fff;box-shadow:0 0 12px 2px #ffffff88;z-index:6;pointer-events:none}
+#ph::after{content:"";position:absolute;right:2px;top:36px;bottom:0;width:60px;background:linear-gradient(90deg,transparent,#ffffff12);pointer-events:none}
+#ph::before{content:"";position:absolute;left:-7px;top:0;border:6px solid transparent;border-top:9px solid #fff}
+.ring{position:absolute;width:10px;height:10px;margin:-5px;border-radius:50%;border:2px solid var(--deploy);z-index:5;pointer-events:none;animation:ring .8s ease-out forwards}
+@keyframes ring{to{transform:scale(5);opacity:0}}
+@keyframes pulse{50%{opacity:.45}}
+.pulse{animation:pulse 1.6s ease-in-out infinite}
+/* hover */
+#stage.hov .note:not(.lit),#stage.hov .cell:not(.lit),#stage.hov .hit:not(.lit),#stage.hov .pnote:not(.lit){opacity:.16}
+#stage.hov #mel,#stage.hov #tie{opacity:.2}
+.lit.need{outline:2px solid #5fd0ff;outline-offset:1px}
+.lit.free{outline:2px solid #7dffa1;outline-offset:1px}
+.lit.self{outline:2px solid #fff;outline-offset:1px}
+#tip{position:absolute;z-index:9;max-width:300px;background:#0d0f17f2;border:1px solid #3a4160;border-radius:6px;padding:6px 8px;font-size:10.5px;line-height:1.35;pointer-events:none;display:none;box-shadow:0 6px 20px #000a}
+#tip .k{font:800 11px var(--mono)}#tip .m{color:var(--dim);font-size:9.5px}
+#tip .nd{color:#5fd0ff}#tip .fr{color:#7dffa1}#tip .mu{color:#ffc55a;font-size:9.5px}
+/* panel */
+#panel{position:absolute;top:56px;width:340px;max-height:452px;overflow:auto;z-index:8;background:#10131cf7;border:1px solid #3a4160;border-radius:10px;padding:12px 14px;display:none;box-shadow:0 12px 40px #000c;font-size:11.5px;line-height:1.4}
+#panel h3{margin:0 0 2px;font:800 15px var(--mono)}#panel h3 a{color:#9fc2ff}
+#panel .t{font-size:12.5px;font-weight:600;margin:2px 0 8px}
+#panel .k{font:700 8.5px var(--mono);letter-spacing:.12em;color:var(--dim);margin:9px 0 3px;text-transform:uppercase}
+#panel ul{margin:0;padding-left:16px}#panel li{margin:2px 0}
+#panel .x{position:absolute;right:8px;top:6px;border:0;background:none;color:var(--dim);font-size:18px;line-height:1}
+#panel .chips a{display:inline-block;font:700 10px var(--mono);padding:1px 5px;border-radius:3px;border:1px solid #3a4160;margin:0 3px 3px 0;text-decoration:none}
+#panel .chips a.nd{border-color:#2d6f8c;color:#8fdcff}#panel .chips a.fr{border-color:#2f7a48;color:#9dffb8}
+#panel .simbox{border:1px dashed #8a6412;background:#2a1f08;color:#ffd99a;border-radius:5px;padding:5px 7px;margin:6px 0}
+#panel .realbox{border:1px solid #1f6a47;background:#0e2a1d;color:#b9ffd6;border-radius:5px;padding:5px 7px;margin:6px 0}
+#panel .holdbox{border:1px solid var(--hold);background:#2a1016;color:#ffd0d5;border-radius:5px;padding:5px 7px;margin:6px 0}
+/* bottom */
+#legend{position:absolute;left:0;top:516px;width:1200px;height:25px;display:flex;align-items:center;gap:7px;padding:0 10px;font-size:9px;color:var(--dim);border-bottom:1px solid var(--line);border-top:1px solid var(--line);background:#0b0c12;white-space:nowrap}
+#legend i{display:inline-block;width:13px;height:8px;border-radius:1.5px;margin-right:4px;vertical-align:-1px}
+#legend .sep{width:1px;height:13px;background:var(--line)}
+#legend .ms{position:static;display:inline-flex;vertical-align:-3px;margin-left:5px}
+#strip{position:absolute;left:0;top:541px;width:1200px;height:134px;display:grid;grid-template-columns:1.1fr 1.1fr 1.1fr .9fr;gap:8px;padding:8px 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;overflow:hidden;position:relative}
+.card h5{margin:0 0 4px;font:800 9px var(--mono);letter-spacing:.14em;color:var(--dim)}
+.card .ln{font-size:11px;line-height:1.38;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .ln a{font:700 10.5px var(--mono);text-decoration:none;color:#9fc2ff}
+.card .ln .d{color:var(--dim)}
+.card.stuck{border-color:#5a2029}.card.stuck h5{color:var(--hold)}
+.card.fin{border-color:#5a4a15;background:linear-gradient(#1a1608,#0e1016)}.card.fin h5{color:var(--gold)}
+.card.fin .big{font:800 21px/1.1 var(--mono);color:var(--gold);text-shadow:0 0 10px #c79a1a66;white-space:nowrap}
+.prog{height:5px;border-radius:3px;background:#232737;margin:5px 0 4px;overflow:hidden}.prog i{display:block;height:100%;background:var(--gold)}
+@media (prefers-reduced-motion:reduce){.pulse,.ring{animation:none}.note .bg,.hit{transition:none}.ring{display:none}}
+</style>
+<style>#kc-sample{position:fixed;z-index:2147483000;left:50%;transform:translateX(-50%);bottom:6px;pointer-events:none;font:600 11px/1 -apple-system,system-ui,sans-serif;letter-spacing:.02em;color:#fff7e0;background:rgba(122,74,12,.92);border:1px solid #f0b54a;border-radius:999px;padding:5px 11px;box-shadow:0 2px 10px rgba(0,0,0,.35);white-space:nowrap}#kc-sample{left:26px;bottom:13px;transform:none}</style></head>
+<body>
+<div id="stage">
+  <div id="top">
+    <div class="brand">KETTLE CLOUD<small>factory sequencer &middot; <b>JUNGLE MIX</b></small></div>
+    <button id="play" aria-label="Play the projection with sound">&#9654; PLAY</button>
+    <button class="tbtn" id="rew" title="Back to Now (Home)">&#9198; NOW</button>
+    <button class="tbtn" id="zm" title="Zoom the timeline: 1x whole run, 4x bars, 16x the 16th grid (Z)">ZOOM 1&times;</button>
+    <button class="tbtn" id="snd" title="Sound is off until you press play">&#9834; MUTED</button>
+    <div class="lcd" style="width:236px"><span class="k" id="posK">POSITION</span><span class="v" id="posV"></span></div>
+    <div class="lcd key" style="width:196px"><span class="k" id="keyK">F MINOR &middot; 170 BPM &middot; 1 DAY = 8 BARS</span><span class="v" id="chV"></span></div>
+    <canvas id="scope" width="168" height="72" title="Master output"></canvas>
+    <div class="grow"></div>
+    <div id="realnote"></div>
+  </div>
+  <div id="roll">
+    <div id="tl"><div id="tlin"><div id="ruler"></div><svg id="ov"></svg></div><div id="dayfix"></div><div id="secfix" class="sec"></div></div>
+    <canvas id="cv" width="1800" height="932"></canvas>
+    <div id="rfix"><div class="hd">TRACKS</div></div>
+    <div id="ph"></div>
+  </div>
+  <div id="legend"></div>
+  <div id="strip">
+    <div class="card stuck"><h5>WHAT'S STUCK</h5><div id="cStuck"></div></div>
+    <div class="card"><h5>WHAT'S NEXT</h5><div id="cNext"></div></div>
+    <div class="card"><h5>WHOSE MOVE</h5><div id="cMove"></div></div>
+    <div class="card fin"><h5>WHEN WE FINISH</h5><div id="cFin"></div></div>
+  </div>
+  <div id="tip"></div>
+  <div id="panel"></div>
+</div>
+<script type="module">
+import { artifact } from "conductor";
+const { data } = await artifact.data();
+const $ = id => document.getElementById(id);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------- data ----------
+const T = data.tickets, by = Object.fromEntries(T.map(t => [t.key, t]));
+const inF = new Set(T.map(t => t.key));
+const par = {}, kid = {};
+T.forEach(t => { par[t.key] = []; kid[t.key] = []; });
+data.links.forEach(([a, b]) => { if (inF.has(a) && inF.has(b)) { par[b].push(a); kid[a].push(b); } });
+const CP = data.criticalPath, cpSet = new Set(CP);
+const proj = data.simulated.projection, simT = data.simulated.tickets;
+const held = data.held || {};
+const outside = Object.fromEntries(data.outside.map(o => [o.key, o]));
+const STN = Object.fromEntries(data.stations.map(s => [s.id, s]));
+const EPIC = Object.fromEntries(Object.entries(data.epics).map(([k, v]) => [k, v.name]));
+const short = k => k.replace(/^[A-Z]+-/, "");
+const num = k => +short(k);
+const jira = k => `${data.site}/browse/${k}`;
+const link = (k, cls = "") => `<a href="${jira(k)}" data-key="${k}" class="${cls}">${k}</a>`;
+
+// ---------- calendar ----------
+const D = s => new Date(s + "T12:00:00Z");
+const isWd = d => { const w = d.getUTCDay(); return w > 0 && w < 6; };
+function addWd(n) { const x = D(proj.start); let c = 0; while (c < n) { x.setUTCDate(x.getUTCDate() + 1); if (isWd(x)) c++; } return x; }
+const fmt = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const fmtY = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const readAt = new Date(data.readAt);
+const fmtRead = readAt.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
+const when = t => { const d = Math.min(Math.floor(t + 1e-9), 1e9); return `${fmt(addWd(d))} ${t - d < 0.5 - 1e-9 ? "am" : "pm"}`; };
+
+// ---------- SIMULATED schedule: same list scheduler as the reference (factory-river) ----------
+const dpp = proj.daysPerPoint, AG = proj.maxParallel;
+const dur = k => by[k].points * dpp;
+const order = [...T].sort((a, b) => b.wave - a.wave).map(t => t.key);
+const tail = {};
+order.forEach(k => tail[k] = dur(k) + Math.max(0, ...kid[k].map(c => tail[c])));
+const S = {}, E = {};
+{
+  const done = new Set(), running = []; let t = 0;
+  while (done.size < T.length) {
+    const ready = T.map(x => x.key).filter(k => !(k in S) && par[k].every(p => done.has(p))).sort((a, b) => tail[b] - tail[a] || a.localeCompare(b));
+    while (running.length < AG && ready.length) { const k = ready.shift(); S[k] = t; E[k] = t + dur(k); running.push(k); }
+    t = Math.min(...running.map(k => E[k]));
+    for (let i = running.length - 1; i >= 0; i--) if (E[running[i]] <= t + 1e-9) { done.add(running[i]); running.splice(i, 1); }
+  }
+}
+const END = Math.max(...Object.values(E));
+const DAYS = Math.ceil(END - 1e-9);
+const finishDate = addWd(DAYS - 1);
+const lastKeys = T.map(t => t.key).filter(k => Math.abs(E[k] - END) < 1e-9);
+const unblockAt = k => Math.max(0, ...par[k].map(p => E[p]));
+// builder lanes: first free agent
+const lane = {}, vi = {};
+{ const free = Array(AG).fill(0), cnt = Array(AG).fill(0);
+  [...T].map(t => t.key).sort((a, b) => S[a] - S[b] || (cpSet.has(b) - cpSet.has(a)) || a.localeCompare(b)).forEach(k => {
+    let i = free.findIndex(f => f <= S[k] + 1e-9); if (i < 0) i = 0; lane[k] = i; free[i] = E[k]; vi[k] = cnt[i]++; }); }
+const maxW = Math.max(...T.map(t => t.wave));
+
+// ---------- time as music: 170 BPM, one working day = 8 bars, everything on the 16th grid ----------
+const BPM = 170, SD = 60 / BPM / 4, SWING = .13, BPD = 8, SPD = BPD * 16, CI_BARS = 4, CI_STEPS = CI_BARS * 16;
+const TOTAL = CI_STEPS + DAYS * SPD, NBARS = TOTAL / 16, MBARS = DAYS * BPD, END_STEP = Math.round(END * SPD);
+const stepOfP = q => q < 0 ? (q + 1) * CI_STEPS : CI_STEPS + q * SPD;
+const pOfStep = s => s < CI_STEPS ? s / CI_STEPS - 1 : (s - CI_STEPS) / SPD;
+// SIMULATED station split inside a note, snapped to the beat so gates land on the grid
+const SEG = [["build", .42], ["settle", .14], ["verify", .16], ["proof", .08], ["approve", .10], ["merge", .04], ["deploy", .06]];
+const CUM = {}; { let a = 0; SEG.forEach(([id, f]) => { CUM[id] = [a, a + f]; a += f; }); }
+const SIX = Object.fromEntries(SEG.map(([id], i) => [id, i]));
+const QB = {};
+T.forEach(t => { const k = t.key, n = Math.round(dur(k) * SPD), s0 = Math.round(S[k] * SPD); QB[k] = [s0]; SEG.forEach(([id]) => QB[k].push(s0 + Math.min(n, Math.round(CUM[id][1] * n / 4) * 4))); QB[k][7] = s0 + n; });
+const segT = (k, id) => [QB[k][SIX[id]] / SPD, QB[k][SIX[id] + 1] / SPD];
+const stAt = (k, gs) => { const q = QB[k]; for (let i = 0; i < 7; i++) if (gs < q[i + 1]) return SEG[i][0]; return "deploy"; };
+const stationAt = (k, q) => stAt(k, Math.floor(q * SPD + 1e-6));
+// a bar counts as an Approve bar when the human gate falls inside it
+const barSt = (k, g0) => { const q = QB[k]; if (g0 < q[0]) return null; return q[4] < g0 + 16 && q[5] > g0 ? "approve" : stAt(k, g0); };
+const LT = Array.from({ length: AG }, () => Array(DAYS * 2).fill(null));
+T.forEach(t => { for (let h = Math.round(S[t.key] * 2); h < Math.round(E[t.key] * 2); h++) LT[lane[t.key]][h] = t.key; });
+
+// ---------- song structure, read off the projection: where the human gates are and are not ----------
+const SECS = [];
+{ const HD = DAYS * 2, gh = Array(HD).fill(0), endH = Math.round(END * 2), firstShipH = Math.round(Math.min(...Object.values(E)) * 2);
+  T.forEach(t => gh[Math.floor(QB[t.key][4] / 64)]++);
+  let h0 = 0; while (h0 < firstShipH && !gh[h0]) h0++;
+  const runs = []; for (let h = firstShipH; h < endH; h++) if (!gh[h]) { const a = h; while (h + 1 < endH && !gh[h + 1]) h++; runs.push([a, h + 1]); }
+  const bd = runs.find(r => r[1] - r[0] >= 2), last = runs[runs.length - 1], fl = last && last !== bd ? last : null;
+  const ty = Array(HD).fill("drop");
+  for (let h = 0; h < h0; h++) ty[h] = "intro"; for (let h = h0; h < firstShipH; h++) ty[h] = "build";
+  runs.forEach(r => { const t = r === bd ? "breakdown" : r === fl ? "break" : r[1] - r[0] >= 2 ? "roller" : null; if (t) for (let h = r[0]; h < r[1]; h++) ty[h] = t; if (r === bd && r[1] < endH) ty[r[1]] = "build"; });
+  if (fl) for (let h = fl[1]; h < endH; h++) ty[h] = "final";
+  for (let h = endH; h < HD; h++) ty[h] = "outro";
+  const NAME = { intro: "INTRO", build: "BUILD", breakdown: "BREAKDOWN", roller: "ROLLER", break: "BREAK", final: "FINAL DROP", outro: "OUTRO" };
+  const WHY = { intro: "no ticket has reached a human gate yet: filtered break, lanes fade in", build: "the first gates arrive: chops, riser, snare roll into the first ships", drop: "tickets shipping, humans approving: full amen, reese wide open",
+    breakdown: "the longest stretch with no human gate at all: half-time, pads and the gold lead", roller: "a full day with no human gate: no chops, two-step roller, bass forward", break: "the last gate-free half day: drums drop out, then roll into the finish",
+    final: "the busiest stretch for humans in the whole run: frantic chops to the last ship", outro: "everything has shipped: the last chord rings out" };
+  let n = 0;
+  for (let h = 0; h < HD; h++) { const prev = SECS[SECS.length - 1]; if (prev && prev.type === ty[h]) { prev.b1 = (h + 1) * 4; continue; }
+    if (ty[h] === "drop") n++; SECS.push({ type: ty[h], name: ty[h] === "drop" ? "DROP " + n : NAME[ty[h]], b0: h * 4, b1: (h + 1) * 4, n, why: WHY[ty[h]] }); } }
+const secAt = pb => SECS.find(s => pb >= s.b0 && pb < s.b1) || SECS[SECS.length - 1];
+const EN = { intro: [.2, .48], build: [.5, .85], drop: [1, 1], breakdown: [.25, .32], roller: [.72, .72], break: [.4, .6], final: [1, 1], outro: [.3, .1] };
+
+// ---------- the tune: F minor, i VI iv v, two bars a chord. The data picks the arrangement, never the pitches ----------
+const _ = null, SCALE = [0, 2, 3, 5, 7, 8, 10];
+const dm = (deg, base) => base + SCALE[((deg % 7) + 7) % 7] + 12 * Math.floor(deg / 7);
+const PROG = [{ n: "Fm", rn: "i", hi: 0, lo: 0 }, { n: "D\u266d", rn: "VI", hi: -2, lo: 5 }, { n: "B\u266dm", rn: "iv", hi: -4, lo: 3 }, { n: "Cm", rn: "v", hi: -3, lo: 4 }];
+const PENT = [0, 3, 5, 7, 10], pm = n => 65 + PENT[n % 5] + 12 * Math.floor(n / 5);
+const TD = [0, 2, 4, 7, 9, 11, 14], TOKD = { R: 0, O: 7, F: 4, T: 2, S: -1, U: 1 };
+const ARPP = [
+  [0, _, _, 2, _, _, 1, _, _, 3, _, _, 2, _, 1, _],
+  [0, _, 2, _, 1, 3, _, 2, _, 0, _, 2, 3, _, 1, _],
+  [3, _, _, 2, _, 1, _, _, 3, _, 2, _, _, 1, _, 0],
+  [0, 1, 2, _, 0, 1, 2, _, 3, _, 2, _, 1, _, 2, _],
+  [_, 0, _, 2, 3, _, 2, _, _, 1, _, 3, 2, _, 0, _]];
+const BASSP = [
+  [[0, 5, "R"], [6, 2, "R"], [8, 2, "O"], [11, 3, "R"], [14, 2, "S"], [16, 5, "R"], [22, 2, "T"], [24, 4, "R"], [28, 2, "F"], [30, 2, "S"]],
+  [[0, 2, "R"], [3, 2, "R"], [6, 4, "R"], [12, 2, "O"], [14, 2, "R"], [16, 2, "R"], [19, 2, "R"], [22, 2, "U"], [24, 6, "R"], [30, 2, "F"]],
+  [[0, 10, "R"], [10, 2, "O"], [12, 4, "S"], [16, 8, "R"], [24, 3, "T"], [27, 3, "U"], [30, 2, "R"]],
+  [[0, 2, "R"], [2, 3, "R"], [6, 2, "O"], [8, 3, "R"], [12, 2, "F"], [14, 2, "R"], [16, 2, "R"], [18, 3, "R"], [22, 2, "O"], [24, 2, "T"], [26, 2, "R"], [28, 4, "S"]],
+  [[0, 6, "R"], [8, 6, "R"], [16, 6, "R"], [24, 4, "F"], [28, 4, "S"]]];
+const SK = [[6, 14], [2, 6, 10, 14], [3, 6, 11, 14], [6, 10, 14]];
+const BLP = [
+  [[3, 2, "R"], [6, 2, "O"], [11, 2, "F"], [14, 2, "R"], [19, 2, "R"], [22, 2, "T"], [27, 3, "O"]],
+  [[2, 2, "O"], [5, 1, "O"], [8, 2, "F"], [14, 2, "T"], [18, 2, "O"], [24, 2, "F"], [27, 2, "T"], [30, 2, "R"]],
+  [[6, 1, "R"], [7, 1, "O"], [14, 2, "F"], [22, 1, "R"], [23, 1, "O"], [28, 2, "T"], [30, 2, "F"]]];
+// the gold hook: four bars of F minor pentatonic, call (bars 1-2) and response (bars 3-4)
+const MOT = [[0, 3, 3], [3, 3, 4], [6, 6, 5], [14, 2, 4], [16, 3, 3], [19, 3, 2], [22, 4, 1], [28, 2, 2], [30, 2, 3], [32, 3, 3], [35, 3, 4], [38, 4, 5], [44, 4, 6], [48, 6, 5], [56, 2, 4], [58, 6, 3]];
+// the amen: four source bars, then chops that re-order its slices
+const AMK = [[0, 2, 10, 11], [0, 2, 10, 11], [0, 2, 10], [2, 3, 10]], AMS = [[4, 12], [4, 12], [4, 14], [4, 14]], AMG = [[7, 9, 15], [7, 9, 15], [7, 9], [1, 7, 9]];
+function srcHits(i) { const b = (i >> 4) & 3, s = i & 15, o = [];
+  if (AMK[b].includes(s)) o.push(["k", s === 11 || s === 3 ? .8 : 1]);
+  if (AMS[b].includes(s)) o.push(["sn", 1]);
+  if (AMG[b].includes(s)) o.push(["gs", s === 9 ? .42 : .3]);
+  if (!(s & 1)) o.push(["rd", s % 4 ? .34 : .52]);
+  if (b === 3 && s === 10) o.push(["oh", .6]);
+  return o; }
+const sl8 = a => a.flatMap(x => [x * 2, x * 2 + 1]);
+const CHOPS = [null,
+  [sl8([0, 1, 2, 3, 2, 3, 6, 7]), sl8([0, 1, 2, 7, 4, 2, 5, 6])],
+  [sl8([0, 3, 2, 5, 5, 2, 3, 6]), sl8([0, 2, 5, 2, 3, 5, 2, 2])],
+  [sl8([5, 5, 2, 3, 0, 5, 6, 6]), [0, 0, 4, 4, 4, 7, 9, 9, 10, 11, 10, 11, 12, 12, 12, 12]]];
+const hsh = n => ((Math.imul(n | 0, 2654435761) >>> 0) / 4294967296);
+const GATE = {}, SHIPS = {}, ROLLS = [];
+T.forEach(t => { const q = QB[t.key]; for (let b = q[4] >> 4; b <= (q[5] - 1) >> 4; b++) (GATE[b] ||= []).push(t.key); (SHIPS[q[7] >> 4] ||= []).push(t.key); });
+Object.entries(SHIPS).forEach(([b, ks]) => { const e = b * 16; const big = Math.max(...ks.map(k => by[k].points)) >= 5; let L = ks.length >= 3 ? 16 : ks.length === 2 || big ? 8 : 4; if (e === END_STEP) L = 32; ROLLS.push([e - L, e, num(ks[0]) % 3]); });
+SECS.forEach(s => { if (s.type !== "build" && s.type !== "break") return; const e = s.b1 * 16, r = ROLLS.find(r => r[1] === e); if (r) { r[0] = e - 32; r[2] = 0; } else ROLLS.push([e - 32, e, 0]); });
+const rollAt = gs => ROLLS.find(r => gs >= r[0] && gs < r[1]);
+
+function drumBar(pb, sec, si, add) {
+  const g0 = pb * 16, ty = sec.type, gates = GATE[pb] || [], sl = sec.b1 - sec.b0;
+  let idx = Array.from({ length: 16 }, (x, s) => (si % 4) * 16 + s), kind = "amen", lvl = 0;
+  if (gates.length && !["intro", "breakdown", "outro"].includes(ty)) { lvl = Math.min(3, gates.length + (ty === "final" ? 1 : 0)); const bank = CHOPS[lvl]; idx = bank[(num(gates[0]) + pb) % bank.length]; kind = "chop" + lvl; }
+  let hits = []; idx.forEach((i, s) => srcHits(i).forEach(([t, v]) => hits.push({ s, t, v, p: 1 })));
+  if (lvl >= 2) hits.forEach(h => { if (h.t !== "rd" && h.s >= 8) h.p = lvl === 3 && h.s >= 12 ? 1.4 : 1.18; });
+  const keep = f => { hits = hits.filter(f); };
+  const lite = h => h.t === "rd" || h.t === "gs";
+  if (ty === "intro") { if (si < 4) { kind = "ride"; keep(lite); } else kind = "filtered"; }
+  else if (ty === "breakdown") { kind = "half-time"; hits = [{ s: 0, t: "k", v: .6, p: 1 }, { s: 8, t: "sn", v: .55, p: .86 }, { s: 7, t: "gs", v: .22, p: 1 }, { s: 15, t: "gs", v: .26, p: 1 }];
+    if (si % 2) hits.push({ s: 10, t: "k", v: .55, p: 1 }); for (let s = 0; s < 16; s += 4) hits.push({ s, t: "rd", v: .4, p: 1 }); }
+  else if (ty === "roller") { kind = "two-step"; hits = [{ s: 0, t: "k", v: 1 }, { s: 10, t: "k", v: .9 }, { s: 4, t: "sn", v: 1 }, { s: 12, t: "sn", v: 1 }, { s: 7, t: "gs", v: .3 }, { s: 15, t: "gs", v: .34 }, { s: si % 2 ? 14 : 9, t: "gs", v: .26 }].map(h => ({ ...h, p: 1 }));
+    for (let s = 0; s < 16; s++) hits.push(s & 1 ? { s, t: "hh", v: .15, p: 1 } : { s, t: "rd", v: s % 4 ? .34 : .5, p: 1 }); }
+  else if (ty === "break") { if (si < sl - 2) { kind = "ride"; keep(lite); } }
+  else if (ty === "build") { if (!lvl) kind = "build"; if (si === sl - 1) keep(h => h.t !== "k" || h.s === 0); }
+  else if (ty === "outro") { kind = "outro"; if (si === 1) keep(h => !(h.t === "k" && h.s > 2)); if (si === 2) keep(lite); if (si >= 3) keep(h => h.t === "rd" && h.s % 4 === 0); hits.forEach(h => h.v *= 1 - si * .2); }
+  if ((ty === "drop" || ty === "final") && !lvl && si % 16 >= 8) hits.push({ s: 6, t: "oh", v: .4, p: 1 });
+  if (ty === "final" || (ty === "drop" && sec.n >= 2)) for (let s = 1; s < 16; s += 2) hits.push({ s, t: "hh", v: ty === "final" ? .2 : .13, p: 1 });
+  let rolled = 0;
+  for (let s = 0; s < 16; s++) { const r = rollAt(g0 + s); if (!r) continue; const L = r[1] - r[0], j = g0 + s - r[0], t = j / L; rolled++;
+    hits = hits.filter(h => Math.floor(h.s) !== s || h.t === "rd" || h.t === "hh" || (h.t === "k" && j === 0));
+    const v = .28 + .72 * Math.pow(t, 1.4), p = 1 + .45 * t, fast = L - j <= (L >= 16 ? 4 : 1), mid = L < 16 || t >= .5, jj = L - j;
+    if (r[2] === 1 && L <= 8) { const f = { 8: ["sn", .8], 6: ["k", .9], 5: ["sn", .5], 4: ["k", 1], 3: ["sn", .9], 2: ["sn", .55], 1: ["k", .85] }[jj]; if (f) hits.push({ s, t: f[0], v: f[1], p: f[0] === "sn" ? 1.12 : 1, roll: f[0] === "sn" ? 1 : 0 }); }
+    else if (r[2] === 2 && L <= 8) { const f = { 8: .5, 7: .35, 5: .6, 4: .5, 2: .75, 1: 1 }[jj]; if (f) { hits.push({ s, t: "sn", v: f, p: jj <= 2 ? 1.25 : 1, roll: 1 }); if (jj === 1) hits.push({ s: s + .5, t: "sn", v: .8, p: 1.3, roll: 1 }); } }
+    else if (fast) hits.push({ s, t: "sn", v, p, roll: 1 }, { s: s + .5, t: "sn", v: v * .85, p: p * 1.03, roll: 1 });
+    else if (mid || !(j & 1)) hits.push({ s, t: "sn", v, p, roll: 1 }); }
+  if (rolled >= 4 && !lvl) kind = "roll";
+  const sh = SHIPS[pb];
+  if (sh || (si === 0 && (ty === "drop" || ty === "final"))) { hits.push({ s: 0, t: "cr", v: Math.min(1, .6 + .14 * (sh ? sh.length : 1)), p: 1 }); if (!hits.some(h => h.t === "k" && h.s === 0)) hits.push({ s: 0, t: "k", v: 1, p: 1 }); }
+  hits.forEach(h => add(h.s, "hum", h.t === "gs" ? "sn" : h.t, { v: h.v * (.9 + .2 * hsh(g0 * 7 + h.s * 26 + h.t.charCodeAt(0))), pitch: h.p, ghost: h.t === "gs" ? 1 : 0, roll: h.roll }));
+  const lp = ty === "intro" ? (si < 4 ? 3200 : 500 * Math.pow(9, (si - 3) / (sl - 3))) : ty === "breakdown" ? 5200 : ty === "break" ? 9000 : ty === "outro" ? 9000 * Math.pow(.45, si) : 17000;
+  const hp = ty === "build" ? 60 + 600 * (si + 1) / sl : ty === "break" ? 350 : ty === "intro" && si < 4 ? 250 : 25;
+  add(0, "hum", "kitf", { lp, hp });
+  if (si === 0 && (ty === "build" || ty === "break")) add(0, "hum", "riser", { len: sl * 16 });
+  return kind;
+}
+
+function genBar(b) {
+  const ev = [], pb = b - CI_BARS, add = (s, ch, t, o) => ev.push({ s, ch, t, ...o });
+  if (pb < 0) { // the count-in is SAMPLE: the hold drones, a hat counts, and a rim ticks for the SIMULATED ticket waiting on a human
+    add(0, "ppl", "droneOn", {}); add(0, "hum", "kitf", { lp: 7000, hp: 250 });
+    [4, 12].forEach(s => add(s, "hum", "sn", { v: .34, pitch: 1.9, ghost: 1 }));
+    if (b >= 2) for (let s = 0; s < 16; s += 2) add(s, "hum", "hh", { v: .1 + .05 * b + (s % 4 ? 0 : .08) });
+    if (b === CI_BARS - 1) { add(0, "hum", "riser", { len: 16 }); add(14, "hum", "sn", { v: .4, ghost: 1, pitch: 1 }); add(15, "hum", "sn", { v: .55, ghost: 1, pitch: 1 }); }
+    return { ev, kind: "count-in", sec: null, ci: 0, pb, e: .2 };
+  }
+  const sec = secAt(pb), si = pb - sec.b0, sl = sec.b1 - sec.b0, ty = sec.type, e = EN[ty][0] + (EN[ty][1] - EN[ty][0]) * si / sl;
+  const ci = ty === "outro" ? 0 : (pb % 8) >> 1, C = PROG[ci], g0 = pb * 16;
+  if (pb === 0) add(0, "ppl", "droneRes", {});
+  const kind = drumBar(pb, sec, si, add);
+  const tk = l => LT[l][pb >> 2], shipOf = l => { const a = pb > 0 ? LT[l][(pb - 1) >> 2] : null; return a && a !== tk(l) ? a : null; };
+  const hi = deg => { let d = C.hi + deg; while (d > 11) d -= 7; return dm(d, 77); };
+  // Builder 1: the high sequencer and the hoover
+  { const k = tk(0), sh = shipOf(0);
+    if (sh) add(0, "b0", "hoov", { ms: [0, 2, 4, 7].map(d => dm(C.hi + d, 65)), len: k ? 5 : 12, v: k ? .85 : 1, dive: 1, k: k || sh, ship: 1 });
+    if (k) { const pat = ARPP[vi[k] % ARPP.length], inv = (by[k].wave - 1) % 3; let c = 0;
+      for (let s = 0; s < 16; s++) { const gs = g0 + s, st = stAt(k, gs); let tone = null, v = .8, cm = 1;
+        if (st === "approve") { if ([0, 3, 6, 9, 12, 14].includes(s)) { tone = 4; v = .45; cm = .5; } }
+        else if (st === "merge" || st === "deploy") { const j = gs - QB[k][5], L = QB[k][7] - QB[k][5]; tone = [0, 2, 4, 7, 9, 11, 14, 16][j % 8]; v = .45 + .5 * j / L; cm = .7 + .8 * j / L; }
+        else if (pat[s] != null) { tone = TD[pat[s] + inv]; if (st === "settle") { if (c++ % 2) tone = null; v = .6; cm = .65; } else if (st === "proof") { tone += 7; v = .85; cm = 1.25; } }
+        if (tone != null && !(sh && s < 2)) add(s, "b0", "arp", { m: hi(tone), v: v * (.45 + .55 * e), cut: (600 + 3600 * e) * cm, k });
+        if (st === "verify" && e >= .5 && (pb % 2 ? s === 10 : (s === 0 || s === 3 || s === 6)) && !(sh && s === 0)) add(s, "b0", "hoov", { ms: [0, 2, 4].map(d => dm(C.hi + d, 65)), len: 2, v: .5, k });
+      } } }
+  // Builder 2: reese and sub
+  { const k = tk(1), sh = shipOf(1), root = C.lo;
+    if (!k) { if (sh) add(0, "b1", "bass", { m: dm(0, 29), len: 30, cut: 650, reese: .8, slide: 1, k: sh, ship: 1 }); }
+    else if (ty === "intro" && si < 4) { /* lane waits for the break */ }
+    else if (ty === "intro" || ty === "breakdown") { if (pb % 2 === 0) add(0, "b1", "bass", { m: dm(root, 29), len: 30, cut: 230, reese: ty === "intro" ? 0 : .3, sub: .55, k }); }
+    else { const bst = barSt(k, g0), cm = .4 + .6 * e, rz = e < .45 ? 0 : Math.min(1, e), rl = ty === "roller" ? 1.25 : 1;
+      if (bst === "approve") add(0, "b1", "bass", { m: dm(root, 29), len: 14, cut: 300 * cm, reese: rz * .8, k });
+      else if (bst === "merge" || bst === "deploy") { const L = QB[k][7] - QB[k][5]; for (let s = 0; s < 16; s += 2) add(s, "b1", "bass", { m: dm(root + (s === 14 ? 7 : 0), 29), len: 2, cut: (450 + 1300 * Math.max(0, g0 + s - QB[k][5]) / L) * cm, reese: rz, k }); }
+      else { const v0 = vi[k] % BASSP.length, pv = bst === "verify" && pb % 2 ? (v0 + 1) % BASSP.length : v0, half = (pb % 2) * 16;
+        BASSP[pv].forEach(([s, len, tok]) => { if (s < half || s >= half + 16) return; const ss = s - half, st = stAt(k, g0 + ss), first = sh && ss === 0;
+          add(ss, "b1", "bass", { m: dm(root + TOKD[tok], 29), len: Math.min(len, 16 - ss), cut: ({ build: 800, settle: 500, verify: 1100, proof: 1500 }[st] || 900) * cm * rl, reese: rz, slide: first ? 1 : 0, k, ship: first ? 1 : 0 }); }); } } }
+  // Builder 3: dark pads and the ragga skank
+  { const k = tk(2), sh = shipOf(2), tri = [0, 2, 4].map(d => dm(C.hi + d, 65));
+    if (sh) add(0, "b2", "skank", { ms: tri.concat(dm(C.hi + 7, 65)), v: 1, len: .24, k: k || sh, ship: 1 });
+    if (!k) { if (sh) add(0, "b2", "pad", { ms: [0, 4, 6, 9].map(d => dm(d, 53)), len: 56, cut: 1500, lvl: 1, k: sh }); }
+    else { const bst = barSt(k, g0);
+      add(0, "b2", "pad", { ms: [0, 4, 6, 9].map(d => dm(C.hi + d, 53)), len: 16, cut: (450 + 900 * e) * (bst === "proof" ? 1.5 : bst === "settle" ? .8 : 1), lvl: e < .5 ? .75 : 1.25 - .55 * e, gate: bst === "approve" ? 1 : 0, k });
+      if (e >= .5) { let sk = SK[vi[k] % SK.length]; if (bst === "settle" || bst === "approve") sk = []; else if (bst === "verify") sk = [2, 6, 10, 14]; else if (bst === "merge" || bst === "deploy") sk = [2, 4, 6, 8, 10, 12, 14];
+        sk.forEach(s => { if (sh && s < 4) return; add(s, "b2", "skank", { ms: tri, v: .55 + .25 * (s % 8 === 6), len: .085, k }); }); } } }
+  // Builder 4: bleeps, the dub siren when a human is needed, the air horn when it ships
+  { const k = tk(3), sh = shipOf(3);
+    if (sh) add(0, "b3", "horn", { ms: [0, 2, 4].map(d => dm(C.hi + d, 65)), k: k || sh, ship: 1 });
+    if (k) { const bst = barSt(k, g0), half = (pb % 2) * 16;
+      if (bst === "approve") { if (barSt(k, g0 - 16) !== "approve") add(0, "b3", "siren", { len: 10, k }); }
+      else if (e >= .45) { BLP[vi[k] % BLP.length].forEach(([s, len, tok]) => { if (s < half || s >= half + 16) return; const ss = s - half, st = stAt(k, g0 + ss); if ((sh && ss < 7) || (st === "settle" && half)) return;
+          add(ss, "b3", "bleep", { m: dm(C.hi + TOKD[tok] + (st === "proof" ? 7 : 0), 53), len, v: .8, cut: st === "merge" || st === "deploy" ? 1500 : 650 + 550 * e, k }); });
+        if (bst === "verify" && pb % 4 === 3) add(12, "b3", "siren", { len: 4, k }); }
+      else if (ty === "intro" && si >= 4) add(pb % 2 ? 11 : 3, "b3", "bleep", { m: dm(C.hi, 53), len: 2, v: .5, cut: 600, k }); } }
+  // the gold lead: the critical path's hook, whichever lane it is in
+  { const k = CP.find(c => QB[c][0] <= g0 && g0 < QB[c][7]), i4 = pb % 4;
+    if (g0 === END_STEP) add(0, "mel", "lead", { m: pm(5), len: 28, v: .8, k: CP[CP.length - 1], ship: 1 });
+    if (k) { const ix = CP.indexOf(k), shf = [0, 0, 1, 0, 1, 2, 5][ix % 7], bst = barSt(k, g0), full = ["verify", "proof", "merge", "deploy"].includes(bst) || ty === "breakdown" || ix === CP.length - 1;
+      if (bst === "approve") add(0, "mel", "lead", { m: pm(3 + shf), len: 12, v: .5, k });
+      else if (i4 < 2 || full) MOT.forEach(([s, len, n]) => { if (s >> 4 !== i4) return; add(s & 15, "mel", "lead", { m: pm(n + shf), len, v: .35 + .45 * e, k }); }); } }
+  return { ev, kind, sec, ci, pb, e };
+}
+const BARSEV = Array.from({ length: NBARS }, (x, b) => genBar(b));
+
+// ---------- geometry (stage is 1200 x 675; the timeline scrolls and zooms inside #tl) ----------
+const HDR = 132, CIX = HDR, CIW = 150, TAC = 18, X1 = CIX + CIW + TAC, VW = 1200 - X1, BW1 = (VW - 30) / DAYS;
+const TOPH = 36, LH = 86, RH = 12, HY = TOPH + AG * LH, HH = 56, PY = HY + HH, PH = 30;
+let zoom = 1, BW = BW1, scroll = 0;
+const xi = q => q * BW, innerW = () => DAYS * BW + 30;
+const X = q => q < 0 ? CIX + (q + 1) * CIW : X1 + xi(q) - scroll;
+const Pof = x => x < CIX + CIW ? Math.max(-1, (x - CIX) / CIW - 1) : Math.min(DAYS, Math.max(0, (x - X1 + scroll) / BW));
+const rowY = k => TOPH + lane[k] * LH + 1 + (maxW - by[k].wave) * RH;
+const roll = $("roll"), tl = $("tl"), tlin = $("tlin"), ov = $("ov"), ruler = $("ruler");
+const bw = (m, add = "") => `calc(var(--bw) * ${m}${add})`;
+const els = {}; const reg = (k, e) => { (els[k] ||= []).push(e); e.dataset.key = k; return e; };
+
+// track headers: each lane is an instrument, with mute and solo
+const CHN = ["b0", "b1", "b2", "b3", "hum", "ppl", "mel"];
+const INST = [["hi seq &middot; hoover stabs", "var(--c0)"], ["reese + sub bass", "var(--c1)"], ["dark pads &middot; ragga skank", "var(--c2)"], ["bleeps &middot; siren &middot; air horn", "var(--c3)"]];
+const msBtns = (ch, name) => `<div class="ms"><button class="m" data-ch="${ch}" aria-label="Mute ${name}" aria-pressed="false" title="Mute ${name}">M</button><button class="s" data-ch="${ch}" aria-label="Solo ${name}" aria-pressed="false" title="Solo ${name}">S</button></div>`;
+const tracks = [];
+for (let i = 0; i < AG; i++) tracks.push({ id: "b" + i, ch: "b" + i, n: `BUILDER ${i + 1}`, s: INST[i][0], col: INST[i][1], y: TOPH + i * LH, h: LH, cls: "b", segs: 14 });
+tracks.push({ id: "h", ch: "hum", n: "HUMANS", s: "amen chops &middot; snare rolls", col: "var(--ch)", y: HY, h: HH, cls: "h", segs: 9 });
+tracks.push({ id: "p", ch: "ppl", n: "PEOPLE", s: "the hold: drone", col: "var(--cp)", y: PY, h: PH, cls: "p", segs: 4 });
+tracks.forEach(tr => {
+  const h = el("div", "th" + (tr.cls === "b" ? "" : " sm")); h.style.cssText = `top:${tr.y}px;height:${tr.h}px;--tc:${tr.col}`; h.id = "th-" + tr.ch;
+  h.innerHTML = `<div class="n">${tr.n}</div><div class="ins">${tr.s}</div>${tr.cls === "b" ? `<div class="now" id="now-${tr.id}"></div>` : ""}${msBtns(tr.ch, tr.n[0] + tr.n.slice(1).toLowerCase())}<div class="vu" id="vu-${tr.id}" role="img" aria-label="${tr.n} level">${"<i></i>".repeat(tr.segs)}</div>` +
+    (tr.cls === "b" ? `<div class="keys" title="Row = wave ${maxW} down to 1">${Array.from({ length: maxW }, (x, j) => `<span class="${j % 2 ? "b" : ""}">${maxW - j}</span>`).join("")}</div>` : "");
+  roll.insertBefore(h, tl);
+  const l = el("div", "lane " + tr.cls); l.style.cssText = `top:${tr.y}px;height:${tr.h}px`; roll.insertBefore(l, tl);
+  tr.vu = [...h.querySelectorAll(".vu i")]; tr.level = 0; tr.peak = 0; tr.th = h;
+});
+// ruler (days), section band, fixed count-in header
+const rfix = $("rfix");
+const DAYLAB = [];
+{ rfix.appendChild(el("div", "ci", `COUNT-IN &middot; NOW ${fmt(readAt)} &middot; SAMPLE`));
+  rfix.appendChild(el("div", "cs", `INTRO &middot; 4 BARS &middot; THE HOLD DRONES`));
+  for (let d = 0; d < DAYS; d++) {
+    const dt = addWd(d), mon = dt.getUTCDay() === 1;
+    const b = el("div", "bar" + (mon ? " mon" : ""), DAYLAB[d] = `<b>${d + 1}<small>bars ${d * BPD + 1}-${d * BPD + BPD}</small></b>${mon ? dt.getUTCDate() + " " + dt.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }) : dt.toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }) + " " + dt.getUTCDate()}`);
+    b.style.cssText = `left:${bw(d)};width:var(--bw)`; ruler.appendChild(b);
+  }
+  SECS.forEach((s, i) => { const e = el("div", "sec " + s.type, `${s.name}<small>${s.b1 - s.b0} bars</small>`); e.style.cssText = `left:${bw(s.b0 / BPD)};width:${bw((s.b1 - s.b0) / BPD)}`; e.title = `${s.name}, bars ${s.b0 + 1} to ${s.b1} (SIMULATED projection): ${s.why}`; s.el = e; tlin.appendChild(e); });
+  const tc = el("div", "", `<span>TACET &middot; ${fmt(new Date(readAt.getTime() + 864e5)).slice(4)} to ${fmt(new Date(D(proj.start).getTime() - 864e5)).slice(4)}</span>`); tc.id = "tacet"; tc.style.cssText = `left:${CIX + CIW}px;width:${TAC}px`; roll.appendChild(tc);
+  const f = el("div", "", `<span>FINE &middot; ${fmtY(finishDate)} &middot; <em>SIMULATED</em></span>`); f.id = "fine"; f.style.left = bw(DAYS); tlin.appendChild(f);
+}
+// count-in: the SAMPLE state
+const stCol = id => `var(--${id})`;
+{ const c = el("div"); c.id = "cin"; c.style.cssText = `left:${CIX}px;width:${CIW}px`;
+  const statuses = [...new Set(T.map(t => t.status))];
+  let h = `<h4>SAMPLE &middot; TRACKER TODAY</h4><p>All ${T.length} are &ldquo;${esc(statuses.join(" / "))}&rdquo;. ${data.counts.ready} ready, ${data.counts.blocked} blocked (ghosts). No builder has started.</p>`;
+  for (let w = maxW; w >= 1; w--) {
+    h += `<div class="wrow"><span>W${w}</span><div>` + T.filter(t => t.wave === w).map(t => {
+      const sim = simT[t.key], hl = held[t.key];
+      return `<a class="cell ${t.state}${t.critical ? " crit" : ""}${sim ? " simc" : ""}${hl ? " heldc" : ""}" href="${t.url}" data-key="${t.key}" ${sim ? `style="background:${stCol(sim.station)}"` : ""}>${short(t.key)}</a>`;
+    }).join("") + `</div></div>`;
+  }
+  h += `<div class="simleg"><span class="pill sim">SIMULATED OVERLAY</span><br>` + Object.entries(simT).map(([k, s]) => `<i style="background:${stCol(s.station)}"></i>${short(k)} ${STN[s.station].name}${s.round > 1 ? " r" + s.round : ""}, ${s.since}`).join("<br>") + `</div>`;
+  c.innerHTML = h; roll.appendChild(c);
+  c.querySelectorAll(".cell").forEach(e => reg(e.dataset.key, e));
+}
+// notes
+const grad = SEG.map(([id]) => `${stCol(id)} ${(CUM[id][0] * 100).toFixed(1)}% ${(CUM[id][1] * 100).toFixed(1)}%`).join(",");
+const noteEl = {}, hitEls = {};
+T.forEach(t => {
+  const k = t.key, y = rowY(k), ub = unblockAt(k);
+  if (S[k] - ub > 1e-9) { const l = el("div", "lead"); l.style.cssText = `left:${bw(ub)};width:${bw(S[k] - ub)};top:${y + 5.5}px`; l.title = "Unblocked, waiting for a free builder"; tlin.appendChild(l); }
+  const n = el("a", `note${t.critical ? " crit" : ""}${t.epic === "KTL-90" ? " mq" : ""}`, `<span class="bg" style="background:linear-gradient(90deg,${grad})"></span><b>${short(k)}</b>`);
+  n.href = t.url; n.setAttribute("aria-label", `${k}: ${t.title}`);
+  n.style.cssText = `left:${bw(S[k], " + .5px")};width:${bw(dur(k), " - 1.5px")};top:${y}px`;
+  tlin.appendChild(reg(k, n)); noteEl[k] = n;
+  hitEls[k] = ["approve", "deploy"].map((id, i) => {
+    const [a, b] = segT(k, id); const hEl = el("div", `hit ${i ? "dp" : "ap"}${t.critical ? " crit" : ""}`);
+    hEl.style.cssText = `left:${bw(a)};width:max(4px, ${bw(b - a, " - 1px")});top:${HY + 4 + i * 13}px`;
+    tlin.appendChild(reg(k, hEl)); return hEl;
+  });
+});
+const drumLab = [];
+[["APPROVE", 5, ""], ["DEPLOY", 18, ""], ["HAT", 31, " dr"], ["SNR", 39, " dr"], ["KCK", 47, " dr"]].forEach(([s, dy, c]) => { const r = el("div", "rowlab" + c, s); r.style.cssText = `left:${CIX + 5}px;top:${HY + dy}px`; roll.appendChild(r); if (c) drumLab.push(r); });
+{ const r = el("div", "rowlab dr", "the amen never stops;<br>each gate chops it &rarr;"); r.style.cssText = `left:${CIX + 34}px;top:${HY + 33}px;letter-spacing:0;font-weight:600;line-height:1.3`; roll.appendChild(r); }
+// SIM overlay hit in the count-in: the ticket waiting at Approve (it is the rim tick you hear in the count-in)
+Object.entries(simT).filter(([, s]) => STN[s.station].gate === "human").forEach(([k, s]) => {
+  const hEl = el("div", "hit ap s-playing" + (reduced ? "" : " pulse")); hEl.style.cssText = `left:${CIX + 56}px;width:${CIW - 60}px;top:${HY + 4}px;font:800 8px/11px var(--mono);color:#1a0f00;padding-left:3px;white-space:nowrap;overflow:hidden`;
+  hEl.innerHTML = `<span style="background:#ffd9a0;padding:0 3px;border-radius:2px">${short(k)} waits ${s.since} &middot; SIM</span>`; roll.appendChild(reg(k, hEl)); hEl.dataset.fixed = "1";
+});
+// people track: the SAMPLE hold and the outside ticket that is already done
+const heldKey = Object.keys(held)[0], holder = heldKey && held[heldKey].by;
+{ const doneOut = data.outside.filter(o => o.statusCategory === "done");
+  let x = CIX + 4;
+  doneOut.forEach(o => { const a = el("a", "pnote", `${short(o.key)} &#10003;`); a.id = "n" + short(o.key); a.href = o.url; a.title = `${o.key} is Done (SAMPLE)`; a.style.cssText = `left:${x}px;top:${PY + 7}px`; roll.appendChild(reg(o.key, a)); x += 46; });
+  if (holder) {
+    const a = el("a", "pnote", `${short(holder)} open &middot; SAMPLE hold`); a.id = "n" + short(holder); a.href = outside[holder].url; a.style.cssText = `left:${x}px;width:${X1 - x}px;top:${PY + 7}px`; roll.appendChild(reg(holder, a));
+    const tx = el("div", "ptext", `RESOLVES &middot; the projection <b>assumes</b> ${holder} is agreed by ${fmt(D(proj.start))} (<b>SIMULATED</b>), so the drone resolves into bar 1. Really it is still open, and ${heldKey} cannot start until it is.`); tx.style.cssText = `left:24px;top:${PY + 6}px`; tlin.appendChild(tx);
+  }
+}
+// overlay: melody line (critical path) + the tie from the holder to the held ticket + fermata
+const NS = "http://www.w3.org/2000/svg";
+const svgEl = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const a in attrs) e.setAttribute(a, attrs[a]); return e; };
+const melP = svgEl("path", { id: "mel", fill: "none", stroke: "#ffd84d", "stroke-width": 2, "stroke-opacity": .55, "stroke-linejoin": "round" }), tieG = svgEl("g", { id: "tie" }), linkG = svgEl("g", {});
+ov.append(melP, tieG, linkG);
+function drawOverlay() {
+  ov.setAttribute("width", innerW()); ov.setAttribute("height", 466); ov.setAttribute("viewBox", `0 0 ${innerW()} 466`);
+  let d = "";
+  CP.forEach((k, i) => { const y = rowY(k) + 6; if (!i) d += `M${xi(S[k])},${y}`; else { const pk = CP[i - 1], py = rowY(pk) + 6, xa = xi(E[pk]), xb = xi(S[k]), m = Math.max(10, (xb - xa) / 2); d += ` C${xa + m},${py} ${xb - m},${y} ${xb},${y}`; } d += ` L${xi(E[k])},${y}`; });
+  melP.setAttribute("d", d); tieG.replaceChildren();
+  if (holder) {
+    const xa = 0, ya = PY + 15, xb = xi(S[heldKey]), yb = rowY(heldKey) + 12, yl = PY + 26;
+    tieG.appendChild(svgEl("path", { d: `M${xa},${ya} Q${xa + 6},${yl} ${xa + 18},${yl} H${xb - 9} Q${xb + 3},${yl} ${xb + 3},${yl - 12} V${yb}`, fill: "none", stroke: "#ff5d6c", "stroke-width": 1.6, "stroke-dasharray": "5 3" }));
+    const fx = xb + (xi(E[heldKey]) - xb) / 2, fy = rowY(heldKey) - 3;
+    tieG.appendChild(svgEl("path", { d: `M${fx - 8},${fy} A8 7 0 0 1 ${fx + 8},${fy}`, fill: "none", stroke: "#ff5d6c", "stroke-width": 1.8 }));
+    tieG.appendChild(svgEl("circle", { cx: fx, cy: fy - 1.5, r: 1.7, fill: "#ff5d6c" }));
+    const tx = svgEl("text", { x: xb - 6, y: rowY(heldKey) - 6, "text-anchor": "end", fill: "#ff9aa4", "font-size": 9, "font-family": "ui-monospace,monospace", "font-weight": 700 }); tx.textContent = `SAMPLE hold: ${short(heldKey)} tied to ${short(holder)}`; tx.setAttribute("paint-order", "stroke"); tx.setAttribute("stroke", "#07080b"); tx.setAttribute("stroke-width", 3); tieG.appendChild(tx);
+  }
+}
+
+// ---------- the grid and the notes actually played (canvas): bars at 1x, beats at 4x, 16ths and every hit at 16x ----------
+const cv = $("cv"), g2 = cv.getContext("2d"); g2.scale(2, 2);
+const DROW = { cr: 0, oh: 0, hh: 0, rd: 0, sn: 1, k: 2 }, DCOL = ["#e8d9a0", "#ffb020", "#ff6b4a"];
+const PR = { b0: [65, 98], b1: [27, 46], b2: [49, 80], b3: [50, 78], mel: [65, 92] };
+let cvKey = "";
+function drawGrid() {
+  const key = [zoom, scroll.toFixed(1)].join(); if (key === cvKey) return; cvKey = key;
+  g2.clearRect(0, 0, VW, 466);
+  const barPx = BW / BPD, stepPx = barPx / 16, pb0 = Math.max(0, Math.floor(scroll / barPx)), pb1 = Math.min(MBARS, Math.ceil((scroll + VW) / barPx));
+  const line = (x, y0, col, w = 1, dash) => { g2.strokeStyle = col; g2.lineWidth = w; g2.setLineDash(dash || []); g2.beginPath(); g2.moveTo(x, y0); g2.lineTo(x, 466); g2.stroke(); };
+  for (let pb = pb0; pb <= pb1; pb++) { const x = Math.round(pb * barPx - scroll) + .5;
+    if (pb % BPD === 0) { const mon = pb < MBARS && addWd(pb / BPD).getUTCDay() === 1; line(x, TOPH, mon ? "#4a5068" : "#262a3a", mon ? 2 : 1); }
+    else if (pb % 4 === 0) line(x, TOPH, "#1d2030", 1, [2, 3]);
+    else if (barPx >= 12) line(x, TOPH, "#ffffff14");
+    if (barPx >= 20 && pb < MBARS && pb % BPD) { g2.fillStyle = "#8e95ab"; g2.font = "700 7.5px ui-monospace,monospace"; g2.textAlign = "left"; g2.fillText(pb + 1, x + 3, 20); g2.strokeStyle = "#343a50"; g2.lineWidth = 1; g2.beginPath(); g2.moveTo(x, 13); g2.lineTo(x, 24); g2.stroke(); }
+    if (pb === pb1) break;
+    if (barPx >= 48) for (let s = 1; s < 16; s++) { if (s % 4 && stepPx < 4) continue; line(Math.round(pb * barPx + s * stepPx - scroll) + .5, TOPH, s % 4 ? "#ffffff09" : "#ffffff12"); }
+    const B = BARSEV[pb + CI_BARS], bx = pb * barPx - scroll;
+    if (stepPx < 1.2) { // whole-run view: one cell per bar, brighter where the break is busier
+      const n = [0, 0, 0]; B.ev.forEach(e => { if (e.ch === "hum" && e.t in DROW) n[DROW[e.t]] += e.ghost ? .4 : 1; });
+      const chop = B.kind.startsWith("chop"), rl = B.kind === "roll";
+      n.forEach((c, r) => { if (!c) return; g2.globalAlpha = Math.min(1, .18 + c / [10, r === 1 && rl ? 6 : 9, 5][r]); g2.fillStyle = r === 1 && (chop || rl) ? "#fff" : DCOL[r]; g2.fillRect(bx + .5, HY + 31 + r * 8, barPx - 1, 6); });
+      g2.globalAlpha = 1; continue; }
+    for (const e of B.ev) { const x = bx + e.s * stepPx;
+      if (e.ch === "hum") { if (!(e.t in DROW)) continue; const r = DROW[e.t]; g2.globalAlpha = Math.min(1, .25 + e.v * .8); g2.fillStyle = e.roll ? "#fff" : e.t === "cr" ? "#fff" : DCOL[r];
+        g2.fillRect(x + .5, HY + 31 + r * 8 + (e.ghost ? 2 : 0), Math.max(1.5, stepPx * (e.roll ? .45 : .8) - 1), e.ghost ? 3 : 6); }
+      else if (e.k && PR[e.ch] && e.t !== "pad") { const m = e.m ?? (e.ms ? e.ms[e.ms.length - 1] : null); if (m == null) continue; const [lo, hi] = PR[e.ch], rel = Math.max(0, Math.min(1, (m - lo) / (hi - lo))), mel = e.ch === "mel";
+        const len = typeof e.len === "number" && e.len >= 1 ? e.len : 1, y = rowY(e.k) + (mel ? -2 - rel * 4 : 8 - rel * 7);
+        g2.globalAlpha = mel ? 1 : .92; g2.fillStyle = mel ? "#ffd84d" : e.ship ? "#fff" : "#f4f6ff"; g2.fillRect(x + .5, y, Math.max(1.5, len * stepPx - 1), mel ? 2 : e.ms ? 4 : 2); }
+    }
+    g2.globalAlpha = 1;
+  }
+  g2.setLineDash([]);
+}
+
+// ---------- the sound: plain WebAudio, every drum and synth is synthesised. Nothing exists until Play is pressed ----------
+const LV = { mk: .5, kit: .9, room: .3, rz: .2, sub: .17, arp: .3, hoov: .05, pad: .055, skank: .18, bleep: .2, siren: .06, horn: .08, lead: .16, drone: .1 };
+function makeEngine(ac, RT, dry) {
+  const G = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
+  const BQ = (type, f, q, to) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q != null) b.Q.value = q; if (to) b.connect(to); return b; };
+  const WS = (fn, to) => { const w = ac.createWaveShaper(), c = new Float32Array(4097); for (let i = 0; i < 4097; i++) c[i] = fn(i / 2048 - 1); w.curve = c; if (to) w.connect(to); return w; };
+  const CMP = (th, kn, ra, at, re, to) => { const c = ac.createDynamicsCompressor(); c.threshold.value = th; c.knee.value = kn; c.ratio.value = ra; c.attack.value = at; c.release.value = re; if (to) c.connect(to); return c; };
+  const PAN = (v, to) => { const p = ac.createStereoPanner(); p.pan.value = v; if (to) p.connect(to); return p; };
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+  let seed = 987654321; const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); { const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1; }
+  const IR = (len, decay, dark) => { const n = Math.floor(ac.sampleRate * len), b = ac.createBuffer(2, n, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { const x = (rnd() * 2 - 1) * Math.pow(1 - i / n, decay); y += dark * (x - y); d[i] = y; } } return b; };
+  // master bus: glue compressor, limiter, then a soft clip that cannot pass 0 dBFS
+  const out = G(1, ac.destination), clip = WS(x => .93 * Math.tanh(1.3 * x) / Math.tanh(1.3), out);
+  const an = RT ? ac.createAnalyser() : null; if (an) { an.fftSize = 512; clip.connect(an); }
+  const lim = CMP(-3, 0, 20, .001, .09, clip), mk = G(LV.mk, lim), glue = CMP(-14, 9, 2.5, .012, .16, mk), gate = G(1, dry ? ac.destination : glue), sum = G(1, gate);
+  // sends: dotted-eighth ping-pong delay and a dark hall
+  const dIn = G(1), dL = ac.createDelay(1), dR = ac.createDelay(1), fb = G(.4); dL.delayTime.value = dR.delayTime.value = SD * 3;
+  dIn.connect(dL); dL.connect(dR); dR.connect(BQ("highpass", 320, .5, BQ("lowpass", 2600, .5, fb))); fb.connect(dL); dL.connect(PAN(-.7, sum)); dR.connect(PAN(.7, sum));
+  const rv = ac.createConvolver(); rv.buffer = IR(2.4, 3.2, .3); const rIn = G(1, rv); rv.connect(G(.8, sum));
+  const ch = {};
+  [["b0", .3, .14], ["b1", 0, 0], ["b2", .22, .4], ["b3", .3, .16], ["hum", 0, .03], ["ppl", 0, .45], ["mel", .38, .3]].forEach(([id, d, r]) => {
+    const inp = G(1), m = G(1, sum); inp.connect(m); if (d) m.connect(G(d, dIn)); if (r) m.connect(G(r, rIn));
+    let a = null; if (RT) { a = ac.createAnalyser(); a.fftSize = 256; m.connect(a); } ch[id] = { in: inp, m, a }; });
+  // the break's own bus: filter, saturation, bus compressor, a short room
+  const kit = G(1), kHP = BQ("highpass", 25, .5), kLP = BQ("lowpass", 17000, .5), kDrv = WS(x => Math.tanh(1.7 * x) / Math.tanh(1.7)), kCmp = CMP(-22, 6, 4, .004, .1), room = ac.createConvolver(); room.buffer = IR(.3, 2.2, .7);
+  kit.connect(kHP); kHP.connect(kLP); kLP.connect(kDrv); kDrv.connect(kCmp); const kSh = BQ("highshelf", 5000, null); kSh.gain.value = 4; kCmp.connect(kSh); kSh.connect(G(LV.kit, ch.hum.in)); kSh.connect(room); room.connect(G(LV.kit * LV.room, ch.hum.in));
+  const liveN = [];
+  const start = (n, t, stop) => { n.start(t); n.stop(stop); if (RT) { liveN.push(n); if (liveN.length > 900) liveN.splice(0, 450); } return n; };
+  const NZ = (t, d, rate = 1) => { const s = ac.createBufferSource(); s.buffer = nb; s.loop = true; s.playbackRate.value = rate; s.start(t, rnd() * 1.9); s.stop(t + d + .05); if (RT) liveN.push(s); return s; };
+  const AD = (to, t, pk, a, d) => { const g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(pk, t + a); g.gain.exponentialRampToValueAtTime(.0006, t + a + d); g.connect(to); return g; };
+  const OSC = (type, f, t, stop, det) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; if (det) o.detune.value = det; return start(o, t, stop); };
+  // drums. Every kick ducks the bass for a moment, so the low end pumps instead of piling up
+  const duck = G(1, ch.b1.in);
+  const kick = (t, v) => { duck.gain.setValueAtTime(1 - .5 * Math.min(1, v), t); duck.gain.linearRampToValueAtTime(1, t + .1); const o = OSC("sine", 50, t, t + .3); o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(54, t + .07); o.connect(AD(kit, t, v * .95, .0015, .17));
+    const o2 = OSC("triangle", 90, t, t + .08); o2.frequency.setValueAtTime(340, t); o2.frequency.exponentialRampToValueAtTime(90, t + .03); o2.connect(AD(kit, t, v * .3, .001, .05));
+    NZ(t, .02).connect(BQ("highpass", 2500, .5, AD(kit, t, v * .2, .0005, .014))); };
+  const snare = (t, v, p = 1, gh) => { const o = OSC("triangle", 180 * p, t, t + .16); o.frequency.setValueAtTime(215 * p, t); o.frequency.exponentialRampToValueAtTime(172 * p, t + .05); o.connect(AD(kit, t, v * .5, .001, gh ? .06 : .12));
+    if (!gh) { OSC("sine", 425 * p, t, t + .1).connect(AD(kit, t, v * .16, .001, .07)); NZ(t, .05).connect(BQ("highpass", 5500, .5, AD(kit, t, v * .3, .0005, .035))); }
+    NZ(t, .25, p).connect(BQ("bandpass", 2400 * Math.sqrt(p), .55, BQ("highpass", 1100, .5, AD(kit, t, v * .8, .001, gh ? .055 : .17)))); };
+  const hat = (t, v, open) => NZ(t, open ? .3 : .06).connect(BQ("highpass", 8200, .7, AD(kit, t, v * .42, .001, open ? .26 : .035)));
+  const ride = (t, v) => NZ(t, .2, 1.3).connect(BQ("bandpass", 9500, .9, BQ("highpass", 6500, .5, AD(kit, t, v * .5, .001, .14))));
+  const crash = (t, v) => { NZ(t, 1.6).connect(BQ("highpass", 4200, .5, AD(ch.hum.in, t, v * .2, .002, 1.4))); NZ(t, .7, .7).connect(BQ("bandpass", 3200, .8, AD(ch.hum.in, t, v * .11, .002, .6))); };
+  const riser = (t, len) => { const d = len * SD, bp = BQ("bandpass", 300, 2.5), g = G(0, ch.hum.in); bp.connect(g); bp.frequency.setValueAtTime(300, t); bp.frequency.exponentialRampToValueAtTime(7500, t + d);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.14, t + d); g.gain.linearRampToValueAtTime(0, t + d + .03); NZ(t, d).connect(bp); };
+  // Builder 1
+  let arpN = 0;
+  const arp = (t, m, v, cut) => { const f = mtof(m), lp = BQ("lowpass", cut, 5, AD(PAN(arpN++ & 1 ? .4 : -.4, ch.b0.in), t, v * LV.arp, .002, .16));
+    lp.frequency.setValueAtTime(Math.min(12000, cut * 2.4), t); lp.frequency.exponentialRampToValueAtTime(Math.max(200, cut * .5), t + .12);
+    OSC("sawtooth", f, t, t + .2).connect(lp); OSC("square", f, t, t + .2, 9).connect(G(.45, lp)); };
+  const hoov = (t, ms, len, v, dive) => { const d = len * SD, lp = BQ("lowpass", 3000, 1.2), g = G(0, ch.b0.in), L = v * LV.hoov; lp.connect(g);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(L, t + .012); g.gain.setValueAtTime(L, t + d); g.gain.linearRampToValueAtTime(0, t + d + .12);
+    ms.forEach(m => [["sawtooth", 1, -16], ["sawtooth", 1, 15], ["square", .5, 3]].forEach(([ty, mul, det]) => { const o = OSC(ty, mtof(m) * mul, t, t + d + .15); o.detune.setValueAtTime(det - 500, t); o.detune.linearRampToValueAtTime(det, t + .06);
+      if (dive) { o.detune.setValueAtTime(det, t + d * .45); o.detune.linearRampToValueAtTime(det - 1200, t + d + .12); } o.connect(lp); })); };
+  // Builder 2: one reese voice (three detuned saws and an octave, moving lowpass, drive) over a sine sub
+  const bs = (() => { const lp = BQ("lowpass", 300, 3), drv = WS(x => Math.tanh(2.6 * x)), post = BQ("lowpass", 4500, .5), rg = G(0), sg = G(0, duck);
+    lp.connect(drv); drv.connect(post); post.connect(rg); rg.connect(BQ("highpass", 38, .7, duck));
+    const os = [["sawtooth", 1, -22, .34], ["sawtooth", 1, 0, .3], ["sawtooth", 1, 19, .34], ["sawtooth", 2, 8, .13], ["sine", 1, 0, 1]].map(([ty, mul, det, lv]) => { const o = ac.createOscillator(); o.type = ty; o.detune.value = det; o.frequency.value = 43.65 * mul; o.connect(ty === "sine" ? sg : G(lv, lp)); o.start(); return [o, mul]; });
+    const lfo = ac.createOscillator(); lfo.frequency.value = 1 / (SD * 6); lfo.connect(G(180, lp.frequency)); lfo.start();
+    return { note(t, te, m, cut, rz, slide, sub = 1) { const f = mtof(m);
+        os.forEach(([o, mul]) => { if (slide) { o.frequency.setValueAtTime(f * mul * 2, t); o.frequency.exponentialRampToValueAtTime(f * mul, t + .11); } else o.frequency.setValueAtTime(f * mul, t); });
+        lp.frequency.setValueAtTime(cut * (slide ? 2.2 : .6), t); lp.frequency.linearRampToValueAtTime(cut * (slide ? .8 : 1), t + Math.min((te - t) * .6, .22));
+        [[rg, rz * LV.rz], [sg, sub * LV.sub]].forEach(([g, lv]) => { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lv, t + .006); g.gain.setValueAtTime(lv, te - .02); g.gain.linearRampToValueAtTime(0, te); }); },
+      panic(t) { [rg.gain, sg.gain, lp.frequency].forEach(a => a.cancelScheduledValues(t)); rg.gain.setValueAtTime(0, t); sg.gain.setValueAtTime(0, t); os.forEach(([o]) => o.frequency.cancelScheduledValues(t)); } }; })();
+  // Builder 3
+  const pad = (t, ms, len, cut, lvl, gated) => { const d = len * SD, lp = BQ("lowpass", cut, .8), g = G(0, ch.b2.in), L = lvl * LV.pad; lp.connect(g);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(L, t + .14); g.gain.setValueAtTime(L, t + d); g.gain.linearRampToValueAtTime(0, t + d + .4);
+    lp.frequency.setValueAtTime(cut * .7, t); lp.frequency.linearRampToValueAtTime(cut, t + d * .5);
+    let dst = lp; if (gated) { dst = G(1, lp); for (let i = 0; i < len; i++) dst.gain.setValueAtTime([1, .12, 1, 1, .12, 1, .12, .12][i % 8], t + i * SD); }
+    ms.forEach((m, i) => [-9, 8].forEach(det => OSC("sawtooth", mtof(m), t, t + d + .45, det + i * 2).connect(dst))); };
+  const skank = (t, ms, v, len) => { const bp = BQ("bandpass", 1500, 1.1, BQ("highpass", 450, .5, AD(ch.b2.in, t, v * LV.skank, .002, len)));
+    ms.forEach(m => { OSC("square", mtof(m), t, t + len + .05).connect(bp); OSC("sawtooth", mtof(m) * 2, t, t + len + .05, 7).connect(G(.4, bp)); }); };
+  // Builder 4
+  const bleep = (t, m, len, v, cut) => { const d = len * SD, lp = BQ("lowpass", cut, 7, AD(ch.b3.in, t, v * LV.bleep, .002, d + .06)); lp.frequency.setValueAtTime(cut * 3, t); lp.frequency.exponentialRampToValueAtTime(cut, t + .07);
+    OSC("square", mtof(m), t, t + d + .1).connect(lp); OSC("sine", mtof(m) / 2, t, t + d + .1).connect(G(.6, lp)); };
+  const siren = (t, len) => { const d = len * SD, o = OSC("square", 700, t, t + d + .05), g = G(0, BQ("lowpass", 2600, .7, ch.b3.in)); o.connect(g);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(LV.siren, t + .02); g.gain.setValueAtTime(LV.siren, t + d - .03); g.gain.linearRampToValueAtTime(0, t + d);
+    for (let x = 0, i = 0; x < d; x += SD, i++) { o.frequency.setValueAtTime(i & 1 ? 1250 : 640, t + x); o.frequency.linearRampToValueAtTime(i & 1 ? 640 : 1250, t + x + SD); } };
+  const horn = (t, ms) => { const g = G(0, BQ("lowpass", 2300, 2, ch.b3.in));
+    [[0, 1.5], [2, 2.8], [3, 6.5]].forEach(([a, b]) => { g.gain.setValueAtTime(0, t + a * SD); g.gain.linearRampToValueAtTime(LV.horn, t + a * SD + .01); g.gain.setValueAtTime(LV.horn, t + b * SD - .02); g.gain.linearRampToValueAtTime(0, t + b * SD); });
+    ms.forEach(m => [-12, 11].forEach(det => { const o = OSC("sawtooth", mtof(m), t, t + 7 * SD, det); [0, 2, 3].forEach(a => { o.detune.setValueAtTime(det - 180, t + a * SD); o.detune.linearRampToValueAtTime(det, t + a * SD + .04); }); o.connect(g); })); };
+  // the gold lead
+  const lead = (t, m, len, v) => { const d = len * SD, f = mtof(m), g = G(0, ch.mel.in), L = v * LV.lead, r = t + Math.max(.1, d - .03);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(L, t + .006); g.gain.linearRampToValueAtTime(L * .6, t + .09); g.gain.setValueAtTime(L * .6, r); g.gain.linearRampToValueAtTime(0, r + .09);
+    const o = OSC("sine", f, t, r + .12), o2 = OSC("triangle", f * 2, t, r + .12, 5); o.connect(g); o2.connect(G(.22, g));
+    o.frequency.setValueAtTime(f * .97, t); o.frequency.exponentialRampToValueAtTime(f, t + .03);
+    if (len >= 4) { const lg = G(0); OSC("sine", 5.6, t, r + .12).connect(lg); lg.gain.setValueAtTime(0, t + .12); lg.gain.linearRampToValueAtTime(9, t + .3); lg.connect(o.detune); lg.connect(o2.detune); } };
+  // People: the hold. A cluster that cannot settle (F against F sharp, G flat and B) until the projection assumes the agreement, then it resolves to F and C
+  const dr = (() => { const lp = BQ("lowpass", 420, 1.5), g = G(0, ch.ppl.in); lp.connect(g); const fs = [[87.31, 87.31], [185, 174.61], [246.94, 261.63], [92.5, 174.61]];
+    const os = fs.map(([a], i) => { const o = ac.createOscillator(); o.type = "sawtooth"; o.frequency.value = a; o.detune.value = i * 5 - 7; o.connect(lp); o.start(); return o; });
+    const l = ac.createOscillator(); l.frequency.value = .31; l.connect(G(140, lp.frequency)); l.start();
+    return { on(t) { os.forEach((o, i) => o.frequency.setValueAtTime(fs[i][0], t)); g.gain.setTargetAtTime(LV.drone, t, .25); },
+      res(t) { os.forEach((o, i) => { o.frequency.setValueAtTime(fs[i][0], t); o.frequency.exponentialRampToValueAtTime(fs[i][1], t + 12 * SD); }); g.gain.setTargetAtTime(0, t + 14 * SD, .45); },
+      panic(t) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .03); os.forEach(o => o.frequency.cancelScheduledValues(t)); } }; })();
+  const sw = s => (s & 1) ? SWING * SD : 0;
+  function step(gi, t0) { const B = BARSEV[gi >> 4]; if (!B) return; const s = gi & 15;
+    for (const e of B.ev) { const si = Math.floor(e.s); if (si !== s) continue; const t = t0 + sw(s) + (e.s - si) * SD * .9, te = L => t0 + L * SD + sw(s + L);
+      switch (e.t) {
+        case "k": kick(t, e.v); break; case "sn": snare(t, e.v, e.pitch, e.ghost); break; case "hh": hat(t, e.v); break; case "oh": hat(t, e.v, 1); break; case "rd": ride(t, e.v); break; case "cr": crash(t, e.v); break;
+        case "kitf": kLP.frequency.setTargetAtTime(e.lp, t, SD * 5); kHP.frequency.setTargetAtTime(e.hp, t, SD * 5); break; case "riser": riser(t, e.len); break;
+        case "arp": arp(t, e.m, e.v, e.cut); break; case "hoov": hoov(t, e.ms, e.len, e.v, e.dive); break;
+        case "bass": bs.note(t, te(e.len) - .012, e.m, e.cut, e.reese, e.slide, e.sub); break;
+        case "pad": pad(t, e.ms, e.len, e.cut, e.lvl, e.gate); break; case "skank": skank(t, e.ms, e.v, e.len); break;
+        case "bleep": bleep(t, e.m, e.len, e.v, e.cut); break; case "siren": siren(t, e.len); break; case "horn": horn(t, e.ms); break;
+        case "lead": lead(t, e.m, e.len, e.v); break; case "droneOn": dr.on(t); break; case "droneRes": dr.res(t); break;
+      } } }
+  return { step, ch, an, out,
+    setMix(fn) { for (const id in ch) ch[id].m.gain.setTargetAtTime(fn(id), ac.currentTime, .015); },
+    panic() { const t = ac.currentTime; gate.gain.cancelScheduledValues(t); gate.gain.setTargetAtTime(0, t, .008); liveN.forEach(n => { try { n.stop(t + .05); } catch (e) {} }); liveN.length = 0; bs.panic(t + .05); dr.panic(t); [kLP.frequency, kHP.frequency, duck.gain].forEach(a => a.cancelScheduledValues(t)); duck.gain.setValueAtTime(1, t); },
+    open(t) { gate.gain.cancelScheduledValues(t); gate.gain.setTargetAtTime(1, t, .004); } };
+}
+// offline render of any stretch, for checking the mix without ears: returns an AudioBuffer. Scheduled a bar at a time so the graph stays small
+async function render(a = 0, b = TOTAL, o = {}) {
+  a = Math.max(0, a); b = Math.min(TOTAL, b);
+  const sr = o.sr || 44100, LEAD = .25, oc = new OfflineAudioContext(2, Math.ceil(((b - a) * SD + (o.tail ?? 2.5) + LEAD) * sr), sr), en = makeEngine(oc, false, o.dry);
+  if (o.solo) for (const id in en.ch) en.ch[id].m.gain.value = o.solo.includes(id) ? 1 : 0;
+  const chunk = i => { for (let s = a + i * 16; s < Math.min(b, a + i * 16 + 16); s++) en.step(s, LEAD + (s - a) * SD); };
+  chunk(0);
+  for (let i = 1; a + i * 16 < b; i++) oc.suspend(i * 16 * SD).then(() => { chunk(i); oc.resume(); });
+  return oc.startRendering();
+}
+
+// ---------- top + legend ----------
+$("realnote").innerHTML = `<b>SAMPLE &middot; MADE-UP DATA</b>all ${T.length} Ready for Development<br>as of ${fmtRead}`;
+$("chV").innerHTML = PROG.map((c, i) => `<span data-c="${i}">${c.n}<em>${c.rn}</em></span>`).join("");
+const cpPts = CP.reduce((a, k) => a + by[k].points, 0);
+$("legend").innerHTML = SEG.map(([id]) => `<span><i style="background:${stCol(id)}"></i>${STN[id].name}${STN[id].gate === "human" ? " &#9995;" : ""}</span>`).join("") +
+  `<span class="sep"></span><span id="th-mel"><i style="border:1.5px solid var(--gold);background:none"></i>gold lead = critical path: ${CP.length} tickets, ${cpPts} pt, longest by count (chains to 109, 110, 132: 31 pt)${msBtns("mel", "the gold lead")}</span>` +
+  `<span class="sep"></span><span><i style="border:1px dashed #6d7690;background:none"></i>ghost = blocked</span><span><i style="border-radius:5px;background:#555c75"></i>&#9679; Voice</span><span class="pill sim">SIMULATED</span>`;
+
+// ---------- state at the playhead ----------
+let p = -1, playing = false;
+const stateOf = (k, q) => {
+  if (q < 0) return by[k].state === "ready" ? "ready" : "blocked";
+  if (q >= E[k] - 1e-9) return "done"; if (q >= S[k] - 1e-9) return "playing";
+  return par[k].every(x => q >= E[x] - 1e-9) ? "ready" : "blocked";
+};
+const cur = {};
+function paintStates() {
+  T.forEach(t => { const k = t.key, s = stateOf(k, p);
+    if (cur[k] !== s) { cur[k] = s; const n = noteEl[k]; n.classList.remove("s-blocked", "s-ready", "s-playing", "s-done"); n.classList.add("s-" + s); }
+    hitEls[k].forEach((h, i) => { const [a, b] = segT(k, i ? "deploy" : "approve"); const hs = p >= b - 1e-9 ? "done" : p >= a - 1e-9 ? "playing" : "wait"; if (h.dataset.s !== hs) { h.dataset.s = hs; h.classList.toggle("s-done", hs === "done"); h.classList.toggle("s-playing", hs === "playing"); } });
+  });
+}
+function facts(q) {
+  const f = { playing: [], waitHuman: [], ready: [], blocked: 0, done: 0, next: [] };
+  T.forEach(t => { const k = t.key, s = stateOf(k, q);
+    if (s === "done") f.done++; else if (s === "blocked") f.blocked++; else if (s === "ready") f.ready.push(k);
+    else { f.playing.push(k); const st = stationAt(k, q); if (STN[st].gate === "human") f.waitHuman.push([k, st]); } });
+  f.next = T.map(t => t.key).filter(k => S[k] > q - 1e-9 && stateOf(k, q) !== "playing").sort((a, b) => S[a] - S[b] || tail[b] - tail[a]);
+  return f;
+}
+const ln = h => `<div class="ln">${h}</div>`;
+const tagS = `<span class="pill sim">SIM</span>`, tagR = `<span class="pill real">SAMPLE</span>`;
+const PLAYS = { build: "riff", settle: "thinned", verify: "call + answer", proof: "opens up", approve: "holds for a human", merge: "builds", deploy: "builds" };
+let stripKey = "", lcdKey = "";
+function paintLcd() {
+  const st = Math.min(TOTAL - 1, Math.max(0, Math.floor(stepOfP(p) + 1e-6))), b = st >> 4, beat = ((st & 15) >> 2) + 1, B = BARSEV[b], end = p >= DAYS - 1e-9;
+  const key = end ? "end" : b + "." + beat; if (key === lcdKey) return; lcdKey = key;
+  if (p < 0) { $("posK").textContent = "COUNT-IN · SAMPLE · INTRO"; $("posV").textContent = `COUNT ${b + 1}.${beat} · ${fmtY(readAt).replace(",", "")}`; }
+  else { $("posK").textContent = `SIMULATED · ${end ? "FINE" : B.sec.name + " · " + B.kind.toUpperCase()}`; $("posV").textContent = end ? `FINE · ${fmtY(finishDate)}` : `BAR ${B.pb + 1}.${beat} · ${when(p)}`; }
+  $("chV").querySelectorAll("span").forEach(s => s.classList.toggle("on", p >= 0 && !end && +s.dataset.c === B.ci));
+  $("keyK").textContent = p < 0 ? "F MINOR · 170 BPM · HOLD: UNRESOLVED" : `F MINOR · 170 BPM · 1 DAY = 8 BARS`;
+  SECS.forEach(s => s.el.classList.toggle("cur", p >= 0 && !end && s === B.sec));
+}
+function paintStrip() {
+  const f = facts(p), key = p < 0 ? "ci" : [f.playing.map(k => k + stationAt(k, p)).join(), f.done].join("|") + (p >= DAYS ? "end" : "");
+  if (key === stripKey) return; stripKey = key;
+  for (let i = 0; i < AG; i++) { const k = f.playing.find(x => lane[x] === i), st = k && stationAt(k, p);
+    $("now-b" + i).innerHTML = p < 0 ? `<span style="color:var(--faint)">tacet (idle)</span>` : k ? `<i style="background:${stCol(st)}"></i><a href="${jira(k)}" data-key="${k}">${short(k)}</a> ${STN[st].name}<span>${PLAYS[st]}</span>` : `<span style="color:var(--faint)">shipped, tacet</span>`; }
+  const gateSim = Object.entries(simT).filter(([, s]) => STN[s.station].gate === "human");
+  if (p < 0) {
+    $("cStuck").innerHTML = (holder ? ln(`${tagR} ${link(heldKey)} held by ${link(holder)} <span class="d">open</span>`) : "") +
+      ln(`${tagR} ${data.counts.blocked} of ${T.length} blocked <span class="d">behind ${data.links.length} Blocks links</span>`) +
+      gateSim.map(([k, s]) => ln(`${tagS} ${link(k)} at ${STN[s.station].name} <span class="d">waiting on a human, ${s.since}</span>`)).join("") +
+      Object.entries(simT).filter(([, s]) => s.round > 1).map(([k, s]) => ln(`${tagS} ${link(k)} ${STN[s.station].name} round ${s.round} <span class="d">failed round 1</span>`)).join("");
+    $("cNext").innerHTML = ln(`${tagR} ${data.counts.ready} ready to pull today`) + ln(`${tagS} bar 1, ${fmt(D(proj.start))}: first ${AG} note-ons`) + ln(f.next.slice(0, AG).map(k => link(k)).join(" ")) + ln(`<span class="d">then ${f.next.slice(AG, AG + 2).map(k => link(k) + " " + when(S[k])).join(", ")}</span>`);
+    $("cMove").innerHTML = (holder ? ln(`${tagR} Kettle Owners' Council: agree ${link(holder)}`) : "") + ln(`${tagR} Morag: start the line <span class="d">nothing is running</span>`) +
+      gateSim.map(([k]) => ln(`${tagS} A human writer: approve ${link(k)}`)).join("") + ln(`${tagS} Agents: ${Object.entries(simT).filter(([, s]) => STN[s.station].gate !== "human").map(([k, s]) => short(k) + " " + STN[s.station].name).join(", ")}`);
+  } else {
+    const end = p >= DAYS - 1e-9, allDone = f.done === T.length;
+    const hw = f.waitHuman;
+    $("cStuck").innerHTML = tagS + " " + (allDone ? ln("Nothing. All shipped.") : (hw.length ? hw.map(([k, st]) => ln(`${link(k)} at ${STN[st].name} <span class="d">waiting on ${st === "deploy" ? "Morag" : "a human"}</span>`)).join("") : ln(`<span class="d">No one waits on a human right now</span>`)) +
+      ln(`${f.blocked} blocked <span class="d">(ghosts)</span>, ${f.ready.length} queued for a builder`));
+    const nx = f.next.slice(0, 4);
+    $("cNext").innerHTML = tagS + " " + (nx.length ? nx.map(k => ln(`${link(k)} <span class="d">${when(S[k])} &middot; bar ${S[k] * BPD + 1} &middot; builder ${lane[k] + 1} &middot; ${by[k].points} pt${cpSet.has(k) ? " &middot; gold" : ""}</span>`)).join("") : ln(allDone ? "Nothing left to start." : `Last notes are sounding: ${f.playing.map(k => link(k)).join(" ")}`));
+    $("cMove").innerHTML = tagS + " " + (allDone ? ln(end ? "No one. Take a bow." : "No one. The last chord rings out.") : ln(`Builders: ${f.playing.length - hw.length} of ${AG} lanes writing or verifying`) +
+      (hw.filter(x => x[1] === "approve").length ? ln(`A human writer: approve ${hw.filter(x => x[1] === "approve").map(x => link(x[0])).join(" ")}`) : "") +
+      (hw.filter(x => x[1] === "deploy").length ? ln(`Morag: deploy ${hw.filter(x => x[1] === "deploy").map(x => link(x[0])).join(" ")}`) : "") +
+      (!hw.length ? ln(`<span class="d">Humans: the break just rolls. Next gate ${(() => { const c = T.map(t => [segT(t.key, "approve")[0], t.key]).filter(x => x[0] > p).sort((a, b) => a[0] - b[0])[0]; return c ? short(c[1]) + " " + when(c[0]) : "none"; })()}</span>`) : ""));
+  }
+  $("cFin").innerHTML = `<div class="big">${fmtY(finishDate)}</div><div class="prog"><i style="width:${(f.done / T.length * 100).toFixed(1)}%"></i></div>` +
+    ln(`${tagS} ${f.done} of ${T.length} shipped at the playhead`) + ln(`<span class="d">${DAYS} days = ${MBARS} bars &middot; ${T.reduce((a, t) => a + t.points, 0)} pt &times; ${dpp} d &divide; ${AG}</span>`) + ln(`<span class="d">last chord:</span> ${lastKeys.map(k => `<a href="${jira(k)}" data-key="${k}">${short(k)}</a>`).join(" ")}`);
+}
+// VU: the real channel level while it plays; otherwise a deterministic envelope from the schedule (so it reads muted too)
+function trackLevel(tr, i) {
+  if (tr.cls === "b") { let v = 0; T.forEach(t => { const k = t.key; if (lane[k] !== i) return; if (p >= S[k] && p < E[k]) v = Math.max(v, .55 + .4 * Math.exp(-(p - S[k]) * 5)); else if (p >= E[k]) v = Math.max(v, .6 * Math.exp(-(p - E[k]) * 7)); }); return v; }
+  if (tr.cls === "h") { if (p < 0) return .4; let v = p < END ? .45 : 0; T.forEach(t => ["approve", "deploy"].forEach((id, j) => { const [a, b] = segT(t.key, id); if (p >= a && p < b) v = Math.max(v, j ? 1 : .8); else if (p >= b) v = Math.max(v, .7 * Math.exp(-(p - b) * 9)); })); return v; }
+  return p < 0 ? .72 : .72 * Math.exp(-p * 20);
+}
+const vbuf = new Float32Array(256);
+function paintVU() {
+  tracks.forEach((tr, i) => { let v;
+    if (playing && useAC && eng) { eng.ch[tr.ch].a.getFloatTimeDomainData(vbuf); let s = 0; for (let j = 0; j < 256; j++) s += vbuf[j] * vbuf[j]; v = Math.max(0, Math.min(1, (10 * Math.log10(s / 256 + 1e-9) + 50) / 40)); v = Math.max(v, tr.level - .06); }
+    else v = chGain(tr.ch) ? trackLevel(tr, i) : 0;
+    tr.peak = Math.max(v, tr.peak - .012); const n = tr.vu.length, on = Math.round(v * n), pk = Math.min(n - 1, Math.round(tr.peak * n) - 1);
+    tr.vu.forEach((s, j) => { const c = j < on ? "on" + (j >= n * .86 ? " clip" : j >= n * .64 ? " hi" : "") : j === pk && pk >= on ? "pk" : ""; if (s.className !== c) s.className = c; }); tr.level = v; });
+}
+function applyScroll() { tlin.style.transform = `translateX(${-scroll}px)`;
+  const df = $("dayfix"), sf = $("secfix"), d = Math.min(DAYS - 1, Math.floor(scroll / BW)), sec = secAt(Math.min(MBARS - 1, Math.floor(scroll / BW * BPD)));
+  if (zoom > 1 && scroll > d * BW + 1) { df.style.display = "block"; df.innerHTML = DAYLAB[d]; } else df.style.display = "none";
+  if (zoom > 1 && scroll > sec.b0 / BPD * BW + 1) { sf.style.display = "block"; sf.className = "sec " + sec.type; sf.innerHTML = `&#9664; ${sec.name}<small>bars ${sec.b0 + 1}-${sec.b1}</small>`; } else sf.style.display = "none"; }
+function follow(force) { if (zoom === 1) { if (scroll) { scroll = 0; applyScroll(); } return; }
+  const x = xi(Math.max(0, p)), max = innerW() - VW; if (!force && !playing && x >= scroll && x <= scroll + VW) return;
+  scroll = Math.max(0, Math.min(max, x - VW * .3)); applyScroll(); }
+let flashKey = -1;
+function flash() { // the drum row labels light on the hits actually sounding
+  const st = playing && !reduced && chGain("hum") ? Math.floor(stepOfP(p) + 1e-6) : -1; if (st === flashKey) return; flashKey = st;
+  const on = [0, 0, 0]; if (st >= 0 && BARSEV[st >> 4]) BARSEV[st >> 4].ev.forEach(e => { if (e.ch === "hum" && Math.floor(e.s) === (st & 15) && e.t in DROW && !e.ghost) on[DROW[e.t]] = 1; });
+  drumLab.forEach((l, i) => l.classList.toggle("hit", !!on[i])); }
+function paint() {
+  if (playing) follow(); flash();
+  const x = X(p), ph = $("ph"); ph.style.left = x + "px"; ph.style.display = p >= 0 && (x < X1 - 1 || x > 1200) ? "none" : "";
+  paintStates(); paintStrip(); paintLcd(); paintVU(); drawGrid();
+}
+
+// ---------- mixer: mute and solo per lane ----------
+const mix = { mute: new Set(), solo: new Set() };
+const chGain = id => mix.solo.size ? (mix.solo.has(id) ? 1 : 0) : (mix.mute.has(id) ? 0 : 1);
+function applyMix() { eng && eng.setMix(chGain);
+  document.querySelectorAll(".ms button").forEach(b => { const on = (b.classList.contains("m") ? mix.mute : mix.solo).has(b.dataset.ch); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  CHN.forEach(id => { const h = $("th-" + id); h && h.classList.toggle("off", !chGain(id)); }); }
+document.addEventListener("click", e => { const b = e.target.closest(".ms button"); if (!b) return; e.stopPropagation(); const set = b.classList.contains("m") ? mix.mute : mix.solo; set.has(b.dataset.ch) ? set.delete(b.dataset.ch) : set.add(b.dataset.ch); applyMix(); paintVU(); }, true);
+
+// ---------- transport: the audio clock drives the playhead, a look-ahead scheduler feeds the engine step by step ----------
+let ac = null, eng = null, soundOn = true, useAC = false, t0 = 0, s0 = 0, nextStep = 0, timer = null;
+const clock = () => useAC ? ac.currentTime : performance.now() / 1000;
+const posNow = () => Math.max(s0, s0 + (clock() - t0) / SD);
+function initAudio() { if (ac) return; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  try { ac = new AC({ latencyHint: "interactive" }); eng = makeEngine(ac, true); eng.setMix(chGain); } catch (e) { ac = null; eng = null; } }
+function pump() { if (!playing || !useAC) return; while (nextStep < TOTAL && t0 + (nextStep - s0) * SD < ac.currentTime + .22) { eng.step(nextStep, t0 + (nextStep - s0) * SD); nextStep++; } }
+function rebase(toAudio) { const s = stepOfP(p); if (toAudio) { useAC = true; s0 = s; t0 = ac.currentTime + .06; nextStep = Math.ceil(s0 - 1e-6); eng.open(ac.currentTime); pump(); } else { useAC = false; s0 = s; t0 = performance.now() / 1000; } }
+function setPlaying(v, natural) {
+  playing = v; $("play").classList.toggle("on", v); $("play").innerHTML = v ? "&#10074;&#10074; PAUSE" : "&#9654; PLAY";
+  if (v) { initAudio(); if (p >= DAYS - 1e-9) p = -1; rebase(false); lastP = p;
+    if (ac) ac.resume().then(() => { if (playing && ac.state === "running") { rebase(true); setSnd(); } });
+    setSnd(); clearInterval(timer); timer = setInterval(pump, 40); requestAnimationFrame(tick); }
+  else { clearInterval(timer); if (eng && useAC && !natural) eng.panic(); useAC = false; paint(); paintScope(); }
+}
+function setSnd() { const b = $("snd"); const live = !!ac && soundOn; b.innerHTML = live ? "&#9834; SOUND ON" : "&#9834; MUTED"; b.classList.toggle("on", live); b.title = ac ? "Toggle sound" : "Sound is off until you press play"; if (eng) eng.out.gain.setTargetAtTime(soundOn ? 1 : 0, ac.currentTime, .02); }
+let lastP = -1;
+function tick() {
+  if (!playing) return; const pos = posNow(); p = pOfStep(Math.min(TOTAL, pos));
+  T.forEach(t => { if (E[t.key] > lastP && E[t.key] <= p) ringAt(t.key); }); lastP = p;
+  paint(); paintScope();
+  if (pos >= TOTAL) { p = DAYS; setPlaying(false, true); return; }
+  requestAnimationFrame(tick);
+}
+function seek(q) { p = Math.max(-1, Math.min(DAYS, q)); stripKey = ""; lcdKey = ""; lastP = p; if (playing) { const a = useAC; if (a) eng.panic(); rebase(a); } follow(); paint(); }
+function ringAt(k) { if (reduced) return; const r = el("div", "ring"); r.style.cssText = `left:${bw(E[k])};top:${rowY(k) + 6}px`; tlin.appendChild(r); setTimeout(() => r.remove(), 900); }
+function setZoom(z) { const frac = zoom === 1 ? .3 : (xi(Math.max(0, p)) - scroll) / VW; zoom = z; BW = BW1 * z; tlin.classList.toggle("z1", z === 1); tlin.style.setProperty("--bw", BW + "px"); tlin.style.width = innerW() + "px"; $("zm").innerHTML = `ZOOM ${z}&times;`; $("zm").classList.toggle("on", z > 1);
+  drawOverlay(); scroll = z === 1 ? 0 : Math.max(0, Math.min(innerW() - VW, xi(Math.max(0, p)) - VW * (frac >= 0 && frac <= 1 ? frac : .3))); applyScroll(); cvKey = ""; paint(); }
+// master scope
+const sc = $("scope"), sctx = sc.getContext("2d"); const buf = new Uint8Array(512);
+function paintScope() {
+  const W = sc.width, H = sc.height; sctx.clearRect(0, 0, W, H); sctx.strokeStyle = "#1d2130"; sctx.lineWidth = 1; sctx.beginPath(); sctx.moveTo(0, H / 2); sctx.lineTo(W, H / 2); sctx.stroke();
+  sctx.strokeStyle = "#ffc55a"; sctx.lineWidth = 2; sctx.beginPath();
+  if (eng && playing && useAC) { eng.an.getByteTimeDomainData(buf); for (let i = 0; i < W; i++) { const y = H / 2 + (buf[i * 2] - 128) / 128 * H * .9; i ? sctx.lineTo(i, y) : sctx.moveTo(i, y); } }
+  else { sctx.moveTo(0, H / 2); sctx.lineTo(W, H / 2); }
+  sctx.stroke(); sctx.fillStyle = "#a07a3a"; sctx.font = "700 13px ui-monospace,monospace"; sctx.fillText(ac && soundOn ? "MASTER" : "MASTER · muted", 6, 15);
+}
+$("play").onclick = () => setPlaying(!playing);
+$("rew").onclick = () => { setPlaying(false); seek(-1); };
+$("zm").onclick = () => setZoom(zoom === 1 ? 4 : zoom === 4 ? 16 : 1);
+$("snd").onclick = () => { if (!ac) return; soundOn = !soundOn; setSnd(); paintScope(); };
+{ let drag = false; const scl = () => $("stage").getBoundingClientRect().width / 1200;
+  const at = e => seek(Pof((e.clientX - $("stage").getBoundingClientRect().left) / scl()));
+  [ruler, rfix.querySelector(".ci")].forEach(r => { r.addEventListener("pointerdown", e => { drag = true; r.setPointerCapture(e.pointerId); at(e); });
+    r.addEventListener("pointermove", e => drag && at(e)); r.addEventListener("pointerup", () => drag = false); r.addEventListener("pointercancel", () => drag = false); });
+  tl.addEventListener("wheel", e => { if (zoom === 1) return; e.preventDefault(); if (playing) return; scroll = Math.max(0, Math.min(innerW() - VW, scroll + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY))); applyScroll(); paint(); }, { passive: false }); }
+addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("button,a") && e.code === "Space") return;
+  const stp = zoom === 16 ? 1 / BPD : zoom === 4 ? .25 : .5;
+  if (e.code === "Space") { e.preventDefault(); setPlaying(!playing); } else if (e.key === "ArrowRight") seek(p < 0 ? 0 : p + stp); else if (e.key === "ArrowLeft") seek(p <= 0 ? -1 : p - stp);
+  else if (e.key === "Home") seek(-1); else if (e.key === "End") seek(DAYS); else if (e.key === "Escape") closePanel(); else if (e.key === "z" || e.key === "Z") $("zm").click();
+});
+
+// ---------- hover: what it needs, what it frees ----------
+const tip = $("tip"), stage = $("stage");
+const needsOf = k => by[k] ? by[k].blockedBy : [], freesOf = k => by[k] ? kid[k] : Object.keys(held).filter(h => held[h].by === k).concat(T.filter(t => t.blockedBy.includes(k)).map(t => t.key)).filter((v, i, a) => a.indexOf(v) === i);
+function anchor(k, side) { if (by[k]) return [xi(side ? E[k] : S[k]), rowY(k) + 6]; return [0, PY + 15]; }
+function hover(k, src) {
+  unhover(); stage.classList.add("hov");
+  const mark = (x, c) => (els[x] || []).forEach(e => e.classList.add("lit", c));
+  mark(k, "self"); needsOf(k).forEach(x => mark(x, "need")); freesOf(k).forEach(x => mark(x, "free"));
+  const curve = (a, b, col) => { const m = Math.max(14, Math.abs(b[0] - a[0]) / 2); linkG.appendChild(svgEl("path", { d: `M${a[0]},${a[1]} C${a[0] + m},${a[1]} ${b[0] - m},${b[1]} ${b[0]},${b[1]}`, fill: "none", stroke: col, "stroke-width": 1.6, "stroke-opacity": .9 })); linkG.appendChild(svgEl("circle", { cx: b[0], cy: b[1], r: 2.4, fill: col })); };
+  needsOf(k).forEach(x => (by[x] || x === holder) && curve(anchor(x, 1), anchor(k, 0), "#5fd0ff")); freesOf(k).forEach(x => by[x] && curve(anchor(k, 1), anchor(x, 0), "#7dffa1"));
+  const t = by[k], o = outside[k];
+  tip.innerHTML = t ? `<div><span class="k">${k}</span> <span class="m">${EPIC[t.epic]} &middot; wave ${t.wave} &middot; ${t.points} pt${t.critical ? " &middot; gold lead" : ""}</span></div><div>${esc(t.title)}</div>
+    <div class="m">SIMULATED: builder ${lane[k] + 1}, ${when(S[k])} to ${when(E[k] - 1e-6)}</div><div class="mu">bars ${S[k] * BPD + 1} to ${E[k] * BPD} &middot; ${tracks[lane[k]].s}${t.critical ? " + the gold lead" : ""}</div>
+    <div class="nd">needs ${needsOf(k).length ? needsOf(k).map(short).join(", ") : "nothing"}</div><div class="fr">frees ${freesOf(k).length ? freesOf(k).map(short).join(", ") : "nothing (a final note)"}</div>`
+    : `<div><span class="k">${k}</span> <span class="m">outside both epics &middot; ${esc(o.status)} (SAMPLE)</span></div><div>${esc(o.title)}</div><div class="fr">frees ${freesOf(k).map(short).join(", ") || "nothing"}</div>`;
+  tip.style.display = "block"; const r = src.getBoundingClientRect(), sr = stage.getBoundingClientRect(), s = sr.width / 1200;
+  let x = (r.left - sr.left) / s, y = (r.bottom - sr.top) / s + 8; const tw = tip.offsetWidth, th = tip.offsetHeight;
+  if (x + tw > 1190) x = 1190 - tw; if (y + th > 665) y = (r.top - sr.top) / s - th - 8; tip.style.left = Math.max(4, x) + "px"; tip.style.top = y + "px";
+}
+function unhover() { stage.classList.remove("hov"); stage.querySelectorAll(".lit").forEach(e => e.classList.remove("lit", "self", "need", "free")); linkG.replaceChildren(); tip.style.display = "none"; }
+const keyed = e => e.target.closest && e.target.closest("#roll [data-key]:not(button)");
+roll.addEventListener("mouseover", e => { const n = keyed(e); if (n) hover(n.dataset.key, n); });
+roll.addEventListener("mouseout", e => { const n = keyed(e); if (n && !n.contains(e.relatedTarget)) unhover(); });
+roll.addEventListener("focusin", e => { const n = keyed(e); if (n) hover(n.dataset.key, n); }); roll.addEventListener("focusout", unhover);
+
+// ---------- click: key, title, criteria ----------
+const panel = $("panel");
+function openPanel(k, x) {
+  const t = by[k], o = outside[k], sim = simT[k], hl = held[k];
+  const chips = (arr, c) => arr.length ? arr.map(x => `<a class="${c}" href="${jira(x)}" data-key="${x}">${x}</a>`).join("") : `<span style="color:var(--dim)">nothing</span>`;
+  panel.innerHTML = `<button class="x" aria-label="Close">&times;</button>` + (t ? `
+    <h3><a href="${t.url}">${k}</a></h3><div style="color:var(--dim);font-size:10.5px">${EPIC[t.epic]} (${t.epic}) &middot; TPRD ${esc(t.tprd || "")} &middot; ${t.points} pt &middot; wave ${t.wave}${t.critical ? ` &middot; <span style="color:var(--gold)">gold lead (critical path)</span>` : ""}</div>
+    <div class="t">${esc(t.title)}</div>
+    <div class="realbox"><b>SAMPLE:</b> ${esc(t.status)} in the tracker, ${t.state}${t.blockedBy.length ? " by " + t.blockedBy.length : ""}. Read ${fmtRead}.</div>
+    ${hl ? `<div class="holdbox"><b>SAMPLE hold:</b> waits on ${hl.by}, a ${hl.kind} agreement outside both epics: ${esc(hl.reason)}.</div>` : ""}
+    ${sim ? `<div class="simbox"><b>SIMULATED overlay:</b> at ${STN[sim.station].name}${sim.round > 1 ? ", round " + sim.round : ""} for ${sim.since}. ${esc(sim.detail)}.</div>` : ""}
+    <div class="simbox"><b>SIMULATED projection:</b> builder ${lane[k] + 1}, note-on ${when(S[k])} (bar ${S[k] * BPD + 1}), ships ${when(E[k] - 1e-6)} (${dur(k)} working days, ${dur(k) * BPD} bars).</div>
+    <div class="k">Needs</div><div class="chips">${chips(t.blockedBy, "nd")}</div>
+    <div class="k">Frees</div><div class="chips">${chips(kid[k], "fr")}</div>
+    <div class="k">Acceptance criteria (${t.criteria.length})</div><ul>${t.criteria.map(c => `<li>${esc(c)}</li>`).join("")}</ul>` : `
+    <h3><a href="${o.url}">${k}</a></h3><div style="color:var(--dim);font-size:10.5px">${esc(o.type)} &middot; outside both epics</div><div class="t">${esc(o.title)}</div>
+    <div class="${o.statusCategory === "done" ? "realbox" : "holdbox"}"><b>SAMPLE:</b> ${esc(o.status)} in the tracker.${k === holder ? ` It holds ${heldKey}. Whose move: the Kettle Owners' Council.` : ""}</div>
+    ${k === holder ? `<div class="simbox"><b>SIMULATED:</b> the projection assumes this is agreed by ${fmt(D(proj.start))}.</div>` : ""}
+    <div class="k">Frees</div><div class="chips">${chips(freesOf(k), "fr")}</div>`);
+  panel.style.display = "block"; panel.style.left = (x > 640 ? HDR + 8 : 1200 - 348) + "px"; panel.dataset.key = k;
+}
+function closePanel() { panel.style.display = "none"; }
+stage.addEventListener("click", e => {
+  const a = e.target.closest("[data-key]"); if (e.target.closest(".ms")) return;
+  if (e.target.closest("#panel .x")) return closePanel();
+  if (a) { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); const k = a.dataset.key, src = (els[k] || [a]).find(x => x.classList.contains("note") || x.classList.contains("pnote")) || a;
+    const r = src.getBoundingClientRect(), sr = stage.getBoundingClientRect(); openPanel(k, (r.left - sr.left) / (sr.width / 1200)); unhover(); return; }
+  if (e.target.closest("a[href]")) { if (!(e.metaKey || e.ctrlKey)) e.preventDefault(); return; }
+  if (!e.target.closest("#panel")) closePanel();
+});
+
+// ---------- fit ----------
+function fit() { const s = Math.min(innerWidth / 1200, innerHeight / 675); stage.style.transform = `translate(${(innerWidth - 1200 * s) / 2}px,${(innerHeight - 675 * s) / 2}px) scale(${s})`; }
+addEventListener("resize", fit); fit();
+setZoom(1); applyMix(); paintScope(); setSnd();
+window.__seq = { seek, play: () => setPlaying(true), pause: () => setPlaying(false), zoom: setZoom, render, get p() { return p; }, DAYS, TOTAL, SD, BPM, S, E, lane, SECS, BARSEV, stepOfP, mix, applyMix, finish: fmtY(finishDate), audio: () => !!ac && useAC };
+</script>
+<div id="kc-sample" role="note">Sample data: Kettle Cloud is made up.</div></body>
+</html>
