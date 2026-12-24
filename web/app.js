@@ -696,6 +696,37 @@ if (!token) showPair();
 else connect();
 $("home").onclick = showDashboard;
 $("refresh").onclick = refreshNow;
+
+// ── theme: follows the system until this device picks one. applyTheme is in index.html, where it first runs before anything is drawn.
+const THEMES = ["system", "light", "dark"]; // the order the button steps through
+// The button's name, its tooltip and the toast all say it the same way.
+function showTheme() {
+  const said = `Theme: ${applyTheme()}`;
+  $("theme").setAttribute("aria-label", said);
+  $("theme").title = said;
+  return said;
+}
+// False when the browser won't store it: storage can be turned off, or full. Then no choice is kept at all,
+// not even an older one, so the page follows the system and can say so.
+function saveTheme(choice) {
+  try {
+    if (choice === "system") localStorage.removeItem("work-theme");
+    else localStorage.setItem("work-theme", choice);
+    return true;
+  } catch {
+    try { localStorage.removeItem("work-theme"); } catch {}
+    return false;
+  }
+}
+$("theme").onclick = () => {
+  const next = THEMES[(THEMES.indexOf(document.documentElement.dataset.themeChoice) + 1) % THEMES.length];
+  const saved = saveTheme(next);
+  const said = showTheme();
+  if (saved) toast(said);
+  else toast("This browser won't keep a theme, so it follows the system", true);
+};
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", showTheme);
+showTheme();
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && ((state = s), render()));
