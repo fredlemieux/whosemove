@@ -754,6 +754,14 @@ function wire(container) {
 document.addEventListener("keydown", onKey);
 
 // ── building it once, then keeping it current
+/** Lets go of the factory on show: the app calls it when it puts something else in the picture's place. */
+function close() {
+  if (!S) return;
+  S.resizing.disconnect();
+  S.orbit.destroy();
+  S = null;
+}
+
 function mount(container, name) {
   const back = h("a", "fback", "‹");
   const crumb = h("div", "fcrumb");
@@ -787,8 +795,7 @@ function mount(container, name) {
 
   container.replaceChildren(head, notes, hud, plate, line, legend, ticketView);
   wire(container);
-  S?.resizing.disconnect(); // the stage it watched has just been replaced
-  S?.orbit.destroy();
+  close(); // the stage it watched has just been replaced
   const resizing = new ResizeObserver(() => S && S.stage === stage && !plate.hidden && fit());
   S = {
     container, name, head, back, crumb, reading, toolbar, find, findCount, cardsSwitch, pictureSwitch, orbit, notes, hud, plate, stage, sizer, world, decor, svg, edgeLayer, panel, dock, line, legend, ticketView,
@@ -866,5 +873,5 @@ function render(container, view, host) {
   }
 }
 
-window.godsEye = { render };
+window.godsEye = { render, close };
 window.dispatchEvent(new Event("godseye"));

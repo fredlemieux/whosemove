@@ -2,7 +2,7 @@
 // keeps. Its toggle and what it draws are in orbit.ui.ts. Run with `bun run test:ui` (needs
 // `bunx playwright install chromium` once).
 import { beforeEach, describe, expect, test } from "bun:test";
-import { address, CHECKOUT_HASH, classes, crumb, IPAD_SIDE, node, open, openedOnMac, openedTabs, page, planet, served, sky, token, update } from "./gods-eye.harness";
+import { address, CHECKOUT_HASH, classes, crumb, IPAD_SIDE, node, open, openedOnMac, openedTabs, page, PHONE, planet, served, sky, token, update } from "./gods-eye.harness";
 
 const PR_12 = "https://code.test/acme/app/pull/12";
 const ticketUrl = (key: string) => `https://tracker.test/browse/${key}`;
@@ -629,6 +629,75 @@ describe("the orbit's drift", () => {
       test("drifts again", async () => {
         await drifting();
         expect(await place("CHK-5")).not.toBe(before);
+      });
+    });
+  });
+
+  describe("once something else takes the picture's place", () => {
+    /** How many times the chart has stopped listening for the tab being left behind. */
+    const letGo = () => page.evaluate(() => (window as unknown as { letGo: number }).letGo);
+
+    beforeEach(async () => {
+      await open({ ...orbit, motion: true });
+      await drifting();
+      await page.evaluate(() => {
+        const w = window as unknown as { letGo: number };
+        w.letGo = 0;
+        const remove = document.removeEventListener.bind(document);
+        document.removeEventListener = (type: string, ...rest: [EventListener]) => {
+          if (type === "visibilitychange") w.letGo++;
+          remove(type, ...rest);
+        };
+      });
+    });
+
+    describe("the overview of every factory", () => {
+      beforeEach(async () => {
+        await page.evaluate(() => (location.hash = "#factory"));
+        await sky().waitFor({ state: "detached" });
+      });
+
+      test("stops listening to the page", async () => {
+        expect(await letGo()).toBe(1);
+      });
+
+      describe("and the factory is opened again", () => {
+        beforeEach(async () => {
+          await page.evaluate((hash) => (location.hash = hash), CHECKOUT_HASH);
+          await sky().waitFor();
+        });
+
+        test("drifts again", async () => {
+          await drifting();
+          expect(await drift()).toBe("on");
+        });
+
+        test("hasn't let go a second time", async () => {
+          expect(await letGo()).toBe(1);
+        });
+      });
+    });
+
+    describe("a phone's wave board", () => {
+      beforeEach(async () => {
+        await page.setViewportSize(PHONE);
+        await page.locator(".waves").waitFor();
+      });
+
+      test("stops listening to the page", async () => {
+        expect(await letGo()).toBe(1);
+      });
+
+      describe("and the window is wide again", () => {
+        beforeEach(async () => {
+          await page.setViewportSize(IPAD_SIDE);
+          await sky().waitFor();
+        });
+
+        test("drifts again", async () => {
+          await drifting();
+          expect(await drift()).toBe("on");
+        });
       });
     });
   });
