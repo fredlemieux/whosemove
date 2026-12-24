@@ -433,9 +433,12 @@ button.ge-wave { cursor: pointer; }
 
 /* a planet */
 .go-planet { cursor: pointer; outline: none; transition: opacity .25s; }
-.go-hit { fill: transparent; }
+.go-hit { fill: var(--bg); fill-opacity: 0; }
 .go-body { fill: color-mix(in oklab, var(--sc) 62%, var(--card)); stroke: var(--sc); stroke-width: 1.4; transition: stroke .2s; }
 .go-shade { fill: url(#go-shade); pointer-events: none; }
+.go-shade-lit { stop-color: var(--orbit-light); stop-opacity: .2; }
+.go-shade-mid { stop-color: var(--orbit-shade); stop-opacity: 0; }
+.go-shade-dark { stop-color: var(--orbit-shade); stop-opacity: .55; }
 .go-halo { fill: none; stroke: var(--st-critical); stroke-width: 1.5; filter: drop-shadow(0 0 3px color-mix(in oklab, var(--st-critical) 60%, transparent)); }
 .go-planet.heavy .go-halo { stroke-dasharray: .1 4; stroke-linecap: round; filter: none; }
 .go-station { fill: none; stroke: var(--sc); stroke-width: 1.1; opacity: .8; }
@@ -495,4 +498,4 @@ button.ge-wave { cursor: pointer; }
   .go-open:hover text { fill: var(--on-fill); }
 }
 @media (hover: none) { .go-pause { min-height: var(--tap); } }
-@keyframes go-found { 0% { stroke: var(--ink); stroke-width: 3; } 100% { stroke: transparent; stroke-width: 26; } }
+@keyframes go-found { 0% { stroke: var(--ink); stroke-width: 3; stroke-opacity: 1; } 100% { stroke: var(--ink); stroke-width: 26; stroke-opacity: 0; } }
