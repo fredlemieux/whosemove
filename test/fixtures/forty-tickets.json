@@ -1,0 +1,614 @@
+{
+ "about": "A 40-ticket feature in 7 waves, from a real delivery plan with its titles taken out. 'waves' is the plan's own drawing.",
+ "graph": {
+  "name": "Forty tickets",
+  "tickets": [
+   {
+    "key": "T1",
+    "title": "Ticket 1",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T1",
+    "group": "A"
+   },
+   {
+    "key": "T2",
+    "title": "Ticket 2",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T2",
+    "group": "A"
+   },
+   {
+    "key": "T3",
+    "title": "Ticket 3",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T3",
+    "group": "A"
+   },
+   {
+    "key": "T4",
+    "title": "Ticket 4",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T4",
+    "group": "A"
+   },
+   {
+    "key": "T5",
+    "title": "Ticket 5",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T5",
+    "group": "A"
+   },
+   {
+    "key": "T6",
+    "title": "Ticket 6",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T6",
+    "group": "A"
+   },
+   {
+    "key": "T7",
+    "title": "Ticket 7",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T7",
+    "group": "A"
+   },
+   {
+    "key": "T8",
+    "title": "Ticket 8",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T8",
+    "group": "A"
+   },
+   {
+    "key": "T9",
+    "title": "Ticket 9",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T9",
+    "group": "A"
+   },
+   {
+    "key": "T10",
+    "title": "Ticket 10",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T10",
+    "group": "A"
+   },
+   {
+    "key": "T11",
+    "title": "Ticket 11",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T11",
+    "group": "A"
+   },
+   {
+    "key": "T12",
+    "title": "Ticket 12",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T12",
+    "group": "A"
+   },
+   {
+    "key": "T13",
+    "title": "Ticket 13",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T13",
+    "group": "A"
+   },
+   {
+    "key": "T14",
+    "title": "Ticket 14",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T14",
+    "group": "A"
+   },
+   {
+    "key": "T15",
+    "title": "Ticket 15",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T15",
+    "group": "A"
+   },
+   {
+    "key": "T16",
+    "title": "Ticket 16",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T16",
+    "group": "A"
+   },
+   {
+    "key": "T17",
+    "title": "Ticket 17",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T17",
+    "group": "A"
+   },
+   {
+    "key": "T18",
+    "title": "Ticket 18",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T18",
+    "group": "A"
+   },
+   {
+    "key": "T19",
+    "title": "Ticket 19",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T19",
+    "group": "A"
+   },
+   {
+    "key": "T20",
+    "title": "Ticket 20",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T20",
+    "group": "A"
+   },
+   {
+    "key": "T21",
+    "title": "Ticket 21",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T21",
+    "group": "A"
+   },
+   {
+    "key": "T22",
+    "title": "Ticket 22",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T22",
+    "group": "A"
+   },
+   {
+    "key": "T24",
+    "title": "Ticket 24",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T24",
+    "group": "A"
+   },
+   {
+    "key": "T25",
+    "title": "Ticket 25",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T25",
+    "group": "A"
+   },
+   {
+    "key": "T26",
+    "title": "Ticket 26",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T26",
+    "group": "A"
+   },
+   {
+    "key": "T27",
+    "title": "Ticket 27",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T27",
+    "group": "A"
+   },
+   {
+    "key": "T28",
+    "title": "Ticket 28",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T28",
+    "group": "A"
+   },
+   {
+    "key": "T29",
+    "title": "Ticket 29",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T29",
+    "group": "A"
+   },
+   {
+    "key": "T30",
+    "title": "Ticket 30",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T30",
+    "group": "A"
+   },
+   {
+    "key": "T31",
+    "title": "Ticket 31",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T31",
+    "group": "A"
+   },
+   {
+    "key": "T32",
+    "title": "Ticket 32",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T32",
+    "group": "B"
+   },
+   {
+    "key": "T33",
+    "title": "Ticket 33",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T33",
+    "group": "B"
+   },
+   {
+    "key": "T37",
+    "title": "Ticket 37",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T37",
+    "group": "B"
+   },
+   {
+    "key": "T38",
+    "title": "Ticket 38",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T38",
+    "group": "B"
+   },
+   {
+    "key": "T39",
+    "title": "Ticket 39",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T39",
+    "group": "B"
+   },
+   {
+    "key": "T40",
+    "title": "Ticket 40",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T40",
+    "group": "B"
+   },
+   {
+    "key": "T41",
+    "title": "Ticket 41",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T41",
+    "group": "B"
+   },
+   {
+    "key": "T43",
+    "title": "Ticket 43",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T43",
+    "group": "A"
+   },
+   {
+    "key": "T44",
+    "title": "Ticket 44",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T44",
+    "group": "A"
+   },
+   {
+    "key": "T45",
+    "title": "Ticket 45",
+    "status": "To Do",
+    "statusCategory": "new",
+    "url": "https://tracker.example/browse/T45",
+    "group": "A"
+   }
+  ],
+  "links": [
+   {
+    "blocker": "T3",
+    "blocked": "T4"
+   },
+   {
+    "blocker": "T4",
+    "blocked": "T5"
+   },
+   {
+    "blocker": "T45",
+    "blocked": "T6"
+   },
+   {
+    "blocker": "T3",
+    "blocked": "T9"
+   },
+   {
+    "blocker": "T8",
+    "blocked": "T11"
+   },
+   {
+    "blocker": "T9",
+    "blocked": "T11"
+   },
+   {
+    "blocker": "T14",
+    "blocked": "T11"
+   },
+   {
+    "blocker": "T8",
+    "blocked": "T14"
+   },
+   {
+    "blocker": "T13",
+    "blocked": "T14"
+   },
+   {
+    "blocker": "T9",
+    "blocked": "T14"
+   },
+   {
+    "blocker": "T4",
+    "blocked": "T15"
+   },
+   {
+    "blocker": "T8",
+    "blocked": "T15"
+   },
+   {
+    "blocker": "T2",
+    "blocked": "T16"
+   },
+   {
+    "blocker": "T15",
+    "blocked": "T16"
+   },
+   {
+    "blocker": "T2",
+    "blocked": "T17"
+   },
+   {
+    "blocker": "T6",
+    "blocked": "T17"
+   },
+   {
+    "blocker": "T15",
+    "blocked": "T17"
+   },
+   {
+    "blocker": "T2",
+    "blocked": "T18"
+   },
+   {
+    "blocker": "T15",
+    "blocked": "T18"
+   },
+   {
+    "blocker": "T21",
+    "blocked": "T19"
+   },
+   {
+    "blocker": "T4",
+    "blocked": "T20"
+   },
+   {
+    "blocker": "T12",
+    "blocked": "T20"
+   },
+   {
+    "blocker": "T13",
+    "blocked": "T20"
+   },
+   {
+    "blocker": "T14",
+    "blocked": "T20"
+   },
+   {
+    "blocker": "T20",
+    "blocked": "T21"
+   },
+   {
+    "blocker": "T11",
+    "blocked": "T22"
+   },
+   {
+    "blocker": "T20",
+    "blocked": "T22"
+   },
+   {
+    "blocker": "T18",
+    "blocked": "T24"
+   },
+   {
+    "blocker": "T20",
+    "blocked": "T24"
+   },
+   {
+    "blocker": "T11",
+    "blocked": "T25"
+   },
+   {
+    "blocker": "T19",
+    "blocked": "T26"
+   },
+   {
+    "blocker": "T25",
+    "blocked": "T26"
+   },
+   {
+    "blocker": "T16",
+    "blocked": "T27"
+   },
+   {
+    "blocker": "T17",
+    "blocked": "T27"
+   },
+   {
+    "blocker": "T18",
+    "blocked": "T27"
+   },
+   {
+    "blocker": "T20",
+    "blocked": "T27"
+   },
+   {
+    "blocker": "T29",
+    "blocked": "T28"
+   },
+   {
+    "blocker": "T13",
+    "blocked": "T29"
+   },
+   {
+    "blocker": "T22",
+    "blocked": "T29"
+   },
+   {
+    "blocker": "T18",
+    "blocked": "T30"
+   },
+   {
+    "blocker": "T19",
+    "blocked": "T31"
+   },
+   {
+    "blocker": "T24",
+    "blocked": "T31"
+   },
+   {
+    "blocker": "T3",
+    "blocked": "T32"
+   },
+   {
+    "blocker": "T39",
+    "blocked": "T32"
+   },
+   {
+    "blocker": "T32",
+    "blocked": "T33"
+   },
+   {
+    "blocker": "T4",
+    "blocked": "T37"
+   },
+   {
+    "blocker": "T8",
+    "blocked": "T37"
+   },
+   {
+    "blocker": "T32",
+    "blocked": "T37"
+   },
+   {
+    "blocker": "T33",
+    "blocked": "T37"
+   },
+   {
+    "blocker": "T11",
+    "blocked": "T38"
+   },
+   {
+    "blocker": "T25",
+    "blocked": "T38"
+   },
+   {
+    "blocker": "T32",
+    "blocked": "T38"
+   },
+   {
+    "blocker": "T37",
+    "blocked": "T38"
+   },
+   {
+    "blocker": "T38",
+    "blocked": "T40"
+   },
+   {
+    "blocker": "T38",
+    "blocked": "T41"
+   },
+   {
+    "blocker": "T16",
+    "blocked": "T43"
+   },
+   {
+    "blocker": "T21",
+    "blocked": "T44"
+   }
+  ]
+ },
+ "waves": {
+  "1": [
+   "T1",
+   "T2",
+   "T3",
+   "T7",
+   "T8",
+   "T10",
+   "T12",
+   "T13",
+   "T39",
+   "T45"
+  ],
+  "2": [
+   "T4",
+   "T6",
+   "T9",
+   "T32"
+  ],
+  "3": [
+   "T5",
+   "T14",
+   "T15",
+   "T33"
+  ],
+  "4": [
+   "T11",
+   "T16",
+   "T17",
+   "T18",
+   "T20",
+   "T37"
+  ],
+  "5": [
+   "T21",
+   "T22",
+   "T24",
+   "T25",
+   "T27",
+   "T30",
+   "T43"
+  ],
+  "6": [
+   "T19",
+   "T29",
+   "T38",
+   "T44"
+  ],
+  "7": [
+   "T26",
+   "T28",
+   "T31",
+   "T40",
+   "T41"
+  ]
+ }
+}
