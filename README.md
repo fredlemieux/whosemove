@@ -322,7 +322,18 @@ A **factory** is a feature whose tickets whosemove lays out in waves, with who h
 
 A source other than Jira, like Trello or Linear, can feed a factory through a `command` adapter that prints `{ tickets, links }`. Its keys must be what your branches are named after, because whosemove finds a ticket's work by branches and worktrees that start with its key.
 
-With at least one factory configured, the dashboard's header gains a **Your moves | Factory** toggle. Factory lists every factory with its tickets by state, how many are done, its waves, the length of its critical path and its warnings. Opening one reads it straight away and shows its tickets as a board, a column per wave, each card saying whose move it is and why. A card opens its PR, or its ticket when it has none. A need on Your moves whose ticket is in a factory carries a chip that opens it there. The address says where you are, so it can be linked to and survives a reload: `#factory`, `#factory=Checkout%20v2`, and `#factory=Checkout%20v2&ticket=CHK-7` to point at one card.
+With at least one factory configured, the dashboard's header gains a **Your moves | Factory** toggle. Factory lists every factory with its tickets by state, how many are done, its waves, the length of its critical path and its warnings. Opening one reads it straight away and shows the **god's-eye view**: the whole factory as one picture, a column per wave and a lane per group, each ticket coloured by its state, with its station, how many tickets it still waits on and its points. The critical path is drawn in gold, and the heaviest chain by points is dotted when it's a different one.
+
+- **Four tiles** above the picture say whose move it is, what is stuck and why, what to start next (ready tickets, ranked by how many they free) and how long the critical path is.
+- **Hovering** a ticket lights what it waits on and what waits on it. On a touch screen the first tap selects a ticket and lights the same links, and the second tap goes.
+- **A ticket opens its PR**, or its ticket when it has none. Its key always opens the ticket, and its **›** opens the ticket's view: its way down the line, what it needs and unblocks, its PRs and its agents.
+- **Keys | Titles** switches the cards between keys alone and keys with titles. The choice is remembered on that device.
+- **`/`** searches by key or title, and Enter jumps to the first match.
+- **The line** under the picture has a bay for each station and one for tickets on hold. A bay or a wave's heading zooms to its tickets, and Escape steps back out.
+
+A window narrower than 700px or shorter than 500px, like a phone, gets a board instead: a column per wave, each card saying whose move it is and why.
+
+A need on Your moves whose ticket is in a factory carries a chip that opens it there. The address says where you are, so it can be linked to and survives a reload: `#factory`, `#factory=Checkout%20v2`, and `#factory=Checkout%20v2&ticket=CHK-7` for one ticket's view (on the board, its card).
 
 ### Writing a built-in adapter
 
