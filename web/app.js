@@ -706,11 +706,20 @@ function showTheme() {
   $("theme").title = said;
   return said;
 }
+// False when the browser won't store it: storage can be turned off, or full.
+function saveTheme(choice) {
+  try {
+    if (choice === "system") localStorage.removeItem("work-theme");
+    else localStorage.setItem("work-theme", choice);
+    return true;
+  } catch {
+    return false;
+  }
+}
 $("theme").onclick = () => {
   const next = THEMES[(THEMES.indexOf(document.documentElement.dataset.themeChoice) + 1) % THEMES.length];
-  if (next === "system") localStorage.removeItem("work-theme");
-  else localStorage.setItem("work-theme", next);
-  toast(showTheme());
+  if (saveTheme(next)) toast(showTheme());
+  else toast("This browser won't keep a theme, so it follows the system", true);
 };
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", showTheme);
 showTheme();

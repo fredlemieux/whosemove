@@ -328,6 +328,26 @@ describe("The theme", () => {
     });
   });
 
+  describe("in a browser that won't store the choice", () => {
+    beforeEach(async () => {
+      await open("dark");
+      await page.evaluate(() => {
+        Storage.prototype.setItem = () => {
+          throw new DOMException("storage is off", "SecurityError");
+        };
+      });
+      await page.locator("#theme").click();
+    });
+
+    test("says it can't keep a theme", async () => {
+      expect(await page.locator("#toast").textContent()).toBe("This browser won't keep a theme, so it follows the system");
+    });
+
+    test("goes on following the system", async () => {
+      expect(await label()).toBe("Theme: system");
+    });
+  });
+
   describe("on a phone, 390px wide, with every header button showing", () => {
     for (const system of ["light", "dark"] as const) {
       describe(`in ${system}`, () => {
