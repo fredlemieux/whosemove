@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { buildAdapter } from "../src/adapters/registry";
-import { approvalsFor, parseConfig, promptSwallowedBy } from "../src/config";
+import { approvalsFor, type FeatureConfig, parseConfig, parseFeatures, promptSwallowedBy } from "../src/config";
+import type { Station } from "../src/types";
 
 describe("parseConfig", () => {
   describe("with an empty object", () => {
@@ -141,5 +142,193 @@ describe("promptSwallowedBy", () => {
 describe("parseConfig with a prompt-swallowing agent command", () => {
   test("throws with the fix", () => {
     expect(() => parseConfig({ agent: { command: "claude --add-dir {worktree} {prompt}" } })).toThrow('claude {prompt} --add-dir {worktree}');
+  });
+});
+
+describe("parseFeatures", () => {
+  let tickets: Record<string, unknown> & { adapter: string };
+  beforeEach(() => {
+    tickets = { adapter: "jira", baseUrl: "https://acme.atlassian.net", envFile: "~/.jira.env", env: { token: "ACME_TOKEN" }, jql: "assignee = me" };
+  });
+
+  describe("when none are configured", () => {
+    test("returns no factories", () => {
+      expect(parseFeatures(undefined, tickets)).toEqual([]);
+    });
+  });
+
+  describe("when features isn't a list", () => {
+    test("rejects it", () => {
+      expect(() => parseFeatures({}, tickets)).toThrow('Config "features" must be a list');
+    });
+  });
+
+  describe("for a factory with only a name and an adapter", () => {
+    let factory: FeatureConfig;
+    beforeEach(() => {
+      factory = parseFeatures([{ name: "Checkout v2", adapter: "command", run: "x" }], tickets)[0]!;
+    });
+
+    test("reads it every five minutes", () => {
+      expect(factory.refreshSeconds).toBe(300);
+    });
+
+    test("leaves its stations to the default", () => {
+      expect(factory.stations).toBeUndefined();
+    });
+  });
+
+  describe("for a factory on the same adapter as the tickets port", () => {
+    let factory: FeatureConfig;
+    beforeEach(() => {
+      factory = parseFeatures([{ name: "Checkout v2", adapter: "jira", jql: "parent = CHK-1" }], tickets)[0]!;
+    });
+
+    test("takes the tickets port's baseUrl", () => {
+      expect(factory.baseUrl).toBe("https://acme.atlassian.net");
+    });
+
+    test("takes the tickets port's envFile", () => {
+      expect(factory.envFile).toBe("~/.jira.env");
+    });
+
+    test("takes the tickets port's env names", () => {
+      expect(factory.env).toEqual({ token: "ACME_TOKEN" });
+    });
+
+    test("keeps its own query, not the tickets port's", () => {
+      expect(factory.jql).toBe("parent = CHK-1");
+    });
+  });
+
+  describe("for a factory with its own connection on the tickets port's adapter", () => {
+    test("keeps its own baseUrl", () => {
+      expect(parseFeatures([{ name: "F", adapter: "jira", baseUrl: "https://other" }], tickets)[0]?.baseUrl).toBe("https://other");
+    });
+  });
+
+  describe("for a factory on another adapter", () => {
+    test("takes nothing from the tickets port", () => {
+      expect(parseFeatures([{ name: "F", adapter: "command", run: "x" }], tickets)[0]?.baseUrl).toBeUndefined();
+    });
+  });
+
+  describe("when a factory has no name", () => {
+    test("rejects it by position", () => {
+      expect(() => parseFeatures([{ adapter: "jira" }], tickets)).toThrow('Factory 1 in "features" needs a "name"');
+    });
+  });
+
+  describe("when a factory's name is blank", () => {
+    test("rejects it by position", () => {
+      expect(() => parseFeatures([{ name: "  ", adapter: "jira" }], tickets)).toThrow('Factory 1 in "features" needs a "name"');
+    });
+  });
+
+  describe("when a factory has no adapter", () => {
+    test("rejects it by name", () => {
+      expect(() => parseFeatures([{ name: "F" }], tickets)).toThrow('Factory "F" needs an "adapter" name');
+    });
+  });
+
+  describe("when two factories share a name", () => {
+    test("rejects them", () => {
+      expect(() => parseFeatures([{ name: "F", adapter: "jira" }, { name: "F", adapter: "jira" }], tickets)).toThrow('Two factories are named "F"');
+    });
+  });
+
+  describe("with its own refreshSeconds", () => {
+    test("keeps it", () => {
+      expect(parseFeatures([{ name: "F", adapter: "jira", refreshSeconds: 120 }], tickets)[0]?.refreshSeconds).toBe(120);
+    });
+  });
+
+  describe("with refreshSeconds at the minimum", () => {
+    test("keeps it", () => {
+      expect(parseFeatures([{ name: "F", adapter: "jira", refreshSeconds: 30 }], tickets)[0]?.refreshSeconds).toBe(30);
+    });
+  });
+
+  describe("when refreshSeconds is under 30", () => {
+    test("rejects it, saying the minimum", () => {
+      expect(() => parseFeatures([{ name: "F", adapter: "jira", refreshSeconds: 29 }], tickets)).toThrow('Factory "F": refreshSeconds must be a number of seconds, at least 30 (got 29)');
+    });
+  });
+
+  describe("when refreshSeconds isn't a number", () => {
+    test("rejects it", () => {
+      expect(() => parseFeatures([{ name: "F", adapter: "jira", refreshSeconds: "60" }], tickets)).toThrow('Factory "F": refreshSeconds must be a number of seconds, at least 30 (got "60")');
+    });
+  });
+
+  describe("when a factory isn't an object", () => {
+    test("rejects it by position", () => {
+      expect(() => parseFeatures(["Checkout v2"], tickets)).toThrow('Factory 1 in "features" needs a "name"');
+    });
+  });
+
+  describe("with a station carrying a key whosemove doesn't know", () => {
+    test("leaves that key out", () => {
+      expect(parseFeatures([{ name: "F", adapter: "jira", stations: [{ name: "Build", colour: "red" }] }], tickets)[0]?.stations).toEqual([{ name: "Build" }]);
+    });
+  });
+
+  describe("with stations", () => {
+    test("keeps them in order", () => {
+      const stations: Station[] = [{ name: "Build", signals: ["worktree"] }, { name: "Approve", gate: true, signals: ["review"] }, { name: "Proof" }];
+      expect(parseFeatures([{ name: "F", adapter: "jira", stations }], tickets)[0]?.stations).toEqual(stations);
+    });
+  });
+
+  describe("when stations isn't a list", () => {
+    test("rejects it", () => {
+      expect(() => parseFeatures([{ name: "F", adapter: "jira", stations: {} }], tickets)).toThrow('Factory "F": stations must be a list');
+    });
+  });
+
+  describe("when a station has no name", () => {
+    test("rejects it by position", () => {
+      expect(() => parseFeatures([{ name: "F", adapter: "jira", stations: [{ gate: true }] }], tickets)).toThrow('Factory "F": station 1 needs a "name"');
+    });
+  });
+
+  describe("when two stations share a name", () => {
+    test("rejects them", () => {
+      const stations = [{ name: "Build" }, { name: "Build" }];
+      expect(() => parseFeatures([{ name: "F", adapter: "jira", stations }], tickets)).toThrow('Factory "F": two stations are named "Build"');
+    });
+  });
+
+  describe("when a station's gate isn't true or false", () => {
+    test("rejects it", () => {
+      expect(() => parseFeatures([{ name: "F", adapter: "jira", stations: [{ name: "Approve", gate: "yes" }] }], tickets)).toThrow('Factory "F": station "Approve" has a gate that isn\'t true or false');
+    });
+  });
+
+  describe("when a station's signals isn't a list", () => {
+    test("rejects it", () => {
+      expect(() => parseFeatures([{ name: "F", adapter: "jira", stations: [{ name: "Build", signals: "worktree" }] }], tickets)).toThrow('Factory "F": station "Build" signals must be a list');
+    });
+  });
+
+  describe("when a station has an unknown signal", () => {
+    test("rejects it, listing the known ones", () => {
+      expect(() => parseFeatures([{ name: "F", adapter: "jira", stations: [{ name: "Build", signals: ["deployed"] }] }], tickets)).toThrow('Factory "F": station "Build" has an unknown signal "deployed" (known: worktree, pr, review, approved)');
+    });
+  });
+});
+
+describe("parseConfig features", () => {
+  describe("when it's not set", () => {
+    test("has no factories", () => {
+      expect(parseConfig({}).features).toEqual([]);
+    });
+  });
+
+  describe("with a factory on the tickets port's adapter", () => {
+    test("fills its connection from the tickets port", () => {
+      const cfg = parseConfig({ tickets: { adapter: "jira", baseUrl: "https://acme.atlassian.net" }, features: [{ name: "F", adapter: "jira", jql: "x" }] });
+      expect(cfg.features[0]?.baseUrl).toBe("https://acme.atlassian.net");
+    });
   });
 });
