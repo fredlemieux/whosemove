@@ -406,7 +406,7 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .tool-tab:not(.active):hover { color: var(--ink); background: var(--card); }
   .clear-filter:hover { background: color-mix(in oklab, var(--sc) 22%, transparent); }
   .tile:hover { transform: translateY(-1px); border-color: color-mix(in oklab, var(--sc) 55%, var(--line-2)); }
-  .grid > .tile:hover { transform: translateY(-2px); box-shadow: 0 10px 26px -14px color-mix(in oklab, var(--sc) 60%, transparent); }
+  .grid > .tile:hover { transform: translateY(-2px); box-shadow: 0 10px 26px -14px color-mix(in oklab, var(--sc) 60%, transparent), var(--tile-shadow); }
   .compact > .tile:hover { transform: none; background-color: var(--card-2); }
   .fold:hover { color: var(--ink-2); border-color: var(--ink-3); }
   .chip:hover, .row-chip:hover { color: var(--ink); border-color: var(--ink-3); background: var(--card-2); }
