@@ -163,7 +163,8 @@ function openAgent(s) {
 // ── other tools (config "tools"): a tab shows one under this header, a button opens one on its own
 const upTools = (link) => (state?.tools ?? []).filter((t) => t.up && (!link || t.links[link]));
 
-// target: {} for its home page, { agent } or { pr, repo } for the page about that agent or PR.
+// target: {} for its home page, { agent } or { pr, repo } for the page about that agent or PR, or { feature, ticket }
+// for the page about a factory's ticket.
 async function openTool(t, target = {}) {
   const r = await api("/api/tool", { tool: t.id, ...target });
   if (!r.ok) return toast(r.error, true);
