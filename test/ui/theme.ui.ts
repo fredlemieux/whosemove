@@ -477,6 +477,51 @@ describe("The theme", () => {
     });
   }
 
+  // Under the mouse a pill or chip takes a stronger tint of its own colour, and is still written in that colour.
+  describe("in light, under the mouse", () => {
+    /** WCAG contrast of an element's text against its background as painted over `surface`, once its hover has settled. */
+    async function hoveredContrast(selector: string, surface: string) {
+      const target = page.locator(selector).first();
+      await target.hover();
+      await page.waitForTimeout(300); // the tint fades in over .15s
+      const [text, behind] = await target.evaluate((e, under) => {
+        const style = getComputedStyle(e);
+        const paint = (...layers: string[]) => {
+          const ink = document.createElement("canvas").getContext("2d")!;
+          for (const layer of layers) {
+            ink.fillStyle = layer;
+            ink.fillRect(0, 0, 1, 1);
+          }
+          return [...ink.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        };
+        const paper = getComputedStyle(document.documentElement).getPropertyValue(under).trim();
+        return [paint(style.color), paint(paper, style.backgroundColor)];
+      }, surface);
+      const [a, b] = [luminance(text!), luminance(behind!)];
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    }
+
+    beforeEach(() => open("light", DESKTOP, ONE_OF_EACH));
+
+    test("the pill that clears a Needs you filter reads at 4.5:1 or more", async () => {
+      await page.locator(".counter", { hasText: "CI red" }).click();
+      expect(await hoveredContrast("#needs-h .clear-filter", "--bg")).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test("the pill that clears a Your PRs filter reads at 4.5:1 or more", async () => {
+      await page.locator(".counter", { hasText: "On reviewers" }).click();
+      expect(await hoveredContrast("#prs-h .clear-filter", "--bg")).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test("the Rerun failed chip reads at 4.5:1 or more", async () => {
+      expect(await hoveredContrast("#prs .row-chip.rerun", "--card")).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test("the Squash & merge chip reads at 4.5:1 or more", async () => {
+      expect(await hoveredContrast("#prs .row-chip.merge", "--card")).toBeGreaterThanOrEqual(4.5);
+    });
+  });
+
   describe("the light palette", () => {
     beforeEach(() => open("light"));
 
