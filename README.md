@@ -39,7 +39,7 @@ The same list runs live on a tablet next to your keyboard, with [`work serve`](#
   <img src="assets/readme/dashboard-light.png" width="800" alt="The whosemove dashboard on a tablet: an agent waiting on you glows with its question, needs as tiles, your PRs below, counters across the top">
 </picture></p>
 
-**Everything is joined on the ticket key** in the branch name (`ABC-12-paginate` → `ABC-12`). A ticket, its worktrees, its PRs and the agent working in it become one item. A worktree whose branch has no key (an app's generated name, like `user/f3lm5`) joins the item of the PR it's working on: the one whose head commit is among its latest commits, so even unpushed commits on top keep it there (`git` worktrees).
+**Everything is joined on the ticket key** in the branch name (`ABC-12-paginate` → `ABC-12`). A ticket, its worktrees, its PRs and the agent working in it become one item. A worktree whose branch has no key (an app's generated name, like `user/f3lm5`) joins the item of the PR it's working on: the one whose head commit is among its latest commits (`git` worktrees), so even unpushed commits on top keep it there.
 
 ## Contents
 

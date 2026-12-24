@@ -211,8 +211,17 @@ A **factory** is a feature whose tickets whosemove lays out in waves, showing wh
 | Station field | Meaning |
 |---|---|
 | **`name`** | required, and unique within the factory |
-| `signals` | what puts a ticket there: `worktree` (work has started), `pr` (its PR is in review, has changes asked or is approved), `review` (in review with a ready PR whose CI is green), `approved` |
+| `signals` | what puts a ticket there when its source doesn't say (see below). A station with none is only reached when the source names it |
 | `gate` | `true` for a human gate: a ticket there is in review, and its move is its owner's |
+
+**Signals.** Each ticket gives exactly one signal, the furthest its work has got, so a station must list every signal it should catch:
+
+| Signal | The ticket's work |
+|---|---|
+| `approved` | every PR approved |
+| `review` | in review, with a ready PR whose CI is green |
+| `pr` | an open PR that isn't green: in review without green CI, or changes asked |
+| `worktree` | a draft PR, a worktree or an agent, and nothing further |
 
 A ticket whose source names its station (a `command` adapter's `station`) is at that one, whatever the signals say. A station name that isn't in the list is a warning.
 
