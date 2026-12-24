@@ -17,7 +17,7 @@ const session = (over: Partial<Session>): Session => ({
 });
 
 const snap = (sessions: Session[]): Snapshot => ({
-  schemaVersion: 3, generatedAt: "2026-12-01T00:00:00Z", items: [], reviewRequests: [], needs: [], myPrs: [], sessions, errors: [],
+  schemaVersion: 4, generatedAt: "2026-12-01T00:00:00Z", items: [], reviewRequests: [], needs: [], myPrs: [], sessions, features: [], errors: [],
 });
 
 let calls: unknown[][];
@@ -651,7 +651,7 @@ describe("collectInputs", () => {
       });
       const first = await collectInputs(cfg);
       writeFileSync(out, "[]");
-      const next = await collectInputs(cfg, ["sessions"], first);
+      const next = await collectInputs(cfg, { ports: ["sessions"], features: "none" }, first);
       expect(next.worktrees.map((w) => w.branch)).toEqual(["ABC-1-x"]);
     });
   });

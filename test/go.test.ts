@@ -40,7 +40,7 @@ describe("planSession", () => {
     ci: null, updatedAt: "", author: "teammate", reviews: [], lastCommitAt: null, requestedReviewers: [],
   };
   const snap: Snapshot = {
-    schemaVersion: 3, generatedAt: "", items: [], reviewRequests: [pr], myPrs: [], errors: [],
+    schemaVersion: 4, generatedAt: "", items: [], reviewRequests: [pr], myPrs: [], features: [], errors: [],
     needs: [], sessions: [], // saved before the launch: no sessions
   };
   const launched: Launch = { itemKey: "ABC-7", kind: "review", ref: "@5", workDir: "/w", launchDir: "/w", launchedAt: "2026-12-01T12:00:00Z" };

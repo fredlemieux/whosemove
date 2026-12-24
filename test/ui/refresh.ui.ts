@@ -33,7 +33,7 @@ afterEach(async () => {
 /** Serves an empty dashboard, with or without a server that can refresh on demand, and opens it. */
 async function open(canRefresh: boolean) {
   reads = 0;
-  const snapshot: Snapshot = { schemaVersion: 3, generatedAt: READ, items: [], reviewRequests: [], needs: [], myPrs: [], sessions: [], errors: [] };
+  const snapshot: Snapshot = { schemaVersion: 4, generatedAt: READ, items: [], reviewRequests: [], needs: [], myPrs: [], sessions: [], features: [], errors: [] };
   const adapter: SessionSource = { collect: async () => [] };
   const deps: ServeDeps = {
     token: TOKEN,

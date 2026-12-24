@@ -1,13 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { approvalsFor, CACHE_PATH, type Config } from "./config";
+import { approvalsFor, CACHE_PATH, type Config, type FeatureConfig } from "./config";
 import { adapterEnv } from "./adapters/env";
 import { appsFor, withApps } from "./adapters/apps";
 import { buildAdapter } from "./adapters/registry";
-import type { AdapterContext, AdapterOptions, PortName, Ports } from "./adapters/types";
+import type { AdapterContext, AdapterOptions, PortName, Ports, TicketSource } from "./adapters/types";
 import { buildSnapshot } from "./engine";
+import { buildFeatures } from "./features";
 import { linkSessions, readLedger } from "./launch/ledger";
-import { type PullRequest, SCHEMA_VERSION, type Session, type Snapshot, type Ticket, type Worktree } from "./types";
+import { type FeatureGraph, type PullRequest, SCHEMA_VERSION, type Session, type Snapshot, type Ticket, type Worktree } from "./types";
 
 async function attempt<T>(label: string, errors: string[], fn: () => Promise<T>, fallback: T): Promise<T> {
   try {
@@ -45,19 +46,74 @@ export interface Inputs {
   prs: { myPrs: PullRequest[]; reviewRequests: PullRequest[]; viewer?: string };
   tickets: Ticket[];
   sessions: Session[];
+  /** Each feature's last read, by name. */
+  features: Record<string, FeatureRead>;
   browseUrl?: string;
   /** Collection errors by port, so a partial refresh replaces only its own. */
   errors: Partial<Record<PortName, string[]>>;
 }
 
-const ALL_PORTS: PortName[] = ["worktrees", "codeHost", "tickets", "sessions"];
-const EMPTY: Inputs = { worktrees: [], prs: { myPrs: [], reviewRequests: [] }, tickets: [], sessions: [], errors: {} };
+/** One feature's last read: what it gave, or why it failed, keeping what the read before gave. */
+export interface FeatureRead {
+  graph?: FeatureGraph;
+  error?: string;
+}
 
-/** Collects the given ports (all by default), keeping `prev` for the rest. */
-export async function collectInputs(cfg: Config, ports: PortName[] = ALL_PORTS, prev: Inputs = EMPTY): Promise<Inputs> {
+/** What one read covers: these ports, and every feature, none, or the ones named. */
+export interface ReadScope {
+  ports: readonly PortName[];
+  features: "all" | "none" | readonly string[];
+}
+
+export const ALL_PORTS: readonly PortName[] = ["worktrees", "codeHost", "tickets", "sessions"];
+/** Every port and every feature: a full Refresh now. */
+export const EVERYTHING: ReadScope = { ports: ALL_PORTS, features: "all" };
+/** Every port and no feature: what the CLI shows, and `work serve`'s timed read of the ports. */
+export const PORTS_ONLY: ReadScope = { ports: ALL_PORTS, features: "none" };
+
+export const readsEveryPort = (scope: ReadScope) => ALL_PORTS.every((p) => scope.ports.includes(p));
+
+/** The features, of those named, that a read covers. */
+export function featuresIn(scope: ReadScope, names: readonly string[]): string[] {
+  if (scope.features === "all") return [...names];
+  if (scope.features === "none") return [];
+  const picked = scope.features;
+  return names.filter((n) => picked.includes(n));
+}
+
+const EMPTY: Inputs = { worktrees: [], prs: { myPrs: [], reviewRequests: [] }, tickets: [], sessions: [], features: {}, errors: {} };
+
+/** Each feature's adapter, built once, so what it learns about its source (e.g. Jira's field ids) lasts between reads. */
+const featureAdapters = new WeakMap<FeatureConfig, TicketSource>();
+
+function featureAdapter(f: FeatureConfig): TicketSource {
+  let adapter = featureAdapters.get(f);
+  if (!adapter) {
+    adapter = buildAdapter("tickets", f);
+    featureAdapters.set(f, adapter);
+  }
+  return adapter;
+}
+
+/** Reads one feature through its adapter's features(). A failure keeps the graph the read before gave, if any. */
+async function readFeature(f: FeatureConfig, now: number, prev: FeatureRead | undefined): Promise<FeatureRead> {
+  try {
+    const adapter = featureAdapter(f);
+    if (!adapter.features) throw new Error(`the "${f.adapter}" adapter can't read a factory`);
+    return { graph: { ...(await adapter.features({ now, env: adapterEnv(f) })), name: f.name } };
+  } catch (e) {
+    const kept = prev?.graph;
+    return { ...(kept && { graph: kept }), error: `Couldn't read it (${f.adapter}): ${(e as Error).message}${kept ? "; showing the last read that worked" : ""}` };
+  }
+}
+
+/** Collects what `scope` covers (everything by default), keeping `prev` for the rest. */
+export async function collectInputs(cfg: Config, scope: ReadScope = EVERYTHING, prev: Inputs = EMPTY): Promise<Inputs> {
   const now = Date.now();
   const next: Inputs = { ...prev, errors: { ...prev.errors } };
-  await Promise.all(ports.map(async (port) => {
+  const picked = new Set(featuresIn(scope, cfg.features.map((f) => f.name)));
+  const reads = Promise.all(cfg.features.filter((f) => picked.has(f.name)).map(async (f) => [f.name, await readFeature(f, now, prev.features[f.name])] as const));
+  await Promise.all(scope.ports.map(async (port) => {
     const errors: string[] = [];
     const w = tryWire(port, cfg, now, errors);
     if (w) {
@@ -79,6 +135,7 @@ export async function collectInputs(cfg: Config, ports: PortName[] = ALL_PORTS, 
     }
     next.errors[port] = errors;
   }));
+  next.features = { ...prev.features, ...Object.fromEntries(await reads) };
   return next;
 }
 
@@ -97,23 +154,44 @@ export function assemble(cfg: Config, inputs: Inputs, now = Date.now()): Snapsho
   return {
     schemaVersion: SCHEMA_VERSION, generatedAt: new Date(now).toISOString(),
     items, reviewRequests: inputs.prs.reviewRequests, needs, myPrs: myPrStatuses, sessions,
+    features: featureViews(cfg, inputs, items, needs),
     errors: ALL_PORTS.flatMap((p) => inputs.errors[p] ?? []),
   };
 }
 
-export async function collect(cfg: Config): Promise<Snapshot> {
-  return assemble(cfg, await collectInputs(cfg));
+const NOT_READ = "Not read yet";
+
+/** Every configured feature laid out, in config order: one not read yet, or whose read failed, is empty and says why. */
+function featureViews(cfg: Config, inputs: Inputs, items: Snapshot["items"], needs: Snapshot["needs"]) {
+  const stations = new Map(cfg.features.map((f) => [f.name, f.stations]));
+  const graphs = cfg.features.map((f) => inputs.features[f.name]?.graph ?? { name: f.name, tickets: [], links: [] });
+  return buildFeatures(graphs, items, needs, (name) => stations.get(name)).map((view) => {
+    const read = inputs.features[view.name];
+    const why = !read ? NOT_READ : read.error;
+    return why ? { ...view, warnings: [why, ...view.warnings] } : view;
+  });
 }
 
-export async function snapshot(cfg: Config, refresh: boolean): Promise<Snapshot> {
+/** The CLI's read: every port, and by default no feature, since `next` and `board` don't show them. */
+export async function collect(cfg: Config, scope: ReadScope = PORTS_ONLY): Promise<Snapshot> {
+  return assemble(cfg, await collectInputs(cfg, scope));
+}
+
+/** Whether a cached snapshot has read every feature the scope asks for, so it can stand in for a fresh read. */
+function hasFeatures(cached: Snapshot, cfg: Config, scope: ReadScope): boolean {
+  const read = new Set(cached.features.filter((f) => f.warnings[0] !== NOT_READ).map((f) => f.name));
+  return featuresIn(scope, cfg.features.map((f) => f.name)).every((name) => read.has(name));
+}
+
+export async function snapshot(cfg: Config, refresh: boolean, scope: ReadScope = PORTS_ONLY): Promise<Snapshot> {
   if (!refresh && existsSync(CACHE_PATH)) {
     const age = Date.now() - statSync(CACHE_PATH).mtimeMs;
     if (age < cfg.cacheTtlSeconds * 1000) {
       const cached = JSON.parse(readFileSync(CACHE_PATH, "utf-8")) as Snapshot;
-      if (cached.schemaVersion === SCHEMA_VERSION) return cached;
+      if (cached.schemaVersion === SCHEMA_VERSION && hasFeatures(cached, cfg, scope)) return cached;
     }
   }
-  const snap = await collect(cfg);
+  const snap = await collect(cfg, scope);
   mkdirSync(dirname(CACHE_PATH), { recursive: true });
   writeFileSync(CACHE_PATH, JSON.stringify(snap, null, 2));
   return snap;

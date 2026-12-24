@@ -353,3 +353,8 @@ export function buildFeature(graph: FeatureGraph, items: WorkItem[], needs: Need
 
   return { name: graph.name, cards, outside: outsideKeys.map((k) => tickets.get(k)!), criticalPath, heaviestPath, stations, counts, warnings };
 }
+
+/** Lays out every feature, each with its own stations, or DEFAULT_STATIONS when it lists none. */
+export function buildFeatures(graphs: FeatureGraph[], items: WorkItem[], needs: Need[], stationsFor: (name: string) => Station[] | undefined): FeatureView[] {
+  return graphs.map((g) => buildFeature(g, items, needs, stationsFor(g.name) ?? DEFAULT_STATIONS));
+}
