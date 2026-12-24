@@ -111,10 +111,13 @@ export function createOrbit() {
   let frame = 0;
   let paused = false;
   let held = false;
+  let inView = true; // until the page says otherwise
 
   // ── the drift
-  /** "off" under reduced motion, "paused" by the button, "held" while a ticket is lit, otherwise "on". */
-  const drift = () => (reduced.matches ? "off" : paused ? "paused" : held ? "held" : "on");
+  /** Whether anyone can see the chart: not behind a tool or another view, not scrolled away, not in a tab left behind. */
+  const seen = () => inView && document.visibilityState !== "hidden" && (stage.checkVisibility?.() ?? stage.offsetParent !== null);
+  /** "off" under reduced motion, "paused" by the button, "held" while a ticket is lit or the chart is out of sight, otherwise "on". */
+  const drift = () => (reduced.matches ? "off" : paused ? "paused" : held || !seen() ? "held" : "on");
 
   function place() {
     if (!laid) return;
@@ -134,7 +137,8 @@ export function createOrbit() {
 
   function tick(now) {
     frame = 0;
-    if (drift() !== "on" || !stage.isConnected) return;
+    if (!stage.isConnected) return;
+    if (drift() !== "on") return sync(); // it went out of sight between frames: say so, and wait to be woken
     if (last) ms += Math.min(now - last, 100); // a tab that was away doesn't leap ahead
     last = now;
     place();
@@ -152,6 +156,13 @@ export function createOrbit() {
     frame = requestAnimationFrame(tick);
   }
   reduced.addEventListener("change", sync);
+  // Nothing redraws a chart nobody is looking at. The page tells it when it's hidden, shown or scrolled back to.
+  document.addEventListener("visibilitychange", sync);
+  const watching = new IntersectionObserver((entries) => {
+    inView = entries.at(-1).isIntersecting;
+    sync();
+  });
+  watching.observe(stage);
 
   // ── the chart's ground: the sectors, the rings, the limb and the sun
   function drawGround(view, region) {
@@ -357,6 +368,8 @@ export function createOrbit() {
     },
     destroy() {
       reduced.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+      watching.disconnect();
       cancelAnimationFrame(frame);
     },
   };

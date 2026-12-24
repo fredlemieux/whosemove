@@ -17,6 +17,13 @@ const stroke = (from: string, to: string) => link(from, to).evaluate((el) => get
 const pauseButton = () => page.locator(".go-pause");
 const drift = () => sky().getAttribute("data-drift");
 const place = (key: string) => planet(key).getAttribute("transform");
+/** Waits until the rings have carried a planet on from where it is now: proof that the drift is running. */
+async function drifting(key = "CHK-5") {
+  const before = await place(key);
+  await page.waitForFunction(([k, was]) => document.querySelector(`.go-planet[data-key="${k}"]`)?.getAttribute("transform") !== was, [key, before] as const, { timeout: 5000 });
+}
+/** Waits for the chart to say its drift is in `state`. */
+const driftIs = (state: string) => page.locator(`.go-sky[data-drift="${state}"]`).waitFor({ state: "attached" });
 /** The keys of the planets and comets carrying a class, in key order. */
 const planetsWith = (cls: string) =>
   page.locator(`.go-sky .go-planet.${cls}`).evaluateAll((els) => els.map((e) => (e as SVGElement).dataset.key!).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
@@ -494,11 +501,63 @@ describe("the orbit's drift", () => {
       });
     });
 
+    describe("while the tab is left behind", () => {
+      let before: string | null;
+
+      beforeEach(async () => {
+        await drifting();
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await driftIs("held");
+        before = await place("CHK-5");
+        await page.waitForTimeout(400);
+      });
+
+      test("stops redrawing it", async () => {
+        expect(await place("CHK-5")).toBe(before);
+      });
+    });
+
     describe("while God's-eye is the picture", () => {
       beforeEach(() => page.locator('[data-picture="gods-eye"]').click());
 
       test("is held", async () => {
         expect(await drift()).toBe("held");
+      });
+    });
+  });
+
+  describe("behind a tool's tab, which hides the factory and leaves it on the page", () => {
+    let before: string | null;
+
+    beforeEach(async () => {
+      await open({ ...orbit, motion: true, tool: "tab" });
+      await drifting();
+      await page.locator("#tools .tool-tab", { hasText: "Great Scott" }).click();
+      await driftIs("held");
+      before = await place("CHK-5");
+      await page.waitForTimeout(400);
+    });
+
+    test("is still on the page, out of sight", async () => {
+      expect(await sky().isHidden()).toBe(true);
+    });
+
+    test("stops redrawing the chart", async () => {
+      expect(await place("CHK-5")).toBe(before);
+    });
+
+    describe("once the tool is put away", () => {
+      beforeEach(async () => {
+        await page.locator("#tools .tool-tab", { hasText: "Great Scott" }).click();
+        await driftIs("on");
+      });
+
+      test("drifts again", async () => {
+        await drifting();
+        expect(await place("CHK-5")).not.toBe(before);
       });
     });
   });

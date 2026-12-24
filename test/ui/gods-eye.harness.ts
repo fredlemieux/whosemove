@@ -105,8 +105,8 @@ interface Opening {
   picture?: "gods-eye" | "orbit";
   /** A reader who hasn't asked for less motion, so the orbit's rings drift. */
   motion?: boolean;
-  /** A tool named Great Scott: with a page for a factory's ticket, or without one. */
-  tool?: "ticket" | "plain";
+  /** A tool named Great Scott: with a page for a factory's ticket, without one, or shown as a tab in the dashboard. */
+  tool?: "ticket" | "plain" | "tab";
 }
 
 /** Serves the dashboard with one factory and opens it at `hash`, ready once it has rendered. */
@@ -121,7 +121,7 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
   openedOnMac = [];
   focused = [];
   const config: Record<string, ToolConfig> = {
-    "great-scott": { name: "Great Scott", url: TOOL_URL, show: "button", ...(tool === "ticket" && { links: { ticket: "/#run={feature}&ticket={key}" } }) },
+    "great-scott": { name: "Great Scott", url: TOOL_URL, show: tool === "tab" ? "tab" : "button", ...(tool === "ticket" && { links: { ticket: "/#run={feature}&ticket={key}" } }) },
   };
   const adapter: SessionSource = { collect: async () => [], focus: async (ref) => void focused.push(ref) };
   const deps: ServeDeps = {
@@ -138,7 +138,7 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
     ...(tool && {
       tools: {
         config,
-        list: () => [{ id: "great-scott", name: "Great Scott", show: "button" as const, remote: false, up: true, links: { agent: false, worktree: false, ticket: tool === "ticket" } }],
+        list: () => [{ id: "great-scott", name: "Great Scott", show: tool === "tab" ? "tab" as const : "button" as const, remote: false, up: true, links: { agent: false, worktree: false, ticket: tool === "ticket" } }],
       },
     }),
   };
@@ -154,6 +154,7 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
       message: () => {},
     },
   });
+  if (tool === "tab") config["great-scott"]!.url = `http://127.0.0.1:${server.port}`; // its tab loads this server, not somewhere outside the test
   // Reduced motion, so the camera is where it's going as soon as it's sent there.
   context = await browser.newContext({ viewport, reducedMotion: motion ? "no-preference" : "reduce", ...(touch && { hasTouch: true, isMobile: true }) });
   page = await context.newPage();
