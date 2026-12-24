@@ -21,6 +21,26 @@
   "sessions": {
     "adapter": "claude-hook"
   },
+  "features": [
+    {
+      "name": "Checkout v2",
+      "adapter": "jira",
+      "jql": "parent in (CHK-1, CHK-2) ORDER BY key",
+      "refreshSeconds": 300
+    },
+    {
+      "name": "Search revamp",
+      "adapter": "command",
+      "run": "~/bin/search-factory --json",
+      "refreshSeconds": 600,
+      "stations": [
+        { "name": "Build", "signals": ["worktree"] },
+        { "name": "Verify" },
+        { "name": "Review", "gate": true, "signals": ["pr", "review"] },
+        { "name": "Merge", "signals": ["approved"] }
+      ]
+    }
+  ],
   "requiredApprovals": {
     "*": 1,
     "my-org/critical-service": 2
