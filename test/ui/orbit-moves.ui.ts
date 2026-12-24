@@ -524,6 +524,35 @@ describe("the orbit's drift", () => {
       });
     });
 
+    describe("while a planet has the keyboard's focus", () => {
+      let before: string | null;
+
+      beforeEach(async () => {
+        await drifting();
+        await planet("CHK-5").focus();
+        await driftIs("held");
+        before = await place("CHK-5");
+        await page.waitForTimeout(400);
+      });
+
+      test("doesn't move the planet out from under its focus ring", async () => {
+        expect(await place("CHK-5")).toBe(before);
+      });
+
+      test("selects nothing", async () => {
+        expect(await planetsWith("selected")).toEqual([]);
+      });
+
+      describe("and after the focus leaves the chart", () => {
+        beforeEach(() => find().focus());
+
+        test("drifts again", async () => {
+          await drifting();
+          expect(await drift()).toBe("on");
+        });
+      });
+    });
+
     describe("while a ticket is selected", () => {
       beforeEach(() => selectOnPath("CHK-3"));
 

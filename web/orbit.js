@@ -116,8 +116,10 @@ export function createOrbit() {
   // ── the drift
   /** Whether anyone can see the chart: not behind a tool or another view, not scrolled away, not in a tab left behind. */
   const seen = () => inView && document.visibilityState !== "hidden" && (stage.checkVisibility?.() ?? stage.offsetParent !== null);
-  /** "off" under reduced motion, "paused" by the button, "held" while a ticket is lit or the chart is out of sight, otherwise "on". */
-  const drift = () => (reduced.matches ? "off" : paused ? "paused" : held || !seen() ? "held" : "on");
+  /** Whether the keyboard is on a planet, a › or a ring's numeral: it mustn't drift out from under its focus ring. */
+  const focused = () => svg.contains(document.activeElement);
+  /** "off" under reduced motion, "paused" by the button, "held" while a ticket is lit or focused or the chart is out of sight, otherwise "on". */
+  const drift = () => (reduced.matches ? "off" : paused ? "paused" : held || focused() || !seen() ? "held" : "on");
 
   function place() {
     if (!laid) return;
@@ -163,6 +165,8 @@ export function createOrbit() {
     sync();
   });
   watching.observe(stage);
+  svg.addEventListener("focusin", sync);
+  svg.addEventListener("focusout", sync);
 
   // ── the chart's ground: the sectors, the rings, the limb and the sun
   function drawGround(view, region) {
