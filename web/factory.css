@@ -455,6 +455,8 @@ button.ge-wave { cursor: pointer; }
 .go-open text { font: 600 19px var(--mono); fill: var(--ink); }
 .go-planet.me .go-open, .go-planet.selected .go-open, .go-planet:focus-within .go-open { opacity: 1; pointer-events: auto; }
 .go-planet:focus-visible .go-mark { stroke: var(--focus); }
+.go-open { outline: none; }
+.go-open:focus-visible circle { stroke: var(--focus); stroke-width: 2; }
 /* blocked: an outline still waiting for its body */
 .go-planet.s-blocked .go-body { fill: color-mix(in oklab, var(--sc) 16%, var(--bg)); stroke-dasharray: 3 3; }
 .go-planet.s-blocked .go-key { fill: var(--ink-2); }

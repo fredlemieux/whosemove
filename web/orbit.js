@@ -234,7 +234,7 @@ export function createOrbit() {
     const keyY = below ? reach + 20 : -(reach + 8);
     const labelWide = (short ? c.key.length - projectOf(c.key).length : c.key.length) * KEY_CHAR;
     const open = add(
-      s("g", "go-open", { role: "button", "aria-label": `Ticket view for ${c.key}`, transform: `translate(${n2(labelWide / 2 + 13)} ${n2(keyY - 6)})` }),
+      s("g", "go-open", { role: "button", tabindex: 0, "aria-label": `Ticket view for ${c.key}`, transform: `translate(${n2(labelWide / 2 + 13)} ${n2(keyY - 6)})` }),
       s("title", null, null, "Ticket view"), s("circle", null, { r: 11 }), s("text", null, { y: 6.5, "text-anchor": "middle" }, "›"),
     );
     add(

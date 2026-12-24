@@ -730,7 +730,7 @@ function onKey(e) {
     return;
   }
   if (e.target.matches?.("input, textarea, select")) return;
-  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".ge-node, .ge-bay, .go-planet, .go-wave")) {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".ge-node, .ge-bay, .go-planet, .go-wave, .go-open")) {
     e.preventDefault();
     // A planet is drawn in SVG, which has no click() of its own.
     return e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
