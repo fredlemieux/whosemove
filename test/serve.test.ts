@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SessionSource } from "../src/adapters/types";
 import { collectInputs } from "../src/collect";
+import { buildFeature } from "../src/features";
 import { parseConfig } from "../src/config";
 import { cleanText, groupAgents, handle, isShellShortcut, loadStatic, type ServeDeps, tokenOk } from "../src/serve/app";
 import { certNote, loadOrCreateToken, pairingLines, sameSnapshot, svgQr, tailscaleName, terminalQr } from "../src/serve/server";
@@ -466,6 +467,64 @@ describe("work serve API", () => {
 
       test("says so", async () => {
         expect((await (await req("POST", "/api/refresh", {})).json()).error).toBe("the read failed; the server's log says why");
+      });
+    });
+
+    describe("for one factory", () => {
+      beforeEach(() => {
+        const factory = buildFeature({ name: "Checkout v2", tickets: [], links: [] }, [], []);
+        deps.snapshot = () => ({ ...snap([]), features: [factory] });
+        deps.refreshNow = async (feature) => (calls.push(["refresh", feature]), "2026-12-01T12:05:00.000Z");
+      });
+
+      test("reads just that factory", async () => {
+        await req("POST", "/api/refresh", { feature: "Checkout v2" });
+        expect(calls).toEqual([["refresh", "Checkout v2"]]);
+      });
+
+      test("says when the new read was made", async () => {
+        expect((await (await req("POST", "/api/refresh", { feature: "Checkout v2" })).json()).generatedAt).toBe("2026-12-01T12:05:00.000Z");
+      });
+
+      describe("whose read fails", () => {
+        beforeEach(() => {
+          deps.refreshNow = async () => {
+            throw new Error("Couldn't read it (jira): Jira 401: unauthorised");
+          };
+        });
+
+        test("says the source failed", async () => {
+          expect((await req("POST", "/api/refresh", { feature: "Checkout v2" })).status).toBe(502);
+        });
+
+        test("says why", async () => {
+          expect((await (await req("POST", "/api/refresh", { feature: "Checkout v2" })).json()).error).toBe("Couldn't read it (jira): Jira 401: unauthorised");
+        });
+      });
+
+      describe("that isn't configured", () => {
+        test("is not found", async () => {
+          expect((await req("POST", "/api/refresh", { feature: "Search revamp" })).status).toBe(404);
+        });
+
+        test("reads nothing", async () => {
+          await req("POST", "/api/refresh", { feature: "Search revamp" });
+          expect(calls).toEqual([]);
+        });
+      });
+
+      describe("named by something other than a string", () => {
+        test("is refused", async () => {
+          expect((await req("POST", "/api/refresh", { feature: 7 })).status).toBe(400);
+        });
+      });
+    });
+
+    describe("without a factory named", () => {
+      test("reads every factory too", async () => {
+        deps.refreshNow = async (feature) => (calls.push(["refresh", feature]), "2026-12-01T12:05:00.000Z");
+        await req("POST", "/api/refresh", {});
+        expect(calls).toEqual([["refresh", undefined]]);
       });
     });
 

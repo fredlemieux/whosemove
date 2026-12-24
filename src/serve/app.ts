@@ -41,8 +41,12 @@ export interface ServeDeps {
   retargetPr?(pr: PullRequest): Promise<{ ok: true; base: string } | { ok: false; reason: string }>;
   /** Called after an action that may have changed sessions. */
   changed(): void;
-  /** Reads every source again now; resolves to the new snapshot's time. Absent, the dashboard offers no Refresh now. */
-  refreshNow?(): Promise<string>;
+  /**
+   * Reads every source again now, features included, or just the feature named; resolves to the new snapshot's
+   * time, and rejects when the read failed (for a feature, with that feature's own error). Absent, the dashboard
+   * offers no Refresh now.
+   */
+  refreshNow?(feature?: string): Promise<string>;
   /** Called when a client asks for the state over HTTP, so a server paused for want of a dashboard catches up. */
   looked?(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
@@ -185,9 +189,20 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         deps.looked?.();
         return json(state(deps));
 
-      case "POST /api/refresh":
+      // Reads every source now, or with { feature }, just that feature (one the config names). A feature whose
+      // source failed is a 502 with its error.
+      case "POST /api/refresh": {
         if (!deps.refreshNow) return fail(501, "this server can't refresh on demand");
-        return json({ ok: true, generatedAt: await deps.refreshNow() });
+        const { feature } = await body(req);
+        if (feature === undefined) return json({ ok: true, generatedAt: await deps.refreshNow() });
+        if (typeof feature !== "string") return fail(400, "feature must be a factory's name");
+        if (!deps.snapshot().features.some((f) => f.name === feature)) return fail(404, "no such factory");
+        try {
+          return json({ ok: true, generatedAt: await deps.refreshNow(feature) });
+        } catch (e) {
+          return fail(502, (e as Error).message);
+        }
+      }
 
       case "POST /api/go": {
         const b = await body(req);
