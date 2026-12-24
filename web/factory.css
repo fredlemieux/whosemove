@@ -113,12 +113,16 @@ button.ge-wave { cursor: pointer; }
   background: var(--card); border: 1.5px solid color-mix(in oklab, var(--sc) 85%, transparent); color: var(--ink);
   transition: opacity .25s, box-shadow .25s, border-color .25s, background .25s, filter .25s;
 }
-.ge-node:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.ge-node:has(> .ge-hit:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+.ge-hit { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.ge-hit:focus-visible { outline: none; } /* the card draws it */
 /* The card's insides, drawn --inside times the picture's size: bigger far out so a key can be read, smaller close in so more fits. */
 .ge-in {
   position: absolute; left: 0; top: 0; width: calc(100% / var(--inside, 1)); height: calc(100% / var(--inside, 1)); transform: scale(var(--inside, 1)); transform-origin: 0 0;
   display: grid; grid-template-rows: auto auto 1fr; align-content: start; gap: 3px; padding: 7px 8px 0 9px; box-sizing: border-box;
+  pointer-events: none; /* a tap goes through to the card's button, but for its key and its › */
 }
+.ge-in :is(.ge-key, .ge-open) { pointer-events: auto; } /* a key that is no link still answers as the card */
 .ge-extra { display: none; flex-direction: column; gap: 2px; min-width: 0; font-size: 10.5px; line-height: 1.3; color: var(--ink-2); }
 .ge-extra span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ge-extra span:first-child { color: var(--ink-3); }
@@ -140,6 +144,12 @@ button.ge-wave { cursor: pointer; }
   font: inherit; font-size: 15px; line-height: 1; color: var(--ink-3); cursor: pointer; transition: background .15s, color .15s, transform .15s;
 }
 .ge-pts + .ge-open { margin-left: 0; }
+/* As small as it looks, but 44px to a finger at any zoom: the picture and the card's insides are both scaled. */
+.ge-open { position: relative; }
+.ge-open::before {
+  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: calc(var(--tap) / var(--zoom, 1) / var(--inside, 1)); height: calc(var(--tap) / var(--zoom, 1) / var(--inside, 1));
+}
 .ge-r1 > .ge-open:not(.ge-pts + .ge-open) { margin-left: auto; }
 .ge-title {
   align-self: start; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; line-height: 1.3; color: var(--ink-2);

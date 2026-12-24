@@ -152,7 +152,10 @@ function fillNode(el, t, own) {
   const state = own ? t.state : stateOf(t.key);
   el.className = `ge-node s-${state}${own && t.critical ? " critical" : ""}${own && S.heavy.has(t.key) ? " heavy" : ""}${own ? "" : " outside"}`;
   el.title = `${t.key}: ${t.title}`;
-  const inner = h("div", "ge-in"); // drawn at the size the zoom asks for, so a card zoomed in shows more, not just bigger
+  // The card's own button lies under its insides, beside its key and its ›, not around them: a button can't hold buttons.
+  const hit = h("button", "ge-hit", null, { type: "button" });
+  const inner = h("div", "ge-in");
+  el.append(hit); // drawn at the size the zoom asks for, so a card zoomed in shows more, not just bigger
   el.append(inner);
   const row = h("div", "ge-r1");
   const mark = h("span", "ge-glyph");
@@ -161,14 +164,14 @@ function fillNode(el, t, own) {
   if (own) {
     const waiting = t.waitingOn.length;
     el.dataset.waiting = String(waiting);
-    el.setAttribute("aria-label", `${t.key}: ${t.title}. ${S.host.labels.LINE_LABEL[t.state]}${waiting ? `, waiting on ${waiting}` : ""}`);
+    hit.setAttribute("aria-label", `${t.key}: ${t.title}. ${S.host.labels.LINE_LABEL[t.state]}${waiting ? `, waiting on ${waiting}` : ""}`);
     if (waiting && t.state !== "blocked") add(row, h("span", "ge-wait", `+${waiting}`, { title: `waiting on ${plural(waiting, "ticket")}` }));
     if (t.size !== undefined) add(row, h("span", "ge-pts", `${t.size} pt`));
     add(row, h("button", "ge-open", "›", { type: "button", title: "Ticket view", "aria-label": `Ticket view for ${t.key}` }));
     add(inner, row, h("div", "ge-title", t.title), add(h("div", "ge-extra"), ...extraLines(t).map((line) => h("span", null, line))));
     if (t.station || t.state === "held") add(inner, h("span", "ge-station", t.state === "held" ? "Held" : t.station));
   } else {
-    el.setAttribute("aria-label", `${t.key}: ${t.title}. Outside the factory, ${state === "done" ? "done" : "open"}`);
+    hit.setAttribute("aria-label", `${t.key}: ${t.title}. Outside the factory, ${state === "done" ? "done" : "open"}`);
     add(inner, row, h("div", "ge-sub", `outside · ${state === "done" ? "done" : "open"}`));
   }
 }
@@ -183,7 +186,7 @@ function drawNodes() {
     seen.add(t.key);
     let el = nodes.get(t.key);
     if (!el) {
-      el = h("div", null, null, { role: "button", tabindex: "0" });
+      el = h("div");
       el.dataset.key = t.key;
       nodes.set(t.key, el);
       world.append(el);
@@ -861,7 +864,7 @@ function onKey(e) {
     return;
   }
   if (e.target.matches?.("input, textarea, select")) return;
-  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".ge-node, .ge-bay, .go-planet, .go-wave, .go-open")) {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".ge-bay, .go-planet, .go-wave, .go-open")) {
     e.preventDefault();
     // A planet is drawn in SVG, which has no click() of its own.
     return e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
