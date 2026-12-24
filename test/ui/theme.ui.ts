@@ -81,16 +81,18 @@ const background = () => page.evaluate(() => getComputedStyle(document.documentE
 const chrome = () => page.locator('meta[name="theme-color"]').evaluateAll((metas) => metas.map((m) => (m as HTMLMetaElement).content));
 const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-/** A token's colour as the browser resolved it, as [r, g, b]. */
-function resolved(token: string) {
-  return page.evaluate((name) => {
+/** A CSS colour, such as `var(--ink)` or a color-mix of tokens, as the browser paints it: [r, g, b]. */
+function resolved(colour: string) {
+  return page.evaluate((css) => {
     const probe = document.createElement("i");
-    probe.style.color = `var(${name})`;
+    probe.style.color = css;
     document.body.append(probe);
-    const rgb = getComputedStyle(probe).color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    const ink = document.createElement("canvas").getContext("2d")!;
+    ink.fillStyle = getComputedStyle(probe).color;
+    ink.fillRect(0, 0, 1, 1);
     probe.remove();
-    return rgb;
-  }, token);
+    return [...ink.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }, colour);
 }
 
 /** WCAG relative luminance of an sRGB colour. */
@@ -99,11 +101,14 @@ function luminance(rgb: number[]) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** WCAG contrast of one token against another, in the page as it is now. */
-async function contrast(token: string, against: string) {
-  const [a, b] = [luminance(await resolved(token)), luminance(await resolved(against))];
+/** WCAG contrast of one colour against another, in the page as it is now. */
+async function contrast(colour: string, against: string) {
+  const [a, b] = [luminance(await resolved(colour)), luminance(await resolved(against))];
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
+
+/** A badge's background: 15% of its state colour over the surface it sits on, the strongest tint text is written on. */
+const tint = (token: string, surface: string) => `color-mix(in oklab, var(${token}) 15%, var(${surface}))`;
 
 const LIGHT_BG = "rgb(239, 232, 217)";
 const DARK_BG = "rgb(7, 10, 17)";
@@ -347,28 +352,38 @@ describe("The theme", () => {
     // Each state shows as a rail, a dot and a badge on a card: 3:1 is what WCAG asks of such marks.
     for (const token of ["--st-needs", "--st-review", "--st-building", "--st-ready", "--st-blocked", "--st-held", "--st-done", "--st-critical", "--hl-up", "--hl-down"]) {
       test(`${token} stands out from a card, at 3:1 or more`, async () => {
-        expect(await contrast(token, "--card")).toBeGreaterThanOrEqual(3);
+        expect(await contrast(`var(${token})`, "var(--card)")).toBeGreaterThanOrEqual(3);
       });
+    }
+
+    // The states written as text: a badge, a chip or a pill is its colour on a tint of the same colour.
+    // --st-blocked isn't one (quiet badges are written in --ink-2), and nothing is written in --st-ready or the highlights.
+    for (const token of ["--st-needs", "--st-review", "--st-building", "--st-held", "--st-done", "--st-critical"]) {
+      for (const surface of ["--card", "--bg"]) {
+        test(`${token} reads as text on its own tint over ${surface}, at 4.5:1 or more`, async () => {
+          expect(await contrast(`var(${token})`, tint(token, surface))).toBeGreaterThanOrEqual(4.5);
+        });
+      }
     }
 
     for (const token of ["--ink", "--ink-2", "--ink-3"]) {
       test(`${token} reads as text on a card, at 4.5:1 or more`, async () => {
-        expect(await contrast(token, "--card")).toBeGreaterThanOrEqual(4.5);
+        expect(await contrast(`var(${token})`, "var(--card)")).toBeGreaterThanOrEqual(4.5);
       });
     }
 
     test("--on-fill reads as text on the ink it sits on, at 4.5:1 or more", async () => {
-      expect(await contrast("--on-fill", "--ink")).toBeGreaterThanOrEqual(4.5);
+      expect(await contrast("var(--on-fill)", "var(--ink)")).toBeGreaterThanOrEqual(4.5);
     });
 
     test("gives every state its own colour", async () => {
       const states = ["--st-needs", "--st-review", "--st-building", "--st-ready", "--st-blocked", "--st-held", "--st-done", "--st-critical"];
-      const colours = await Promise.all(states.map(async (token) => (await resolved(token)).join()));
+      const colours = await Promise.all(states.map(async (token) => (await resolved(`var(${token})`)).join()));
       expect(new Set(colours).size).toBe(states.length);
     });
 
     test("writes the terminal in ink that reads on its well, at 4.5:1 or more", async () => {
-      expect(await contrast("--ink", "--well")).toBeGreaterThanOrEqual(4.5);
+      expect(await contrast("var(--ink)", "var(--well)")).toBeGreaterThanOrEqual(4.5);
     });
   });
 });

@@ -72,15 +72,15 @@
   --ink-3: #6f6554;
   --on-fill: #fbf7ee;
 
-  /* printer's inks: each dark enough to read as text on the paper */
-  --st-needs: #b5246f;
-  --st-review: #b8530a;
-  --st-building: #0d776e;
+  /* printer's inks. The ones written as text (badges, chips, pills) reach 4.5:1 on their own tint, over a card or the page. */
+  --st-needs: #9c1c5f;
+  --st-review: #914007;
+  --st-building: #0a635c;
   --st-ready: #27344f; /* the strongest mark on the page, as near-white is in the dark */
-  --st-blocked: #8c8372;
-  --st-held: #c0281d;
-  --st-done: #2c7a35;
-  --st-critical: #8f6a00;
+  --st-blocked: #8c8372; /* a mark only: quiet badges are written in --ink-2 */
+  --st-held: #a31f17;
+  --st-done: #22632a;
+  --st-critical: #705200;
 
   --hl-up: #1f5fbf;
   --hl-down: #6b42c2;
