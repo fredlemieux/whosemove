@@ -363,6 +363,8 @@ bunx playwright install --only-shell chromium   # once
 bun run test:ui
 ```
 
+`test:ui` runs each file in `test/ui` in a process of its own: one `bun` process stops getting browser pages after about 120 tests, so keep a file under that.
+
 CI (`.github/workflows/ci.yml`) runs the typecheck and both suites on every push to main and every pull request.
 
 ## License
