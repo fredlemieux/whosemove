@@ -17,6 +17,8 @@ const CHECKOUT_HASH = "#factory=Checkout%20v2";
 /** How the server words a factory whose source failed. */
 const READ_FAILED = "Couldn't read it (stub)";
 const TRACKER_DOWN = `${READ_FAILED}: the tracker said 503`;
+/** Narrow enough for the wave board: a wider window gets the god's-eye view, which gods-eye.ui.ts covers. */
+const PHONE = { width: 390, height: 844 };
 
 const ticket = (key: string, over: Partial<FeatureTicket> = {}): FeatureTicket => ({
   key, title: `Ticket ${key}`, status: "To Do", statusCategory: "new", url: `https://tracker.test/browse/${key}`, ...over,
@@ -155,7 +157,7 @@ const address = () => page.evaluate(() => location.hash);
 const visible = (selector: string) => page.locator(selector).isVisible();
 const toggle = () => page.locator("#mode");
 const row = (name: string): Locator => page.locator(`.frow[data-factory="${name}"]`);
-const card = (key: string): Locator => page.locator(`.fcard[data-key="${key}"]`);
+const card = (key: string): Locator => page.locator(`#factory-view [data-key="${key}"]`);
 const classes = async (l: Locator) => (await l.getAttribute("class"))?.split(/\s+/) ?? [];
 const need = (key: string): Locator => page.locator(`#needs .tile:has(.key:text-is("${key}"))`);
 /** Everything on the factory's page that says its read failed: a banner, or a warning. */
@@ -526,7 +528,7 @@ describe("opening a factory", () => {
 
 describe("a factory's wave board", () => {
   beforeEach(async () => {
-    await open();
+    await open({ viewport: PHONE });
     await openFactory();
   });
 
@@ -608,7 +610,7 @@ describe("a factory's wave board", () => {
 
 describe("a card whose ticket has an agent on it", () => {
   beforeEach(async () => {
-    await open({ agent: true });
+    await open({ agent: true, viewport: PHONE });
     await openFactory();
   });
 
@@ -670,7 +672,7 @@ describe("a tool opened from Factory mode", () => {
 
 describe("a live update while the board is scrolled sideways", () => {
   beforeEach(async () => {
-    await open({ hash: CHECKOUT_HASH, viewport: { width: 390, height: 844 } });
+    await open({ hash: CHECKOUT_HASH, viewport: PHONE });
     await card("CHK-1").waitFor();
     await page.locator(".waves").evaluate((el) => { el.scrollLeft = 150; });
     const before = await page.locator(".waves").elementHandle();
@@ -732,7 +734,7 @@ describe("factory addresses", () => {
 
   describe("#factory=<name>&ticket=<KEY>", () => {
     beforeEach(async () => {
-      await open({ hash: `${CHECKOUT_HASH}&ticket=CHK-3`, viewport: { width: 390, height: 844 } });
+      await open({ hash: `${CHECKOUT_HASH}&ticket=CHK-3`, viewport: PHONE });
       await card("CHK-3").waitFor();
     });
 
@@ -826,7 +828,7 @@ describe("factory addresses", () => {
 });
 
 describe("a need on Your moves", () => {
-  beforeEach(() => open());
+  beforeEach(() => open({ viewport: PHONE }));
 
   describe("whose ticket is in a factory", () => {
     test("carries a chip named after the factory", async () => {
@@ -858,7 +860,7 @@ describe("a need on Your moves", () => {
 
 describe("Factory mode's width", () => {
   const SIZES = [
-    { name: "a phone", viewport: { width: 390, height: 844 } },
+    { name: "a phone", viewport: PHONE },
     { name: "an iPad upright", viewport: { width: 820, height: 1180 } },
     { name: "an iPad on its side", viewport: { width: 1180, height: 820 } },
   ];
@@ -895,11 +897,11 @@ describe("Factory mode's width", () => {
         });
 
         test("keeps the board's left edge inside the page", async () => {
-          expect((await edges(page.locator(".waves"))).left).toBeGreaterThanOrEqual(0);
+          expect((await edges(page.locator(".waves, .ge-plate"))).left).toBeGreaterThanOrEqual(0);
         });
 
         test("keeps the board's right edge inside the page", async () => {
-          expect((await edges(page.locator(".waves"))).right).toBeLessThanOrEqual(viewport.width);
+          expect((await edges(page.locator(".waves, .ge-plate"))).right).toBeLessThanOrEqual(viewport.width);
         });
       });
     });
