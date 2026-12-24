@@ -458,18 +458,21 @@ describe("the orbit's drift", () => {
 
     test("carries a planet round its ring", async () => {
       const before = await place("CHK-5");
-      await page.waitForTimeout(700);
+      await drifting();
       expect(await place("CHK-5")).not.toBe(before);
     });
 
-    test("leaves a comet where it is", async () => {
+    test("leaves a comet where it is, while the planets move", async () => {
       const before = await place("PAY-1");
-      await page.waitForTimeout(500);
+      await drifting();
       expect(await place("PAY-1")).toBe(before);
     });
 
     describe("once paused", () => {
-      beforeEach(() => pauseButton().click());
+      beforeEach(async () => {
+        await drifting(); // it was moving, so standing still is the pause's doing
+        await pauseButton().click();
+      });
 
       test("says so on the chart", async () => {
         expect(await drift()).toBe("paused");
@@ -499,11 +502,20 @@ describe("the orbit's drift", () => {
         test("drifts again", async () => {
           expect(await drift()).toBe("on");
         });
+
+        test("carries the planets on", async () => {
+          await drifting();
+          expect(await drift()).toBe("on");
+        });
       });
     });
 
     describe("while a planet is under the pointer", () => {
-      beforeEach(() => body("CHK-5").hover({ force: true }));
+      beforeEach(async () => {
+        await drifting(); // it was moving, so standing still is the pointer's doing
+        await body("CHK-5").hover({ force: true });
+        await driftIs("held");
+      });
 
       test("is held", async () => {
         expect(await drift()).toBe("held");
