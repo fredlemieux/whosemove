@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { buildFeature, DEFAULT_STATIONS, lineState, longestChain, moveOf, signalOf, stationOf, waves } from "../src/features";
+import { buildFeature, buildFeatures, DEFAULT_STATIONS, lineState, longestChain, moveOf, signalOf, stationOf, waves } from "../src/features";
 import type { FeatureCard, FeatureGraph, FeatureTicket, FeatureView, Need, PullRequest, Session, Station, WorkItem, Worktree } from "../src/types";
 import fixture from "./fixtures/forty-tickets.json";
 
@@ -719,5 +719,33 @@ describe("buildFeature, for factory mode", () => {
       const view = buildFeature({ name: "F", tickets: [ticket("A-1", { station: "Deploy" })], links: [] }, [], [], stations);
       expect(view.cards[0]?.station).toBeUndefined();
     });
+  });
+});
+
+describe("buildFeatures", () => {
+  let views: FeatureView[];
+  beforeEach(() => {
+    const verify: Station[] = [{ name: "Verify" }];
+    const graphs: FeatureGraph[] = [
+      { name: "Checkout v2", tickets: [ticket("CHK-1", { station: "Verify" })], links: [] },
+      { name: "Search revamp", tickets: [ticket("SRCH-1")], links: [] },
+    ];
+    views = buildFeatures(graphs, [], [], (name) => (name === "Checkout v2" ? verify : undefined));
+  });
+
+  test("lays out every factory, in order", () => {
+    expect(views.map((v) => v.name)).toEqual(["Checkout v2", "Search revamp"]);
+  });
+
+  test("gives a factory that lists stations its own", () => {
+    expect(views[0]?.stations.map((s) => s.name)).toEqual(["Verify"]);
+  });
+
+  test("places a ticket at one of its factory's own stations", () => {
+    expect(views[0]?.cards[0]?.station).toBe("Verify");
+  });
+
+  test("gives a factory that lists none the default stations", () => {
+    expect(views[1]?.stations).toEqual(DEFAULT_STATIONS);
   });
 });

@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { runGo } from "../actions";
 import { openLink } from "../adapters/browser";
 import { run } from "../adapters/exec";
-import { assemble, collectInputs, type Inputs, wire } from "../collect";
+import { assemble, collectInputs, EVERYTHING, type Inputs, wire } from "../collect";
 import { mergeBlocker } from "../engine";
 import type { Config } from "../config";
 import type { PortName } from "../adapters/types";
@@ -287,7 +287,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const refresh = (ports?: PortName[]) => {
     schedule.queued(ports);
     queue = queue.then(async () => {
-      inputs = await collectInputs(cfg, ports, inputs);
+      inputs = await collectInputs(cfg, ports ? { ports, features: "none" } : EVERYTHING, inputs);
       const next = assemble(cfg, inputs);
       const up = ports ? toolsUp : await checkTools(cfg.tools);
       const changed = !sameSnapshot(snap, next) || JSON.stringify(up) !== JSON.stringify(toolsUp);

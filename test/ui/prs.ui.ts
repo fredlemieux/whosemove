@@ -60,7 +60,7 @@ async function open(s: Setup) {
     keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000,
   });
   const snapshot: Snapshot = {
-    schemaVersion: 3, generatedAt: new Date(NOW).toISOString(), items, reviewRequests: [], needs, myPrs, sessions: s.sessions ?? [], errors: [],
+    schemaVersion: 4, generatedAt: new Date(NOW).toISOString(), items, reviewRequests: [], needs, myPrs, sessions: s.sessions ?? [], features: [], errors: [],
   };
   const adapter: SessionSource = { collect: async () => [] };
   const deps: ServeDeps = {
