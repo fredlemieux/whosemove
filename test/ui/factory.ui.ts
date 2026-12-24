@@ -117,7 +117,7 @@ async function open({ factories = [GRAPH, UNREAD], hash, pairingHash, readFails,
     ...(tool && {
       tools: {
         config: toolConfig,
-        list: () => [{ id: "review", name: "Review", show: "tab" as const, remote: false, up: true, links: { agent: false, worktree: false } }],
+        list: () => [{ id: "review", name: "Review", show: "tab" as const, remote: false, up: true, links: { agent: false, worktree: false, ticket: false } }],
       },
     }),
     refreshNow: async (feature) => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { agentLink, checkTools, parseTools, projectDir, proxiedPath, proxyTool, toolInfo, toolKey, worktreeLink, type ToolsConfig } from "../src/serve/tools";
+import { agentLink, checkTools, parseTools, projectDir, proxiedPath, proxyTool, ticketLink, toolInfo, toolKey, worktreeLink, type ToolsConfig } from "../src/serve/tools";
 
 const TOKEN = "t0ken-for-tests";
 
@@ -34,6 +34,16 @@ describe("parseTools", () => {
 
   test("refuses an unknown show", () => {
     expect(() => parseTools({ gs: { url: "http://127.0.0.1:4777", show: "window" } })).toThrow('must be "tab" or "button"');
+  });
+
+  describe("a ticket link", () => {
+    test("is kept as the config gives it", () => {
+      expect(parseTools({ gs: { url: "http://127.0.0.1:4777", links: { ticket: "/#run={feature}&ticket={key}" } } }).gs!.links!.ticket).toBe("/#run={feature}&ticket={key}");
+    });
+
+    test("is refused when it isn't a string", () => {
+      expect(() => parseTools({ gs: { url: "http://127.0.0.1:4777", links: { ticket: 7 } } })).toThrow("tools.gs.links.ticket must be a string");
+    });
   });
 });
 
@@ -70,6 +80,22 @@ describe("worktreeLink", () => {
   });
 });
 
+describe("ticketLink", () => {
+  const tool = { url: "http://127.0.0.1:4777", links: { ticket: "/#run={feature}&ticket={key}" } };
+
+  test("fills the factory's name and the ticket's key", () => {
+    expect(ticketLink(tool, { feature: "checkout", key: "CHK-7" })).toBe("http://127.0.0.1:4777/#run=checkout&ticket=CHK-7");
+  });
+
+  test("encodes a name that isn't safe in an address", () => {
+    expect(ticketLink(tool, { feature: "Checkout v2", key: "CHK-7" })).toBe("http://127.0.0.1:4777/#run=Checkout%20v2&ticket=CHK-7");
+  });
+
+  test("has nothing for a tool without a ticket link", () => {
+    expect(ticketLink({ url: "http://127.0.0.1:4777" }, { feature: "checkout", key: "CHK-7" })).toBeUndefined();
+  });
+});
+
 describe("toolKey", () => {
   test("differs between tools", () => {
     expect(toolKey(TOKEN, "a")).not.toBe(toolKey(TOKEN, "b"));
@@ -100,8 +126,14 @@ describe("checkTools", () => {
 describe("toolInfo", () => {
   test("tells the page which links a tool has, not the links themselves", () => {
     expect(toolInfo({ gs: { url: "http://t", show: "tab", links: { agent: "/#/{sessionId}" } } }, { gs: true })).toEqual([
-      { id: "gs", name: "gs", show: "tab", remote: false, up: true, links: { agent: true, worktree: false } },
+      { id: "gs", name: "gs", show: "tab", remote: false, up: true, links: { agent: true, worktree: false, ticket: false } },
     ]);
+  });
+});
+
+describe("toolInfo for a tool with a ticket link", () => {
+  test("says it has one", () => {
+    expect(toolInfo({ gs: { url: "http://t", links: { ticket: "/#run={feature}&ticket={key}" } } }, { gs: true })[0]!.links.ticket).toBe(true);
   });
 });
 

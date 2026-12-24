@@ -261,7 +261,7 @@ Other web apps running on your computer, such as a session replayer or a diff re
 "tools": {
   "great-scott": {
     "name": "Great Scott", "url": "http://127.0.0.1:4777", "show": "tab", "remote": true,
-    "links": { "agent": "/#/{project}/{sessionId}/timeline" }
+    "links": { "agent": "/#/{project}/{sessionId}/timeline", "ticket": "/#run={feature}&ticket={key}" }
   },
   "worktree-review": {
     "name": "Review", "url": "http://localhost:4747",
@@ -271,7 +271,7 @@ Other web apps running on your computer, such as a session replayer or a diff re
 ```
 
 - **`show: "tab"`** puts the tool in the header. Tapping it shows the tool under whosemove's own header, so **whosemove** (top left, outlined while a tool is open) or any counter takes you straight back, and the tool stays loaded behind it. **`show: "button"`** (the default) opens it in a browser tab of its own instead.
-- **`links`** put a chip on rows that takes you to the right page in the tool: `agent` on each agent (`{sessionId}`, `{project}`: Claude Code's folder name for the agent's directory, `{cwd}`), `worktree` on each PR with a worktree here (`{path}`, `{branch}`, `{pathHash}`: the first 12 hex digits of the path's SHA-1). The server builds each link from your config and what it collected, never from the request.
+- **`links`** put a chip on rows that takes you to the right page in the tool: `agent` on each agent (`{sessionId}`, `{project}`: Claude Code's folder name for the agent's directory, `{cwd}`), `worktree` on each PR with a worktree here (`{path}`, `{branch}`, `{pathHash}`: the first 12 hex digits of the path's SHA-1), `ticket` on a factory ticket's own view, as **Open in <tool>** (`{feature}`: the factory's name, `{key}`: the ticket's key). The server builds each link from your config and what it collected, never from the request.
 - A tool only appears while it answers, so a colleague without it never sees it.
 - **On a phone or tablet**, a tool's address on your computer means nothing, so by default its tab, button and links open it **on your computer** instead. Add **`"remote": true`** to use it on the tablet too: the server passes it through on a separate port (with `tailscale-https`, `https://<machine>.<tailnet>.ts.net:8443`), so its pages never share an origin with the dashboard's token. Every path there carries a key made from your token for that tool alone. The tool's page has to load what it needs by relative paths. Only set it for tools you'd let your tablet use: anyone with the dashboard's token can use them.
 
