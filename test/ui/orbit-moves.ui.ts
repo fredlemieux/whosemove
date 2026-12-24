@@ -295,6 +295,48 @@ describe("the keyboard on the orbit chart", () => {
     });
   });
 
+  describe("Tab from a planet", () => {
+    beforeEach(async () => {
+      await planet("CHK-3").focus();
+      await page.keyboard.press("Tab");
+    });
+
+    test("reaches its ›", async () => {
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Ticket view for CHK-3");
+    });
+
+    test("shows the › it has reached", async () => {
+      await page.waitForTimeout(120); // it fades in, however briefly
+      expect(await planet("CHK-3").locator(".go-open").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+    });
+
+    describe("then Enter", () => {
+      beforeEach(async () => {
+        await page.keyboard.press("Enter");
+        await ticketView().waitFor();
+      });
+
+      test("opens the ticket's view", async () => {
+        expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-3`);
+      });
+
+      test("opens no tab, as Enter on the planet would", async () => {
+        expect(await openedTabs()).toEqual([]);
+      });
+    });
+
+    describe("then Space", () => {
+      beforeEach(async () => {
+        await page.keyboard.press("Space");
+        await ticketView().waitFor();
+      });
+
+      test("opens the ticket's view", async () => {
+        expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-3`);
+      });
+    });
+  });
+
   describe("Enter on a ring's numeral", () => {
     beforeEach(async () => {
       await numeral(2).focus();
