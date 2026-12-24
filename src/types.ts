@@ -145,6 +145,107 @@ export interface Snapshot {
   errors: string[];
 }
 
+/** One ticket of a feature, as its source gives it. */
+export interface FeatureTicket extends Ticket {
+  /** What the view colours it by, e.g. its parent epic. */
+  group?: string;
+  /** A blocker the feature's own query didn't return: it can hold tickets up, but has no wave of its own. */
+  outside?: boolean;
+  /** How big it is, e.g. story points. Weights the heaviest path. */
+  size?: number;
+  /** The station the source says it's at, e.g. from a factory's run file. Wins over the one whosemove works out. */
+  station?: string;
+  /** Why a person, or something outside the feature, is holding it. Any hold makes it held. */
+  holds?: Hold[];
+  /** Whose move it is when it's at a human gate, e.g. its assignee. */
+  owner?: string;
+}
+
+export interface Hold {
+  reason: string;
+  url?: string;
+}
+
+/**
+ * What whosemove can see of a ticket's work, which puts it at a station: a worktree or agent and no PR yet; an open PR
+ * that isn't green; a green PR waiting on a reviewer; an approved PR.
+ */
+export type StationSignal = "worktree" | "pr" | "review" | "approved";
+
+/** One station a feature's tickets pass through on their way to done. */
+export interface Station {
+  name: string;
+  /** Waits on a person, not on the factory. */
+  gate?: boolean;
+  /** What puts a ticket here when its source doesn't say. A station with none is only ever reached explicitly. */
+  signals?: StationSignal[];
+}
+
+/** A feature as its source gives it: its tickets, and which ticket blocks which. */
+export interface FeatureGraph {
+  name: string;
+  tickets: FeatureTicket[];
+  links: { blocker: string; blocked: string }[];
+}
+
+/**
+ * Where a ticket is on the line: finished, waiting on me, held by a person or something outside the feature, in
+ * review, being built, free to start, or waiting on tickets in the feature.
+ */
+export type LineState = "done" | "needs-you" | "held" | "in-review" | "building" | "ready" | "blocked";
+
+/**
+ * Who holds a ticket's next step: me, a person (its owner or its PR's author), reviewers, an agent, the factory (it's
+ * free to start), the tickets upstream of it, or something outside the feature.
+ */
+export type MoveWho = "you" | "person" | "reviewers" | "agent" | "factory" | "upstream" | "outside";
+
+/** Whose move a ticket is, and why. */
+export interface Move {
+  who: MoveWho;
+  /** The person's name, when `who` is "person" and whosemove knows it. */
+  name?: string;
+  why: string;
+}
+
+/** A ticket laid out on the line. Its `station` is where whosemove puts it, not the source's claim. */
+export interface FeatureCard extends Omit<FeatureTicket, "station"> {
+  /** 1 for a ticket nothing in the feature blocks; otherwise one more than its latest blocker's wave. */
+  wave: number;
+  state: LineState;
+  blockedBy: string[];
+  blocks: string[];
+  /** Its blockers that aren't done yet, outside ones included. */
+  waitingOn: string[];
+  /** On the longest chain of tickets not done yet. */
+  critical: boolean;
+  /** The station it's at, if any: the source's own when the feature lists it, else the one whose signal matches its work. */
+  station?: string;
+  /** How many tickets, however far downstream, wait on it. */
+  frees: number;
+  /** Whose move it is; absent once it's done. */
+  move?: Move;
+  prs: PullRequest[];
+  sessions: Session[];
+}
+
+export interface FeatureView {
+  name: string;
+  /** The feature's own tickets, by wave then key. */
+  cards: FeatureCard[];
+  /** Blockers outside the feature. */
+  outside: FeatureTicket[];
+  /** The longest chain of tickets not done yet, first to last. */
+  criticalPath: string[];
+  /** The chain of tickets not done yet with the largest total size, when tickets have sizes; otherwise empty. */
+  heaviestPath: string[];
+  /** The stations its tickets pass through, in order. */
+  stations: Station[];
+  counts: Record<LineState, number>;
+  /** Things that make the waves wrong or a ticket stuck, e.g. a cycle in the links. */
+  warnings: string[];
+}
+
 export interface RawInputs {
   worktrees: Worktree[];
   myPrs: PullRequest[];
