@@ -766,6 +766,37 @@ describe("a live update", () => {
     });
   });
 
+  describe("that takes away the wave zoomed into", () => {
+    let whole: number;
+
+    beforeEach(async () => {
+      await open();
+      whole = await scale();
+      await wave(4).click();
+      await update((s) => {
+        const view = s.features[0]!;
+        view.cards = view.cards.filter((c) => c.key !== "CHK-4");
+        view.criticalPath = view.criticalPath.filter((k) => k !== "CHK-4");
+      });
+    });
+
+    test("puts the wave's panel away", async () => {
+      expect(await classes(panel())).not.toContain("on");
+    });
+
+    test("ends the crumb at the factory again", async () => {
+      expect(await crumb()).toEqual(["Factory", "Checkout v2"]);
+    });
+
+    test("zooms back out", async () => {
+      expect(await scale()).toBe(whole);
+    });
+
+    test("dims nothing", async () => {
+      expect(await classes(world())).not.toContain("dim");
+    });
+  });
+
   describe("while a mouse is on a node", () => {
     beforeEach(async () => {
       await open();

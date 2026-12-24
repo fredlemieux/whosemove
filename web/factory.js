@@ -766,7 +766,11 @@ function render(container, view, host) {
   // The heaviest chain only gets its own marks when it isn't the critical path.
   S.heavy = new Set(view.heaviestPath.join() === view.criticalPath.join() ? [] : view.heaviestPath);
   if (S.sel && !S.cards.has(S.sel) && !S.outside.has(S.sel)) S.sel = null;
-  if (S.region && S.region.type === "station" && !view.stations.some((s) => s.name === S.region.id)) S.region = null;
+  // A live update can take away the station or the wave that was zoomed into: zoom back out to the whole factory.
+  const lostRegion = !!S.region && (
+    (S.region.type === "station" && !view.stations.some((s) => s.name === S.region.id))
+    || (S.region.type === "wave" && !view.cards.some((c) => c.wave === S.region.id)));
+  if (lostRegion) S.region = null;
   S.ticket = host.ticket;
   // The ticket the address names is the selected one, so it's still lit on the way back out to the picture.
   const pinned = S.ticket && S.cards.has(S.ticket) && S.sel !== S.ticket;
@@ -783,7 +787,8 @@ function render(container, view, host) {
     drawLegend();
     drawDock();
     applyLight();
-    if (size !== [S.laid.width, S.laid.height].join()) fit();
+    if (lostRegion || size !== [S.laid.width, S.laid.height].join()) fit();
+    if (lostRegion) S.stage.scrollTo({ left: 0, top: 0 });
     S.drawn = drawn;
     S.ticketDrawn = null;
   } else if (pinned) {
