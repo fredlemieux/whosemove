@@ -7,10 +7,23 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="whosemove">
-  <meta name="theme-color" content="#070a11">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe8d9">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#070a11">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon-256.png">
   <link rel="stylesheet" href="/style.css">
+  <script>
+    // Before the first paint: the theme this device chose, else the system's. app.js runs it again when either changes.
+    function applyTheme() {
+      var root = document.documentElement, saved = null;
+      try { saved = localStorage.getItem("work-theme"); } catch (e) {}
+      var choice = saved === "light" || saved === "dark" ? saved : "system";
+      root.dataset.theme = choice !== "system" ? choice : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      var bg = getComputedStyle(root).getPropertyValue("--bg").trim();
+      if (bg) document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.content = bg; });
+    }
+    applyTheme();
+  </script>
   <title>whosemove</title>
 </head>
 <body>

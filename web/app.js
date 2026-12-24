@@ -696,6 +696,9 @@ if (!token) showPair();
 else connect();
 $("home").onclick = showDashboard;
 $("refresh").onclick = refreshNow;
+
+// The theme follows the system. applyTheme is in index.html, where it first runs before anything is drawn.
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyTheme);
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && ((state = s), render()));
