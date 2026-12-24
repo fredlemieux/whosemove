@@ -749,6 +749,22 @@ describe("factory addresses", () => {
     });
   });
 
+  describe("#factory=<name>&ticket=<KEY> on a phone too short to show the board", () => {
+    beforeEach(async () => {
+      await open({ hash: `${CHECKOUT_HASH}&ticket=CHK-5`, viewport: { width: 390, height: 600 } });
+      await card("CHK-5").waitFor();
+    });
+
+    test("scrolls the board toward putting that card in its middle, as far as the board goes", async () => {
+      const off = await card("CHK-5").evaluate((el) => {
+        const view = el.closest(".factory-view")!, v = view.getBoundingClientRect(), c = el.getBoundingClientRect();
+        const centred = view.scrollTop + c.top + c.height / 2 - (v.top + v.height / 2);
+        return view.scrollTop - Math.min(view.scrollHeight - view.clientHeight, centred);
+      });
+      expect(Math.abs(off)).toBeLessThanOrEqual(1);
+    });
+  });
+
   describe("a name no factory has", () => {
     beforeEach(() => open({ hash: "#factory=Nowhere" }));
 
