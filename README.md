@@ -330,7 +330,10 @@ With at least one factory configured, the dashboard's header gains a **Your move
 - **A ticket opens its PR**, or its ticket when it has none. Its key always opens the ticket, and its **›** opens the ticket's view: its way down the line, what it needs and unblocks, its PRs and its agents.
 - **Keys | Titles** switches the cards between keys alone and keys with titles. The choice is remembered on that device.
 - **`/`** searches by key or title, and Enter jumps to the first match.
+- **God's-eye | Orbit** swaps the picture for a chart of the same factory, and nothing else: the tiles, the line, the selection and a ticket's view stay as they are. The choice is remembered on that device.
 - **The line** under the picture has a bay for each station and one for tickets on hold. A bay or a wave's heading zooms to its tickets, and Escape steps back out.
+
+In **Orbit**, shipping is the sun. Wave 1 is the outermost ring and each later wave a ring closer in, so work falls inward as its blockers land. Each group has a sector of the chart, as wide as the group is crowded. A ticket is a planet, as big as its points and coloured by its state: a blocked one is still an outline, one at a station has a ring, a held one is eclipsed by a dark disc, and a done one is a pale disc. The critical path is a gold spiral into the sun, and a blocker outside the factory is a comet beyond the outer ring, its tail toward the ticket it holds up. Hovering and tapping light the same links and open the same things as in god's-eye; a ring's numeral lists its wave. The rings drift slowly, and stop while a ticket is under the pointer or selected. **Pause drift** stops them, and they never move when the device asks for reduced motion. A chart of more than 14 tickets names a planet by its number alone when every ticket is in one project, and shows a title only for the ticket that is lit.
 
 A window narrower than 700px or shorter than 500px, like a phone, gets a board instead: a column per wave, each card saying whose move it is and why.
 
