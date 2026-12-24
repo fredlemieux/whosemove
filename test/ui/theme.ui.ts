@@ -327,6 +327,11 @@ describe("The theme", () => {
       await page.locator("#theme").click();
       expect(await page.locator("#toast").textContent()).toBe("Theme: light");
     });
+
+    test("says it to a screen reader too", async () => {
+      await page.locator("#theme").click();
+      expect(await page.getByRole("status").textContent()).toBe("Theme: light");
+    });
   });
 
   describe("in a browser that won't store the choice", () => {
