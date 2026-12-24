@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { runGo } from "./actions";
 import { serve } from "./serve/server";
-import { snapshot } from "./collect";
+import { EVERYTHING, snapshot } from "./collect";
 import { loadConfig } from "./config";
 import { renderBoard, renderNext } from "./render";
 import { checkForUpdate, checkInBackground, noticeLine, readUpdateState, runUpdate, shouldCheck, writeUpdateState } from "./update";
@@ -80,7 +80,8 @@ async function main() {
       await checkForUpdate();
       break;
     case "status":
-      console.log(JSON.stringify(await snapshot(loadConfig(), refresh), null, 2));
+      // The agents' view, so unlike next and board it reads the factories too.
+      console.log(JSON.stringify(await snapshot(loadConfig(), refresh, EVERYTHING), null, 2));
       break;
     case "go":
     {

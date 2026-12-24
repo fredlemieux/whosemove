@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AdapterOptions, PortName } from "./adapters/types";
 import { parseTools, type ToolsConfig } from "./serve/tools";
-import type { NeedKind } from "./types";
+import type { NeedKind, Station, StationSignal } from "./types";
 
 export interface AgentConfig {
   /** Shell command that starts the agent. {prompt}, {promptFile}, {worktree}, {launchDir} are filled shell-quoted. */
@@ -61,6 +61,8 @@ export interface Config {
   codeHost: AdapterOptions;
   tickets: AdapterOptions;
   sessions: AdapterOptions;
+  /** Features (factories) laid out in waves, each read from its own source on its own schedule. */
+  features: FeatureConfig[];
   agent: AgentConfig;
   checkout: CheckoutConfig;
   playbooks: Playbooks;
@@ -72,6 +74,72 @@ export interface Config {
   serve: ServeConfig;
   /** Other local web apps the dashboard links to or shows, by id (see src/serve/tools.ts). */
   tools: ToolsConfig;
+}
+
+/** One feature (a factory, to the person): its name, the adapter that reads it and that adapter's options, how often to read it, and its stations. */
+export type FeatureConfig = AdapterOptions & {
+  name: string;
+  /** How often `work serve` reads it again while someone is watching. Default 300. */
+  refreshSeconds: number;
+  /** The stations its tickets pass through. Default: the ones whosemove can see for itself (DEFAULT_STATIONS). */
+  stations?: Station[];
+};
+
+const FEATURE_REFRESH_SECONDS = 300;
+/** Below this a feature's source would be read more often than the ports, for little gain. */
+const MIN_FEATURE_REFRESH_SECONDS = 30;
+
+const SIGNALS: StationSignal[] = ["worktree", "pr", "review", "approved"];
+
+/** Options a feature takes from the tickets port when both use the same adapter, so the connection is set once. */
+const SHARED_CONNECTION = ["baseUrl", "envFile", "env"];
+
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+
+function parseStation(raw: unknown, i: number, fail: (why: string) => Error): Station {
+  const name = isObject(raw) ? raw.name : undefined;
+  if (!isObject(raw) || typeof name !== "string" || !name.trim()) throw fail(`station ${i + 1} needs a "name"`);
+  const { gate, signals } = raw;
+  if (gate !== undefined && typeof gate !== "boolean") throw fail(`station "${name}" has a gate that isn't true or false`);
+  if (signals !== undefined && !Array.isArray(signals)) throw fail(`station "${name}" signals must be a list`);
+  const unknown = signals?.find((x: unknown) => !SIGNALS.includes(x as StationSignal));
+  if (unknown !== undefined) throw fail(`station "${name}" has an unknown signal ${JSON.stringify(unknown)} (known: ${SIGNALS.join(", ")})`);
+  return { name, ...(gate !== undefined && { gate }), ...(signals !== undefined && { signals: signals as StationSignal[] }) };
+}
+
+function parseStations(raw: unknown, feature: string): Station[] {
+  const fail = (why: string) => new Error(`Factory "${feature}": ${why}`);
+  if (!Array.isArray(raw)) throw fail("stations must be a list");
+  const names = new Set<string>();
+  return raw.map((s, i) => {
+    const station = parseStation(s, i, fail);
+    if (names.has(station.name)) throw fail(`two stations are named "${station.name}"`);
+    names.add(station.name);
+    return station;
+  });
+}
+
+/** Checks the features and fills each one's defaults, and its connection from the tickets port when they share an adapter. */
+export function parseFeatures(raw: unknown, tickets: AdapterOptions): FeatureConfig[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error(`Config "features" must be a list`);
+  const names = new Set<string>();
+  return raw.map((f: unknown, i) => {
+    const name = isObject(f) ? f.name : undefined;
+    if (!isObject(f) || typeof name !== "string" || !name.trim()) throw new Error(`Factory ${i + 1} in "features" needs a "name"`);
+    const { adapter, refreshSeconds = FEATURE_REFRESH_SECONDS, stations, ...options } = f;
+    if (typeof adapter !== "string") throw new Error(`Factory "${name}" needs an "adapter" name`);
+    if (names.has(name)) throw new Error(`Two factories are named "${name}"`);
+    names.add(name);
+    if (typeof refreshSeconds !== "number" || !(refreshSeconds >= MIN_FEATURE_REFRESH_SECONDS)) {
+      throw new Error(`Factory "${name}": refreshSeconds must be a number of seconds, at least ${MIN_FEATURE_REFRESH_SECONDS} (got ${JSON.stringify(refreshSeconds)})`);
+    }
+    const shared = adapter === tickets.adapter ? Object.fromEntries(SHARED_CONNECTION.filter((k) => k in tickets).map((k) => [k, tickets[k]])) : {};
+    return {
+      ...shared, ...options, name, adapter, refreshSeconds,
+      ...(stations !== undefined && { stations: parseStations(stations, name) }),
+    };
+  });
 }
 
 export interface ServeConfig {
@@ -113,6 +181,7 @@ const DEFAULTS: Config = {
   codeHost: { adapter: "github" },
   tickets: { adapter: "none" },
   sessions: { adapter: "none" },
+  features: [],
   agent: { command: "claude {prompt}" },
   checkout: { strategy: "none" },
   playbooks: DEFAULT_PLAYBOOKS,
@@ -143,6 +212,7 @@ export function parseConfig(raw: Record<string, unknown>): Config {
   cfg.playbooks = { ...DEFAULT_PLAYBOOKS, ...(raw.playbooks as object | undefined) };
   cfg.serve = { ...DEFAULTS.serve, ...(raw.serve as object | undefined) };
   cfg.tools = parseTools(raw.tools);
+  cfg.features = parseFeatures(raw.features, cfg.tickets);
   const quiet = cfg.serve.quietAfterMinutes;
   if (typeof quiet !== "number" || !(quiet > 0)) throw new Error(`serve.quietAfterMinutes must be a number of minutes above 0 (got ${JSON.stringify(quiet)})`);
   if (!["none", "worktree", "command"].includes(cfg.checkout.strategy)) {

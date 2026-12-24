@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
-import { commandSessions, commandTickets, toCodeHost, toSessions, toTickets, toWorktrees } from "../src/adapters/command";
+import { beforeEach, describe, expect, test } from "bun:test";
+import { commandSessions, commandTickets, toCodeHost, toFeature, toSessions, toTickets, toWorktrees } from "../src/adapters/command";
 import { fillTemplate } from "../src/adapters/exec";
 import type { AdapterContext } from "../src/adapters/types";
+import type { FeatureGraph, FeatureTicket } from "../src/types";
 
 const ctx: AdapterContext = { now: 0, env: { ...process.env, GREETING: "hi" } };
 
@@ -110,6 +111,126 @@ describe("command sessions adapter", () => {
   describe("with a focus template", () => {
     test("offers focus", () => {
       expect(commandSessions({ adapter: "command", run: "echo []", focus: "true {ref}" }).focus).toBeDefined();
+    });
+  });
+});
+
+describe("toFeature", () => {
+  describe("with a ticket that has only the required fields", () => {
+    test("fills empty status and url", () => {
+      expect(toFeature({ tickets: [{ key: "CHK-1", title: "T" }], links: [] }).tickets[0]).toEqual({ key: "CHK-1", title: "T", status: "", statusCategory: "", url: "" });
+    });
+  });
+
+  describe("with a ticket that has every optional field", () => {
+    let full: FeatureTicket;
+    let ticket: FeatureTicket | undefined;
+    beforeEach(() => {
+      full = {
+        key: "CHK-2", title: "Pay", status: "In Progress", statusCategory: "indeterminate", url: "https://t/CHK-2",
+        group: "Payments", outside: true, size: 3, station: "Verify", holds: [{ reason: "waiting on legal", url: "https://t/h" }], owner: "Kim",
+      };
+      ticket = toFeature({ tickets: [full], links: [] }).tickets[0];
+    });
+
+    test("passes them all through", () => {
+      expect(ticket).toEqual(full);
+    });
+  });
+
+  describe("with links", () => {
+    test("keeps each blocker and what it blocks", () => {
+      expect(toFeature({ tickets: [], links: [{ blocker: "CHK-1", blocked: "CHK-2" }] }).links).toEqual([{ blocker: "CHK-1", blocked: "CHK-2" }]);
+    });
+  });
+
+  describe("without links", () => {
+    test("has none", () => {
+      expect(toFeature({ tickets: [] }).links).toEqual([]);
+    });
+  });
+
+  describe("when the output is a list", () => {
+    test("rejects it, saying the shape it expects", () => {
+      expect(() => toFeature([])).toThrow("command (features): expected a JSON object { tickets, links }");
+    });
+  });
+
+  describe("when tickets is missing", () => {
+    test("rejects it", () => {
+      expect(() => toFeature({ links: [] })).toThrow("command (features.tickets): expected a JSON array");
+    });
+  });
+
+  describe("when a ticket lacks its key", () => {
+    test("rejects it, naming the field and item", () => {
+      expect(() => toFeature({ tickets: [{ title: "T" }] })).toThrow('command (features.tickets): item 0 needs "key" (string)');
+    });
+  });
+
+  describe("when a link lacks its blocker", () => {
+    test("rejects it, naming the field and item", () => {
+      expect(() => toFeature({ tickets: [], links: [{ blocked: "CHK-2" }] })).toThrow('command (features.links): item 0 needs "blocker" (string)');
+    });
+  });
+
+  describe("when a ticket's size isn't a number", () => {
+    test("rejects it, naming the field and ticket", () => {
+      expect(() => toFeature({ tickets: [{ key: "CHK-1", title: "T", size: "3" }] })).toThrow(`command (features.tickets): CHK-1's "size" isn't a number`);
+    });
+  });
+
+  describe("when a ticket's status isn't a string", () => {
+    test("rejects it, naming the field and ticket", () => {
+      expect(() => toFeature({ tickets: [{ key: "CHK-1", title: "T", status: 3 }] })).toThrow(`command (features.tickets): CHK-1's "status" isn't a string`);
+    });
+  });
+
+  describe("when a ticket's statusCategory isn't a string", () => {
+    test("rejects it, naming the field and ticket", () => {
+      expect(() => toFeature({ tickets: [{ key: "CHK-1", title: "T", statusCategory: { key: "done" } }] })).toThrow(`command (features.tickets): CHK-1's "statusCategory" isn't a string`);
+    });
+  });
+
+  describe("when a ticket's url isn't a string", () => {
+    test("rejects it, naming the field and ticket", () => {
+      expect(() => toFeature({ tickets: [{ key: "CHK-1", title: "T", url: ["https://t"] }] })).toThrow(`command (features.tickets): CHK-1's "url" isn't a string`);
+    });
+  });
+
+  describe("when a ticket's outside flag isn't true or false", () => {
+    test("rejects it, naming the field and ticket", () => {
+      expect(() => toFeature({ tickets: [{ key: "CHK-1", title: "T", outside: "yes" }] })).toThrow(`command (features.tickets): CHK-1's "outside" isn't a boolean`);
+    });
+  });
+
+  describe("when a ticket's holds isn't a list", () => {
+    test("rejects it, naming the ticket", () => {
+      expect(() => toFeature({ tickets: [{ key: "CHK-1", title: "T", holds: "legal" }] })).toThrow("command (features.tickets): CHK-1 holds must be a list of { reason, url }");
+    });
+  });
+
+  describe("when a hold has no reason", () => {
+    test("rejects it, naming the ticket", () => {
+      expect(() => toFeature({ tickets: [{ key: "CHK-1", title: "T", holds: [{ url: "https://t" }] }] })).toThrow("command (features.tickets): CHK-1 holds must be a list of { reason, url }");
+    });
+  });
+});
+
+describe("command tickets adapter reading a feature", () => {
+  let graph: Omit<FeatureGraph, "name">;
+  beforeEach(async () => {
+    const a = commandTickets({ adapter: "command", run: `echo '{"tickets":[{"key":"CHK-1","title":"T","size":2}],"links":[]}'` });
+    graph = await a.features!(ctx);
+  });
+
+  test("returns the tickets the command printed", () => {
+    expect(graph.tickets.map((t) => t.size)).toEqual([2]);
+  });
+
+  describe("when the command prints something else", () => {
+    test("rejects with a non-JSON error", async () => {
+      await expect(commandTickets({ adapter: "command", run: "echo nope" }).features!(ctx)).rejects.toThrow("command printed non-JSON output: nope");
     });
   });
 });

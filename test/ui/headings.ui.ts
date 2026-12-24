@@ -55,7 +55,7 @@ async function open(s: { prs?: PullRequest[]; sessions?: Session[] }) {
     worktrees: [], myPrs: s.prs ?? [], reviewRequests: [], tickets: [], sessions,
     keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000,
   });
-  const snapshot: Snapshot = { schemaVersion: 3, generatedAt: new Date(NOW).toISOString(), ...built, reviewRequests: [], sessions, errors: [] };
+  const snapshot: Snapshot = { schemaVersion: 4, generatedAt: new Date(NOW).toISOString(), ...built, reviewRequests: [], sessions, features: [], errors: [] };
   const adapter: SessionSource = { collect: async () => [] };
   const deps: ServeDeps = {
     token: TOKEN,

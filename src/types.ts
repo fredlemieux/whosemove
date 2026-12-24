@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export type CiState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED" | null;
 export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null;
@@ -142,6 +142,8 @@ export interface Snapshot {
   myPrs: MyPrStatus[];
   /** Every session seen, owned or not. */
   sessions: Session[];
+  /** Every configured feature, in config order. One not read yet, or whose first read failed, is empty, and its warnings say why. */
+  features: FeatureView[];
   errors: string[];
 }
 

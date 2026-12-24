@@ -73,7 +73,7 @@ Results are cached for `cacheTtlSeconds`; `--refresh` forces a fresh pull.
 
 Everything `work` shows and does is available as JSON, so a menu-bar app, an editor panel or a web page can sit on top without reimplementing anything:
 
-- **Read:** `work status --json` is the whole snapshot: `needs` (ranked, with `kind`, `detail`, `priority` and a `target`), `items`, `reviewRequests`, `myPrs`, `sessions`, and `errors` from any adapter that failed. `schemaVersion` changes when the shape does.
+- **Read:** `work status --json` is the whole snapshot: `needs` (ranked, with `kind`, `detail`, `priority` and a `target`), `items`, `reviewRequests`, `myPrs`, `sessions`, `features` (each configured [factory](#factories-a-features-tickets-and-what-blocks-what), read along with the rest, though `work next` and `work board` skip them), and `errors` from any port adapter that failed. A factory that failed to read says so in its own `warnings`, not in `errors`. `schemaVersion` changes when the shape does.
 - **Act:** `work go <KEY|pr:N> [-s] --json` does the action and prints what it did; add `--dry-run` to get the same answer without doing it. Address items by key or PR number, since positions can change between calls.
 
 ```json
@@ -308,6 +308,21 @@ A `sessions` command adapter can also make `work go` jump, with `{ref}` (and `{s
 }
 ```
 
+### Factories: a feature's tickets and what blocks what
+
+A **factory** is a feature whose tickets whosemove lays out in waves, with who holds each next step. List them under `features`. Each one names an adapter and takes that adapter's options. One on the same adapter as the `tickets` port uses that port's `baseUrl`, `envFile` and `env`. `work serve` reads each factory every `refreshSeconds` (default 300, at least 30) while a dashboard is open. `work status --json` reads them too, but `work next` and `work board` don't. `stations` optionally lists the steps its tickets pass through.
+
+```json
+"features": [
+  { "name": "Checkout v2", "adapter": "jira", "jql": "parent in (CHK-1, CHK-2)", "refreshSeconds": 300 }
+]
+```
+
+- **`jira`** only reads. It takes the tickets the factory's `jql` finds, and their "is blocked by" links; a blocker outside the query is shown as outside the feature. A ticket's group is its parent epic, its owner is its assignee, and its size comes from `sizeField` or else the field named "Story Points". A flagged ticket is held, for the reason in its latest flag comment. `linkType` (default `"Blocks"`) names the link type that means "blocks".
+- **`command`** prints `{ tickets: [{ key, title, status, statusCategory, url, group, outside, size, station, holds: [{ reason, url }], owner }], links: [{ blocker, blocked }] }`. Each ticket needs a `key` and a `title`, and each link a `blocker` and a `blocked`; the rest are optional. Only `statusCategory: "done"` counts as done.
+
+A source other than Jira, like Trello or Linear, can feed a factory through a `command` adapter that prints `{ tickets, links }`. Its keys must be what your branches are named after, because whosemove finds a ticket's work by branches and worktrees that start with its key.
+
 ### Writing a built-in adapter
 
 An adapter is a factory that takes its options and returns an object with `collect(ctx)` (see `src/adapters/types.ts`). `ctx.env` is the process environment merged with the adapter's `envFile`. Register it in `src/adapters/registry.ts` and add tests next to the others in `test/`.
@@ -339,6 +354,7 @@ The hook never blocks and prints nothing. `PostToolUse` runs for every tool so t
 | `staleAfterHours` | `48` | an In Progress item with no commits for this long is stale |
 | `cacheTtlSeconds` | `60` | how long a snapshot is reused |
 | `worktrees` / `codeHost` / `tickets` / `sessions` | `git` / `github` / `none` / `none` | adapter per port |
+| `features` | `[]` | factories, see [Factories](#factories-a-features-tickets-and-what-blocks-what) |
 | `sessions.apps` | every app (`["conductor"]`) | desktop apps whose agents open in the app, see [Session apps](#session-apps) |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see above |
 | `updateCheck` | `true` | daily background check for a new version |
