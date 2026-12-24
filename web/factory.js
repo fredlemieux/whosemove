@@ -109,7 +109,7 @@ function go(key) {
 
 function openTicket(key) {
   if (!card(key)) return go(key); // an outside ticket has no view here: whosemove only links to it
-  S.sel = key;
+  select(key); // so it's lit, and marked as selected, on the way back out to the picture
   S.host.navigate(S.host.factoryHash(S.name, key));
 }
 
