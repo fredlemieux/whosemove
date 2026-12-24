@@ -5,7 +5,7 @@
 /** A card's size and spacing. Titles mode is wider and taller, to fit two lines of title. */
 export const CARD_SIZES = {
   titles: { width: 186, height: 66, pitch: 76, column: 224, outsideWidth: 150 },
-  keys: { width: 132, height: 40, pitch: 48, column: 176, outsideWidth: 118 },
+  keys: { width: 164, height: 40, pitch: 48, column: 204, outsideWidth: 118 },
 };
 
 const LEFT = 18;
