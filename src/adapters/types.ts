@@ -1,4 +1,4 @@
-import type { CiState, PullRequest, Session, Ticket, Worktree } from "../types";
+import type { CiState, FeatureGraph, PullRequest, Session, Ticket, Worktree } from "../types";
 
 /**
  * Options for one port, straight from config.json. `adapter` picks the implementation;
@@ -44,6 +44,12 @@ export interface TicketSource {
   collect(ctx: AdapterContext): Promise<Ticket[]>;
   /** Prefix for ticket links when a key has no fetched ticket, e.g. https://acme.atlassian.net/browse */
   browseUrl?: string;
+  /**
+   * Reads a feature (config `features`): the tickets its options pick out and which blocks which. Built from the
+   * feature's own options, not the tickets port's; collection names the graph. Optional: without it the adapter
+   * can't feed a feature.
+   */
+  features?(ctx: AdapterContext): Promise<Omit<FeatureGraph, "name">>;
 }
 
 export interface SessionSource {
