@@ -15,6 +15,7 @@ const LANE_GAP = 12;
 const RIGHT = 46;
 /** How far a link keeps from a card it passes. */
 const CLEARANCE = 4;
+const OUTSIDE_FOOT = 12; // the room under the outside column's last blocker
 
 const byKey = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 const isDone = (t) => t.statusCategory === "done";
@@ -136,19 +137,20 @@ export function layout(view, { titles = true } = {}) {
   const width = columnX(Math.max(waves, 1)) + size.width + RIGHT;
 
   const { lanes, centre, bottom } = placeLanes(view, size);
-  const height = Math.max(bottom, LANE_TOP + size.pitch);
 
   const nodes = {};
   for (const c of view.cards) nodes[c.key] = { x: columnX(c.wave), y: centre.get(c.key) - size.height / 2, w: size.width, h: size.height, outside: false };
-  // An outside blocker sits beside the first ticket it holds up, or just below another that got there first.
-  const taken = new Set();
+  // An outside blocker sits beside the first ticket it holds up, or below whichever blockers already stand there.
+  const taken = [];
   for (const o of view.outside) {
     const first = view.cards.find((c) => c.blockedBy.includes(o.key));
     let y = first ? nodes[first.key].y : LANE_TOP + LANE_HEAD;
-    while (taken.has(y)) y += size.pitch;
-    taken.add(y);
+    for (let near; (near = taken.find((t) => Math.abs(t - y) < size.pitch)) !== undefined;) y = near + size.pitch;
+    taken.push(y);
     nodes[o.key] = { x: LEFT, y, w: size.outsideWidth, h: size.height, outside: true };
   }
+  // The lanes set the picture's height, unless the outside column runs on below them.
+  const height = Math.max(bottom, LANE_TOP + size.pitch, ...taken.map((y) => y + size.height + OUTSIDE_FOOT));
 
   const columns = Array.from({ length: waves }, (_, i) => {
     const cards = view.cards.filter((c) => c.wave === i + 1);

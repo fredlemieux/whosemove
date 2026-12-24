@@ -184,6 +184,46 @@ describe("the god's-eye layout", () => {
       });
     });
 
+    describe("with blockers on tickets in two lanes", () => {
+      const BLOCKERS = ["PAY-1", "PAY-2", "PAY-3", "PAY-4"];
+
+      beforeEach(() => {
+        view = buildFeature({
+          name: "Two lanes",
+          tickets: [ticket("CHK-1", { group: "Payments" }), ticket("CHK-2", { group: "Receipts" }), ...BLOCKERS.map((k) => ticket(k, { outside: true }))],
+          links: [link("PAY-1", "CHK-1"), link("PAY-2", "CHK-1"), link("PAY-3", "CHK-1"), link("PAY-4", "CHK-2")],
+        }, [], []);
+      });
+
+      for (const titles of [true, false]) {
+        describe(titles ? "in Titles mode" : "in Keys mode", () => {
+          beforeEach(() => {
+            laid = layout(view, { titles });
+          });
+
+          test("never overlaps two of them", () => {
+            const boxes = BLOCKERS.map((k) => laid.nodes[k]!);
+            expect(boxes.some((a, i) => boxes.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
+          });
+        });
+      }
+    });
+
+    describe("with more blockers on one ticket than its lane has rows", () => {
+      const BLOCKERS = ["PAY-1", "PAY-2", "PAY-3", "PAY-4"];
+
+      beforeEach(() => {
+        view = buildFeature({
+          name: "Plain", tickets: [ticket("CHK-1"), ...BLOCKERS.map((k) => ticket(k, { outside: true }))], links: BLOCKERS.map((k) => link(k, "CHK-1")),
+        }, [], []);
+        laid = layout(view);
+      });
+
+      test("keeps them all inside the picture's height", () => {
+        expect(Math.max(...BLOCKERS.map((k) => laid.nodes[k]!.y + laid.nodes[k]!.h))).toBeLessThan(laid.height);
+      });
+    });
+
     describe("with no outside blockers", () => {
       beforeEach(() => {
         laid = layout(buildFeature({ name: "Plain", tickets: [ticket("CHK-1")], links: [] }, [], []));
