@@ -15,7 +15,7 @@ import type { PullRequest, Snapshot } from "../types";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
 import { checkForUpdate, headCommit, readUpdateState, type ServeUpdate, serveUpdate, serveUpdateLine, shouldCheck } from "../update";
 import { handle, loadStatic, state, tokenOk, type ServeDeps } from "./app";
-import { readSchedules } from "./refresh";
+import { type ReadClock, readSchedules, readsInFlight } from "./refresh";
 
 export const TOKEN_PATH = process.env.WORK_SERVE_TOKEN_FILE ?? join(homedir(), ".config/work/serve-token");
 const ROOT = join(import.meta.dir, "../..");
@@ -228,6 +228,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
       return snap.generatedAt;
     },
     looked: () => schedules.looked(),
+    clock: (): ReadClock => reads.clock(schedules.clocks()),
     // After a merge the PR leaves the list; the next refresh shows that.
     // The snapshot can be minutes old, so the code host is asked again first, and the merge is pinned to the commit checked.
     ...(merge && latest && {
@@ -293,9 +294,12 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
 
   // One read at a time; each publishes only when something changed, and resolves to whether it worked.
   // A read of every port also checks which tools answer.
+  // A read the Refresh button stands for (every port, or a feature) says so as it's queued and as it ends, changed or not.
   let queue = Promise.resolve(true);
+  const publishClock = () => server.publish("state", JSON.stringify({ type: "clock", clock: deps.clock(), generatedAt: snap.generatedAt }));
+  const reads = readsInFlight(cfg.features.map((f) => f.name), publishClock);
   const enqueue = (scope: ReadScope) => {
-    queue = queue.then(async () => {
+    queue = reads.track(scope, queue.then(async () => {
       inputs = await collectInputs(cfg, scope, inputs);
       const next = assemble(cfg, inputs);
       const up = readsEveryPort(scope) ? await checkTools(cfg.tools) : toolsUp;
@@ -307,7 +311,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     }).catch((e) => {
       console.error(`work serve: refresh failed: ${(e as Error).message}`);
       return false;
-    });
+    }));
     return queue;
   };
 

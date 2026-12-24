@@ -7,6 +7,7 @@ import type { Wired } from "../collect";
 import type { MergeOutcome } from "../adapters/types";
 import type { PullRequest, Session, Snapshot } from "../types";
 import type { ServeUpdate } from "../update";
+import type { ReadClock } from "./refresh";
 import { agentLink, prWorktree, proxiedPath, ticketLink, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
 
 /** Keys the dashboard may press in an agent's terminal. Nothing that quits apps or switches windows. */
@@ -52,6 +53,8 @@ export interface ServeDeps {
    * offers no Refresh now.
    */
   refreshNow?(feature?: string): Promise<string>;
+  /** When the timed reads come next, and what is being read now; absent, the Refresh button shows neither. */
+  clock?(): ReadClock;
   /** Called when a client asks for the state over HTTP, so a server paused for want of a dashboard catches up. */
   looked?(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
@@ -142,7 +145,7 @@ export function groupAgents(sessions: Session[], now = Date.now(), quietAfterMin
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "tools" | "quietAfterMinutes">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "clock" | "tools" | "quietAfterMinutes">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   const quietAfterMinutes = deps.quietAfterMinutes ?? QUIET_AFTER_MINUTES;
@@ -154,6 +157,7 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
     can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr, refresh: !!deps.refreshNow },
     update: deps.update?.() ?? null,
     tools: deps.tools?.list() ?? [],
+    clock: deps.clock?.() ?? null,
   };
 }
 
