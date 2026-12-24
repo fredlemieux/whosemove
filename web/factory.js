@@ -317,7 +317,7 @@ function drawHud() {
   const people = cards.filter((c) => c.move?.who === "you" || c.move?.who === "person");
   const whose = tile("who", "Whose move", people.length ? `${plural(people.length, "ticket")} waiting on a person` : "");
   add(whose, people.length
-    ? picks(people, 4, (c) => pick(c, `${who(c)} · ${c.move.why}`))
+    ? picks(people, 3, (c) => pick(c, `${who(c)} · ${c.move.why}`))
     : h("p", "ge-none", "Nobody: the line is moving on its own."));
 
   const held = cards.filter((c) => c.state === "held");
