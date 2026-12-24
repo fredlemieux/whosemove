@@ -48,7 +48,7 @@ function stars() {
 }
 
 const DEFS = `
-<radialGradient id="go-shade" cx=".36" cy=".32" r=".78"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
+<radialGradient id="go-shade" cx=".36" cy=".32" r=".78"><stop offset="0" class="go-shade-lit"/><stop offset=".45" class="go-shade-mid"/><stop offset="1" class="go-shade-dark"/></radialGradient>
 <radialGradient id="go-glow"><stop offset="0" class="go-glow-in"/><stop offset=".55" class="go-glow-mid"/><stop offset="1" class="go-glow-out"/></radialGradient>
 <linearGradient id="go-tail-open"><stop offset="0" class="go-tail-from open"/><stop offset="1" class="go-tail-to open"/></linearGradient>
 <linearGradient id="go-tail-done"><stop offset="0" class="go-tail-from"/><stop offset="1" class="go-tail-to"/></linearGradient>`;
