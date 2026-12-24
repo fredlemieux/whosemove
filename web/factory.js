@@ -640,7 +640,11 @@ function onClick(e) {
   if ((x = at("[data-go]"))) return go(x.dataset.go);
   if ((x = at("[data-pr]"))) return S.host.openPr(Number(x.dataset.pr));
   if ((x = at("[data-agent]"))) return S.host.openAgent(card(S.ticket).sessions[Number(x.dataset.agent)]);
-  if ((x = at("[data-tool]"))) return S.host.openTool(S.host.tools.find((t) => t.id === x.dataset.tool), { feature: S.name, ticket: S.ticket });
+  if ((x = at("[data-tool]"))) {
+    // The tool can have gone since this button was drawn: the next update takes the button away.
+    const tool = S.host.tools.find((t) => t.id === x.dataset.tool);
+    return tool ? S.host.openTool(tool, { feature: S.name, ticket: S.ticket }) : S.host.toast("That tool isn't running any more", true);
+  }
   if ((x = at("[data-sel]"))) {
     select(x.dataset.sel);
     return reveal(x.dataset.sel);
