@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { CHECKOUT_HASH, IPAD_SIDE, IPAD_UPRIGHT, open, page, pinch, planet, sky } from "./gods-eye.harness";
 
 const zoom = async () => Number(await sky().getAttribute("data-zoom") ?? 1);
+const legend = () => page.locator(".go-legend");
 const pageZoom = () => page.evaluate(() => visualViewport!.scale);
 /** Two frames on: a resize has been seen and answered by then. */
 const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -17,6 +18,10 @@ describe("A pinch on the orbit chart, on an iPad on its side", () => {
 
   test("starts with the whole chart in view", async () => {
     expect(await zoom()).toBe(1);
+  });
+
+  test("shows the key to the chart", async () => {
+    expect(await legend().evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
   });
 
   test("hides the titles with Keys on", async () => {
@@ -42,6 +47,11 @@ describe("A pinch on the orbit chart, on an iPad on its side", () => {
     test("keeps the planet under the fingers there", async () => {
       const after = await middle("CHK-2");
       expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(2);
+    });
+
+    test("fades the key to the chart, which sat over it", async () => {
+      await legend().evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      expect(await legend().evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
     });
 
     test("writes every planet's title, Keys or not", async () => {

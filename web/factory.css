@@ -408,6 +408,8 @@ button.ge-wave { cursor: pointer; }
   .go-legend li { grid-template-columns: 26px 1fr; }
   .go-legend li:first-child { margin-bottom: 2px; }
   .ge-plate.paneled .go-legend { display: none; }
+  .go-legend { transition: opacity .2s; }
+  .go-scroll.zoomed ~ .go-legend { opacity: 0; } /* zoomed in, the chart needs the corner more than its key does */
   .go-caption { position: absolute; left: 16px; bottom: 12px; max-width: 190px; margin: 0; }
 }
 
