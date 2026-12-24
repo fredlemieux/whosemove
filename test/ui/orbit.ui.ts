@@ -25,6 +25,30 @@ const alongSpiral = (share: number) =>
 const apart = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 describe("the God's-eye | Orbit toggle", () => {
+  describe("when the config hasn't turned Orbit on", () => {
+    beforeEach(() => open({ viewport: DESKTOP, orbit: false }));
+
+    test("isn't there", async () => {
+      expect(await page.locator(".ge-pictures").isVisible()).toBe(false);
+    });
+  });
+
+  describe("when the config hasn't turned Orbit on, on a device that remembered Orbit", () => {
+    beforeEach(() => open({ viewport: DESKTOP, orbit: false, picture: "orbit" }));
+
+    test("shows the god's-eye picture", async () => {
+      expect(await page.locator(".ge-stage").isVisible()).toBe(true);
+    });
+
+    test("leaves the orbit chart off the page", async () => {
+      expect(await sky().isVisible()).toBe(false);
+    });
+
+    test("still remembers Orbit for when it's turned on", async () => {
+      expect(await remembered()).toBe("orbit");
+    });
+  });
+
   describe("on a device that has never used it", () => {
     beforeEach(() => open({ viewport: DESKTOP }));
 

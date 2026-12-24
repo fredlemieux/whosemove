@@ -78,7 +78,9 @@ const card = (key) => S.cards.get(key);
 const outsideTicket = (key) => S.outside.get(key);
 const stateOf = (key) => card(key)?.state ?? (outsideTicket(key)?.statusCategory === "done" ? "done" : "held");
 const who = (c) => (c.move ? (c.move.who === "person" && c.move.name ? c.move.name : S.host.labels.MOVE_WHO[c.move.who]) : "Nobody");
-const inOrbit = () => S.picture === "orbit";
+/** Orbit is an Easter egg: offered only when the config turns it on, and drawn only then, whatever this device remembered. */
+const orbitOffered = () => !!S.host.orbit;
+const inOrbit = () => orbitOffered() && S.picture === "orbit";
 /** The picture on show: what it's drawn in, each ticket's element by key, and each link's. */
 const picture = () => (inOrbit() ? { root: S.orbit.svg, nodes: S.orbit.nodes, edges: S.orbit.edges } : { root: S.world, nodes: S.nodes, edges: S.edges });
 const goLabel = (c) => (c.prs?.[0] ? `PR #${c.prs[0].number}` : c.key);
@@ -666,8 +668,9 @@ function drawCards() {
     b.setAttribute("aria-pressed", String(on));
   }
   S.orbit.svg.classList.toggle("by-key", !S.titles);
+  S.pictureSwitch.hidden = !orbitOffered();
   for (const b of S.pictureSwitch.querySelectorAll("button")) {
-    const on = b.dataset.picture === S.picture;
+    const on = (b.dataset.picture === "orbit") === inOrbit();
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", String(on));
   }
@@ -900,7 +903,7 @@ function drawStage() {
 
 /**
  * Shows factory `view` in `container`. `host` is what the app lends: where the address points (`ticket`), whether
- * the factory is being read, its read error, the tools with a ticket page, the app's labels, and its actions.
+ * Orbit is offered (`orbit`), whether the factory is being read, its read error, the tools with a ticket page, the app's labels, and its actions.
  * Called on every update: it draws from scratch only when the factory changes.
  */
 function render(container, view, host) {
@@ -926,7 +929,7 @@ function render(container, view, host) {
 
   drawCrumb();
   drawNotes();
-  const drawn = JSON.stringify([view, host.tools, S.titles, S.picture]);
+  const drawn = JSON.stringify([view, host.tools, S.titles, inOrbit()]);
   if (drawn !== S.drawn) {
     // God's-eye is as big as its layout; the orbit chart is always one size.
     const extent = () => (inOrbit() || !S.laid ? "" : [S.laid.width, S.laid.height].join());

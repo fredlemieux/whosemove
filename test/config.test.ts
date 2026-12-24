@@ -79,6 +79,26 @@ describe("parseConfig serve.quietAfterMinutes", () => {
   });
 });
 
+describe("parseConfig serve.orbit", () => {
+  describe("when it's not set", () => {
+    test("is off", () => {
+      expect(parseConfig({}).serve.orbit).toBe(false);
+    });
+  });
+
+  describe("when it's turned on", () => {
+    test("is on", () => {
+      expect(parseConfig({ serve: { orbit: true } }).serve.orbit).toBe(true);
+    });
+  });
+
+  describe("when it's not true or false", () => {
+    test("is refused", () => {
+      expect(() => parseConfig({ serve: { orbit: "yes" } })).toThrow("serve.orbit");
+    });
+  });
+});
+
 describe("buildAdapter", () => {
   describe("with an unknown adapter", () => {
     test("lists the available ones", () => {
