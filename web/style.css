@@ -44,6 +44,10 @@
   --well: #04060a; /* sunk below the page: the terminal */
   --shadow-low: 0 1px 6px #0008;
   --shadow-high: 0 16px 50px -8px #000;
+  /* What lifts a card off the page: in the dark its own lighter surface does. A shadow nobody sees, not `none`,
+     which can't sit in a list of shadows: the hover shadow adds this one to its own. */
+  --tile-shadow: 0 0 #0000;
+  --halo: 70%; /* how strongly a lit dot glows */
 
   --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -51,6 +55,44 @@
   --radius: 12px;
   --radius-sm: 8px;
   --tap: 44px; /* the smallest thing a finger should have to hit */
+}
+
+/* The same style by daylight: ink on warm paper. index.html sets data-theme before the first paint,
+   to the theme this device chose, else the system's, so everything built on the tokens follows. */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #efe8d9;
+  --bg-2: #f6f0e3;
+  --card: #fbf7ee;
+  --card-2: #f3ecdd;
+  --line: #ddd3bf;
+  --line-2: #c9bda5;
+
+  --ink: #211d18;
+  --ink-2: #5a5145;
+  --ink-3: #6f6554;
+  --on-fill: #fbf7ee;
+
+  /* printer's inks. The ones written as text (badges, chips, pills) reach 4.5:1 on their own tint, over a card or the page. */
+  --st-needs: #9c1c5f;
+  --st-review: #914007;
+  --st-building: #0a635c;
+  --st-ready: #27344f; /* the strongest mark on the page, as near-white is in the dark */
+  --st-blocked: #8c8372; /* a mark only: quiet badges are written in --ink-2 */
+  --st-held: #a31f17;
+  --st-done: #22632a;
+  --st-critical: #705200;
+
+  --hl-up: #1f5fbf;
+  --hl-down: #6b42c2;
+
+  --glow: #f8f3e7;
+  --well: #e7dfcd;
+  --shadow-low: 0 1px 3px #4a3a1c26;
+  --shadow-high: 0 18px 44px -12px #4a3a1c66;
+  --tile-shadow: 0 1px 0 #fffdf8 inset, 0 1px 2px #4a3a1c14;
+  --halo: 0%; /* ink doesn't glow */
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -64,13 +106,17 @@ body {
   background: radial-gradient(1200px 500px at 50% -120px, var(--glow) 0%, transparent 70%), var(--bg);
   user-select: none; -webkit-user-select: none;
 }
+/* An installed iPad or phone app writes its clock in white over the top of the page, so in the light theme it gets ink to sit on. */
+@media (display-mode: standalone) {
+  :root[data-theme="light"] body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 40; height: env(safe-area-inset-top); background: var(--ink); }
+}
 button { font: inherit; color: inherit; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .col, .screen, #picker-list { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 
 /* Small controls look compact but answer to a finger: the hit area is never under 44px. */
-.chip, .row-chip, .tool-tab, .mode button, .refresh, .update, .clear-filter { position: relative; }
-.chip::after, .row-chip::after, .tool-tab::before, .mode button::before, .refresh::before, .update::before, .clear-filter::before {
+.chip, .row-chip, .tool-tab, .mode button, .refresh, .update, .theme, .clear-filter { position: relative; }
+.chip::after, .row-chip::after, .tool-tab::before, .mode button::before, .refresh::before, .update::before, .theme::before, .clear-filter::before {
   content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: max(100%, var(--tap)); height: max(100%, var(--tap));
 }
@@ -102,7 +148,7 @@ header {
 .counter.tone-ready { --sc: var(--tone-ready); }
 .counter::before {
   content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--sc);
-  box-shadow: 0 0 8px color-mix(in oklab, var(--sc) 70%, transparent);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--sc) var(--halo), transparent);
 }
 .counter b { font: 700 17px/1 var(--mono); letter-spacing: -.02em; color: var(--ink); }
 .counter.zero { opacity: .45; }
@@ -127,9 +173,20 @@ header {
 .awake { font-size: 13px; }
 .awake:empty { display: none; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tone-failing); animation: pulse 1.8s ease-in-out infinite; }
-.dot.on { background: var(--tone-done); box-shadow: 0 0 8px color-mix(in oklab, var(--tone-done) 70%, transparent); animation: none; }
+.dot.on { background: var(--tone-done); box-shadow: 0 0 8px color-mix(in oklab, var(--tone-done) var(--halo), transparent); animation: none; }
 .stamp { margin-left: -4px; }
 .stamp:has(#updated:empty) { display: none; }
+/* The theme: one button that steps through system, light and dark, and draws the one chosen. */
+.theme {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; margin: 0 -6px 0 -2px;
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--ink-2); cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.theme svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.theme g { display: none; }
+.theme .half { fill: currentColor; }
+:root[data-theme-choice="system"] .theme .i-system, :root[data-theme-choice="light"] .theme .i-light, :root[data-theme-choice="dark"] .theme .i-dark { display: inline; }
+.theme:active { color: var(--ink); background: var(--card-2); border-color: var(--line-2); }
 
 /* Your moves | Factory: only there when a factory is configured */
 .mode { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
@@ -184,7 +241,7 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   --sc: var(--tone-working);
   position: relative; display: flex; flex-direction: column; gap: 5px; min-width: 0; min-height: 62px;
   padding: 11px 13px 12px 16px; text-align: left; cursor: pointer;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--tile-shadow);
   transition: transform .18s var(--ease), border-color .18s, background .18s, box-shadow .18s, opacity .18s;
 }
 .tile::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--sc); }
@@ -479,6 +536,7 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .brand:hover { background: var(--card); }
   .counter:not(:disabled):not(.active):not(.hot):hover { background: var(--card); color: var(--ink); }
   .refresh:hover, .update:hover { border-color: var(--ink-3); background: var(--card-2); }
+  .theme:hover { color: var(--ink); background: var(--card); border-color: var(--line-2); }
   .tool-tab:not(.active):hover { color: var(--ink); background: var(--card); }
   .mode button:not(.on):hover { color: var(--ink); }
   .frow:hover { transform: translateY(-2px); border-color: var(--line-2); box-shadow: var(--shadow-low); }
@@ -489,7 +547,7 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .fcard:hover { transform: translateY(-1px); border-color: color-mix(in oklab, var(--sc) 55%, var(--line-2)); }
   .clear-filter:hover { background: color-mix(in oklab, var(--sc) 22%, transparent); }
   .tile:hover { transform: translateY(-1px); border-color: color-mix(in oklab, var(--sc) 55%, var(--line-2)); }
-  .grid > .tile:hover { transform: translateY(-2px); box-shadow: 0 10px 26px -14px color-mix(in oklab, var(--sc) 60%, transparent); }
+  .grid > .tile:hover { transform: translateY(-2px); box-shadow: 0 10px 26px -14px color-mix(in oklab, var(--sc) 60%, transparent), var(--tile-shadow); }
   .compact > .tile:hover { transform: none; background-color: var(--card-2); }
   .fold:hover { color: var(--ink-2); border-color: var(--ink-3); }
   .chip:hover, .row-chip:hover { color: var(--ink); border-color: var(--ink-3); background: var(--card-2); }
@@ -498,6 +556,9 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   }
   .chip.armed:hover, .row-chip.armed:hover { color: var(--on-fill); background: var(--cc); border-color: var(--cc); }
   .keys button:hover, .btn:hover, .reply button:hover { border-color: var(--ink-3); }
+  /* On paper a tint darkens what the text sits on, so it stops where the text still reads at 4.5:1. */
+  :root[data-theme="light"] .clear-filter:hover { background: color-mix(in oklab, var(--sc) 15%, transparent); }
+  :root[data-theme="light"] :is(.row-chip.waiting, .row-chip.retarget, .row-chip.rerun, .row-chip.merge):not(.armed):hover { background: color-mix(in oklab, var(--cc) 15%, transparent); }
 }
 
 /* ── iPad portrait and narrower windows: the counters get their own line ── */
@@ -527,6 +588,8 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .counter span { overflow: hidden; text-overflow: ellipsis; }
   .refresh { padding: 0 10px; }
   .refresh b, .stamp-label { display: none; }
+  .conn { gap: 8px; }
+  .theme { width: 28px; margin: 0 -4px; }
   .tools { order: 6; flex: 1 1 100%; padding: 6px 0 0; border-left: 0; border-top: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
   .col, .col.agents { padding: 14px 12px 6px; }
   .col.needs { padding-bottom: 24px; }

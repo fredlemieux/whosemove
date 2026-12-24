@@ -7,11 +7,26 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="whosemove">
-  <meta name="theme-color" content="#070a11">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe8d9">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#070a11">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon-256.png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/factory.css">
+  <script>
+    // Before the first paint: the theme this device chose, else the system's. app.js runs it again when either changes.
+    function applyTheme() {
+      var root = document.documentElement, saved = null;
+      try { saved = localStorage.getItem("work-theme"); } catch (e) {}
+      var choice = saved === "light" || saved === "dark" ? saved : "system";
+      root.dataset.themeChoice = choice;
+      root.dataset.theme = choice !== "system" ? choice : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      var bg = getComputedStyle(root).getPropertyValue("--bg").trim();
+      if (bg) document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.content = bg; });
+      return choice;
+    }
+    applyTheme();
+  </script>
   <title>whosemove</title>
 </head>
 <body>
@@ -20,7 +35,7 @@
     <nav id="mode" class="mode" aria-label="View" hidden><button id="mode-moves">Your moves</button><button id="mode-factory">Factory <i id="mode-count"></i></button></nav>
     <nav id="tools" class="tools" hidden></nav>
     <div id="counters" class="counters"></div>
-    <div class="conn"><button id="update" class="update" hidden></button><button id="refresh" class="refresh" title="Read everything again now" aria-label="Refresh now" hidden><span>↻</span><b>Refresh now</b></button><span id="awake" class="awake"></span><span id="dot" class="dot"></span><span class="stamp"><span class="stamp-label">read</span> <span id="updated"></span></span></div>
+    <div class="conn"><button id="update" class="update" hidden></button><button id="refresh" class="refresh" title="Read everything again now" aria-label="Refresh now" hidden><span>↻</span><b>Refresh now</b></button><span id="awake" class="awake"></span><span id="dot" class="dot"></span><span class="stamp"><span class="stamp-label">read</span> <span id="updated"></span></span><button id="theme" class="theme" aria-label="Theme: system"><svg viewBox="0 0 16 16" aria-hidden="true"><g class="i-system"><circle cx="8" cy="8" r="5.25"/><path class="half" d="M8 2.75a5.25 5.25 0 0 1 0 10.5z"/></g><g class="i-light"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></g><g class="i-dark"><path d="M13.2 9.7A5.6 5.6 0 0 1 6.3 2.8a5.6 5.6 0 1 0 6.9 6.9z"/></g></svg></button></div>
   </header>
 
   <main>
@@ -87,7 +102,7 @@
     <p>Open the link <code>work serve</code> printed on your computer (it includes the token), then Share → Add to Home Screen.</p>
   </div>
 
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
   <script type="module" src="/factory.js"></script>
   <script src="/app.js"></script>
 </body>
