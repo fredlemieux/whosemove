@@ -334,6 +334,36 @@ describe("The theme", () => {
     });
   });
 
+  // An installed app's clock is white whatever the theme, so the light theme puts a band of ink behind it.
+  // Chromium can't be told it is installed, so what the rule is limited to is read from the stylesheet.
+  describe("the band behind an installed app's clock", () => {
+    /** Every media query and selector the band is drawn under, as "media | selector". */
+    const drawnFor = () =>
+      page.evaluate(() => {
+        const found: string[] = [];
+        const walk = (rules: CSSRuleList, media: string) => {
+          for (const rule of rules) {
+            if (rule instanceof CSSMediaRule) walk(rule.cssRules, rule.conditionText);
+            else if (rule instanceof CSSStyleRule && rule.selectorText.endsWith("body::before")) found.push(`${media} | ${rule.selectorText}`);
+          }
+        };
+        for (const sheet of document.styleSheets) walk(sheet.cssRules, "always");
+        return found;
+      });
+
+    describe("in light", () => {
+      beforeEach(() => open("light"));
+
+      test("isn't drawn in a browser tab", async () => {
+        expect(await page.evaluate(() => getComputedStyle(document.body, "::before").content)).toBe("none");
+      });
+
+      test("is only in the stylesheet for an installed app in the light theme", async () => {
+        expect(await drawnFor()).toEqual(['(display-mode: standalone) | :root[data-theme="light"] body::before']);
+      });
+    });
+  });
+
   describe("in a browser that won't store the choice", () => {
     beforeEach(async () => {
       await open("dark");

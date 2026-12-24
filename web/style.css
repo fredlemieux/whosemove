@@ -105,7 +105,9 @@ body {
   user-select: none; -webkit-user-select: none;
 }
 /* An installed iPad or phone app writes its clock in white over the top of the page, so in the light theme it gets ink to sit on. */
-:root[data-theme="light"] body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 40; height: env(safe-area-inset-top); background: var(--ink); }
+@media (display-mode: standalone) {
+  :root[data-theme="light"] body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 40; height: env(safe-area-inset-top); background: var(--ink); }
+}
 button { font: inherit; color: inherit; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .col, .screen, #picker-list { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
