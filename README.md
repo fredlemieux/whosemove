@@ -322,6 +322,8 @@ A **factory** is a feature whose tickets whosemove lays out in waves, with who h
 
 A source other than Jira, like Trello or Linear, can feed a factory through a `command` adapter that prints `{ tickets, links }`. Its keys must be what your branches are named after, because whosemove finds a ticket's work by branches and worktrees that start with its key.
 
+With at least one factory configured, the dashboard's header gains a **Your moves | Factory** toggle. Factory lists every factory with its tickets by state, how many are done, its waves, the length of its critical path and its warnings. Opening one reads it straight away and shows its tickets as a board, a column per wave, each card saying whose move it is and why. A card opens its PR, or its ticket when it has none. A need on Your moves whose ticket is in a factory carries a chip that opens it there. The address says where you are, so it can be linked to and survives a reload: `#factory`, `#factory=Checkout%20v2`, and `#factory=Checkout%20v2&ticket=CHK-7` to point at one card.
+
 ### Writing a built-in adapter
 
 An adapter is a factory that takes its options and returns an object with `collect(ctx)` (see `src/adapters/types.ts`). `ctx.env` is the process environment merged with the adapter's `envFile`. Register it in `src/adapters/registry.ts` and add tests next to the others in `test/`.
