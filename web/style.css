@@ -44,7 +44,9 @@
   --well: #04060a; /* sunk below the page: the terminal */
   --shadow-low: 0 1px 6px #0008;
   --shadow-high: 0 16px 50px -8px #000;
-  --tile-shadow: none; /* what lifts a card off the page: in the dark its own lighter surface does */
+  /* What lifts a card off the page: in the dark its own lighter surface does. A shadow nobody sees, not `none`,
+     which can't sit in a list of shadows: the hover shadow adds this one to its own. */
+  --tile-shadow: 0 0 #0000;
   --halo: 70%; /* how strongly a lit dot glows */
 
   --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

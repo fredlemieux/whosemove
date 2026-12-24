@@ -4,13 +4,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import type { SessionSource } from "../../src/adapters/types";
+import { buildSnapshot } from "../../src/engine";
 import { handle, type ServeDeps, state } from "../../src/serve/app";
-import type { Snapshot } from "../../src/types";
+import type { PullRequest, Snapshot } from "../../src/types";
 
 const ROOT = join(import.meta.dir, "../..");
 const TOKEN = "ui-test-token";
 const READ = "2026-12-01T12:00:00.000Z";
 const PHONE = { width: 390, height: 844 };
+const NOW = Date.parse(READ);
+const DESKTOP = { width: 1180, height: 820 };
 type Scheme = "light" | "dark";
 type Choice = "system" | Scheme;
 
@@ -34,9 +37,20 @@ afterEach(async () => {
 
 const rendered = () => page.locator("#updated").filter({ hasText: /\d/ }).waitFor();
 
-/** Serves an empty dashboard and opens it on a device whose system theme is `system`. */
-async function open(system: Scheme, viewport = { width: 1180, height: 820 }) {
-  const snapshot: Snapshot = { schemaVersion: 3, generatedAt: READ, items: [], reviewRequests: [], needs: [], myPrs: [], sessions: [], errors: [] };
+/** One of my PRs, waiting on its reviewer unless told otherwise. */
+const pr = (number: number, over: Partial<PullRequest> = {}): PullRequest => ({
+  repo: "acme/app", number, title: `PR ${number}`, url: `https://example.test/acme/app/pull/${number}`, branch: `ABC-${number}-thing`,
+  base: "main", defaultBranch: "main", draft: false, reviewDecision: "REVIEW_REQUIRED", ci: "SUCCESS", mergeState: "CLEAN",
+  updatedAt: "2026-11-30T00:00:00Z", author: "me", reviews: [], lastCommitAt: "2026-11-29T00:00:00Z", requestedReviewers: ["rev"],
+  ...over,
+});
+/** One PR of each kind that puts a coloured chip or tile on the page: CI failing, ready to merge, and waiting on a reviewer. */
+const ONE_OF_EACH = [pr(1, { ci: "FAILURE" }), pr(2, { reviewDecision: "APPROVED", requestedReviewers: [] }), pr(3)];
+
+/** Serves the dashboard, empty unless given PRs, and opens it on a device whose system theme is `system`. */
+async function open(system: Scheme, viewport = DESKTOP, prs: PullRequest[] = []) {
+  const built = buildSnapshot({ worktrees: [], myPrs: prs, reviewRequests: [], tickets: [], sessions: [], keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000 });
+  const snapshot: Snapshot = { schemaVersion: 3, generatedAt: READ, ...built, reviewRequests: [], sessions: [], errors: [] };
   const adapter: SessionSource = { collect: async () => [] };
   const deps: ServeDeps = {
     token: TOKEN,
@@ -49,6 +63,8 @@ async function open(system: Scheme, viewport = { width: 1180, height: 820 }) {
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),
     refreshNow: async () => READ,
+    mergePr: async () => ({ ok: true as const, outcome: "merged" as const }),
+    rerunCi: async () => ({ ok: true as const, runs: 1 }),
     update: () => ({ kind: "update", behind: 3 }), // the header at its fullest
   };
   server = Bun.serve({
@@ -360,6 +376,34 @@ describe("The theme", () => {
 
       test("is only in the stylesheet for an installed app in the light theme", async () => {
         expect(await drawnFor()).toEqual(['(display-mode: standalone) | :root[data-theme="light"] body::before']);
+      });
+    });
+  });
+
+  describe("a Needs you tile under the mouse", () => {
+    /** The tile's shadows once the hover has settled, as the browser computed them. */
+    async function hoverShadow() {
+      const tile = page.locator("#needs .tile").first();
+      await tile.hover();
+      await page.waitForTimeout(300); // the shadow fades in over .18s
+      return tile.evaluate((t) => getComputedStyle(t).boxShadow);
+    }
+
+    for (const system of ["dark", "light"] as const) {
+      describe(`in ${system}`, () => {
+        beforeEach(() => open(system, DESKTOP, ONE_OF_EACH));
+
+        test("casts a soft shadow in its state's colour", async () => {
+          expect(await hoverShadow()).toMatch(/0px 10px 26px -14px/);
+        });
+      });
+    }
+
+    describe("in light", () => {
+      beforeEach(() => open("light", DESKTOP, ONE_OF_EACH));
+
+      test("keeps the shadow that lifts it off the paper", async () => {
+        expect(await hoverShadow()).toMatch(/0px 1px 2px 0px/);
       });
     });
   });
