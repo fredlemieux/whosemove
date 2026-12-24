@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="whosemove">
-  <meta name="theme-color" content="#0b0f17">
+  <meta name="theme-color" content="#070a11">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon-256.png">
   <link rel="stylesheet" href="/style.css">
@@ -18,12 +18,12 @@
     <button id="home" class="brand" title="Back to whosemove"><img src="/icon-256.png" alt=""><span>whosemove</span></button>
     <nav id="tools" class="tools" hidden></nav>
     <div id="counters" class="counters"></div>
-    <div class="conn"><button id="update" class="update" hidden></button><button id="refresh" class="refresh" title="Read everything again now" aria-label="Refresh now" hidden><span>↻</span></button><span id="awake" class="awake"></span><span id="dot" class="dot"></span><span id="updated"></span></div>
+    <div class="conn"><button id="update" class="update" hidden></button><button id="refresh" class="refresh" title="Read everything again now" aria-label="Refresh now" hidden><span>↻</span><b>Refresh now</b></button><span id="awake" class="awake"></span><span id="dot" class="dot"></span><span class="stamp"><span class="stamp-label">read</span> <span id="updated"></span></span></div>
   </header>
 
   <main>
     <section class="col agents">
-      <h2>Agents</h2>
+      <h2 id="agents-h">Agents</h2>
       <div id="agents" class="list"></div>
     </section>
     <section class="col needs">
