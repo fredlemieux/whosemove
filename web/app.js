@@ -201,9 +201,11 @@ function toolChips(link, target) {
 }
 
 // ── rendering
-function counter(label, n, hot, onTap) {
+// `tone` is whose move or what state the number stands for: it picks the counter's colour. A `hot` counter glows
+// while its number isn't zero.
+function counter(label, n, { tone, onTap, hot = false }) {
   const active = filter?.label === label;
-  const c = el("button", `counter${hot && n ? " hot" : ""}${n ? "" : " zero"}${active ? " active" : ""}`);
+  const c = el("button", `counter tone-${tone}${hot && n ? " hot" : ""}${n ? "" : " zero"}${active ? " active" : ""}`);
   c.append(el("b", null, String(n)), el("span", null, label));
   c.disabled = !n && !active;
   c.onclick = () => {
@@ -223,28 +225,35 @@ function toggleFilter(f, scrollTo) {
 function renderCounters(snap) {
   const kinds = (ks) => snap.needs.filter((n) => ks.includes(n.kind)).length;
   const waiting = snap.sessions.filter((s) => s.waiting);
-  const needs = (label, ks) => counter(label, kinds(ks), false, () => toggleFilter({ label, kinds: ks }, "needs-h"));
+  const needs = (label, ks, tone) => counter(label, kinds(ks), { tone, onTap: () => toggleFilter({ label, kinds: ks }, "needs-h") });
   $("counters").replaceChildren(
-    counter("Agents waiting", waiting.length, true, () => {
-      const id = state.agents?.waiting[0];
-      const first = (id && waiting.find((s) => sessionId(s) === id)) ?? waiting[0];
-      if (first) openAgent(first);
+    counter("Agents waiting", waiting.length, {
+      tone: "you",
+      hot: true,
+      onTap: () => {
+        const id = state.agents?.waiting[0];
+        const first = (id && waiting.find((s) => sessionId(s) === id)) ?? waiting[0];
+        if (first) openAgent(first);
+      },
     }),
-    needs("Reviews", ["review", "review-blocked"]),
-    needs("CI red", ["ci"]),
-    needs("Changes", ["changes", "bot-changes", "retarget", "conflicts"]),
-    needs("To merge", ["merge"]),
-    counter("On reviewers", snap.myPrs.filter((p) => p.waitingOn === "reviewers").length, false, () =>
-      toggleFilter({ label: "On reviewers", prs: "reviewers" }, "prs-h"),
-    ),
+    needs("Reviews", ["review", "review-blocked"], "you"),
+    needs("CI red", ["ci"], "failing"),
+    needs("Changes", ["changes", "bot-changes", "retarget", "conflicts"], "you"),
+    needs("To merge", ["merge"], "ready"),
+    counter("On reviewers", snap.myPrs.filter((p) => p.waitingOn === "reviewers").length, {
+      tone: "them",
+      onTap: () => toggleFilter({ label: "On reviewers", prs: "reviewers" }, "prs-h"),
+    }),
   );
 }
 
-// "Needs you · CI red ✕": shows what the list is narrowed to, tap to clear.
-function heading(id, base, active) {
+// A section's name, then `note` (a count of what's in it), then, when `filtered`, what the list is narrowed
+// to: "Needs you  1 move is yours · CI red ✕". Tap that to clear it.
+function heading(id, base, { note = "", filtered = false } = {}) {
   const h = $(id);
   h.replaceChildren(base);
-  if (!active) return;
+  if (note) h.append(el("em", null, note));
+  if (!filtered) return;
   const clear = el("button", "clear-filter", `${filter.label} ✕`);
   clear.onclick = () => toggleFilter(filter);
   h.append(" · ", clear);
@@ -256,12 +265,20 @@ function since(iso) {
   return m < 1 ? "now" : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 }
 
+// The one state an agent's tile shows: its badge says it and its class colours it, the same in every list.
+const AGENT_BADGE = { archived: "ARCHIVED", waiting: "WAITING", done: "DONE", quiet: "QUIET", working: "WORKING" };
+function agentState(s, quiet = false) {
+  if (s.app?.archived) return "archived";
+  if (s.waiting) return "waiting";
+  if (s.state === "finished") return "done";
+  return quiet ? "quiet" : "working";
+}
+
 function agentTile(s, quiet = false) {
-  const archived = !!s.app?.archived;
-  const badge = archived ? "ARCHIVED" : s.waiting ? "WAITING" : s.state === "finished" ? "DONE" : quiet ? "QUIET" : "WORKING";
-  const t = el("button", `tile${s.waiting ? " waiting" : ""}${quiet ? " idle" : ""}${archived ? " archived" : ""}`);
+  const is = agentState(s, quiet);
+  const t = el("button", `tile ${is}`);
   const top = el("div", "top");
-  top.append(el("span", "badge", badge), el("span", "title", s.title || s.cwd));
+  top.append(el("span", "badge", AGENT_BADGE[is]), el("span", "title", s.title || s.cwd));
   if (s.app) top.append(el("span", "app", s.app.name));
   else if (s.source === "hook" && !s.workspaceRef) top.append(el("span", "app", "outside cmux"));
   if (s.updatedAt) {
@@ -293,7 +310,9 @@ function renderAgents(snap) {
   const byId = new Map(snap.sessions.map((s) => [sessionId(s), s]));
   const pick = (ids) => (ids ?? []).map((id) => byId.get(id)).filter(Boolean);
   const g = state.agents ?? { waiting: [], active: [], quiet: [] };
-  const tiles = [...pick(g.waiting).map((s) => agentTile(s)), ...pick(g.active).map((s) => agentTile(s))];
+  const waiting = pick(g.waiting);
+  const active = pick(g.active);
+  const tiles = [...waiting, ...active].map((s) => agentTile(s));
   const quiet = pick(g.quiet);
   if (quiet.length) {
     const fold = el("button", "fold", `${showQuiet ? "▾" : "▸"} Quiet (${quiet.length}): no activity for ${quietFor(state.quietAfterMinutes ?? 60)}`);
@@ -303,6 +322,8 @@ function renderAgents(snap) {
     };
     tiles.push(fold, ...(showQuiet ? quiet.map((s) => agentTile(s, true)) : []));
   }
+  const working = active.filter((s) => agentState(s) === "working").length;
+  heading("agents-h", "Agents", { note: [waiting.length && `${waiting.length} waiting on you`, working && `${working} working`].filter(Boolean).join(" · ") });
   $("agents").replaceChildren(...(tiles.length ? tiles : [el("div", "empty", "No agent sessions.")]));
 }
 
@@ -317,7 +338,7 @@ function itemName(itemKey) {
 function needTile(n) {
   const canAgent = state.playbookKinds.includes(n.kind);
   const pr = relatedPr(n);
-  const t = el("button", `tile k-${n.kind}${canAgent || pr ? " has-chip" : ""}`);
+  const t = el("button", `tile k-${n.kind}`);
   const top = el("div", "top");
   top.append(el("span", "badge", BADGE[n.kind] ?? n.kind.toUpperCase()), el("span", "key", itemName(n.itemKey)));
   t.append(top, el("div", "sub", n.summary), el("div", "sub", n.detail), el("div", "dest", destination(n)));
@@ -461,20 +482,23 @@ function renderNeeds(snap) {
   const needs = snap.needs
     .filter((n) => n.kind !== "agent" && n.kind !== "stale")
     .filter((n) => !filter?.kinds || filter.kinds.includes(n.kind));
-  heading("needs-h", "Needs you", !!filter?.kinds);
+  heading("needs-h", "Needs you", { filtered: !!filter?.kinds, note: needs.length ? `${needs.length} ${needs.length === 1 ? "move is" : "moves are"} yours` : "" });
   $("needs").replaceChildren(...(needs.length ? needs.map(needTile) : [el("div", "empty", "Nothing needs you. Nice.")]));
 }
 
 function renderPrs(snap) {
-  heading("prs-h", "Your PRs", !!filter?.prs);
-  const rows = snap.myPrs.filter((p) => !filter?.prs || p.waitingOn === filter.prs).map((p) => {
+  const shown = snap.myPrs.filter((p) => !filter?.prs || p.waitingOn === filter.prs);
+  const onMe = shown.filter((p) => p.waitingOn === "me").length;
+  const onThem = shown.length - onMe;
+  heading("prs-h", "Your PRs", { filtered: !!filter?.prs, note: [onMe && `${onMe} on you`, onThem && `${onThem} on reviewers`].filter(Boolean).join(" · ") });
+  const rows = shown.map((p) => {
     const depth = p.stack?.depth ?? 0;
     // A queued PR is as good as merged: its CI belongs to the queue, so it neither goes red nor offers anything to do.
     const queued = !!p.pr.inMergeQueue;
     const failing = !queued && (p.pr.ci === "FAILURE" || p.pr.ci === "ERROR");
     const conflicts = !queued && p.pr.mergeState === "DIRTY";
-    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${failing ? " failing" : ""}${conflicts ? " conflicts" : ""}${queued ? " queued" : ""}${p.pr.openThreads ? " threads" : ""}`);
-    if (depth) t.style.marginLeft = `${Math.min(depth, 4) * 28}px`;
+    const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${failing ? " failing" : ""}${conflicts ? " conflicts" : ""}${queued ? " queued" : ""}${p.pr.openThreads ? " threads" : ""}${p.waitingOn === "me" ? " on-me" : " on-them"}`);
+    if (depth) t.style.setProperty("--depth", String(Math.min(depth, 4)));
     // The PR's own title says what it is; its status says what's next.
     const text = el("div", "pr-text");
     const status = p.pr.draft ? p.status.replace(/^draft(\s*·\s*)?/, "") : p.status; // DRAFT has its own tag
@@ -672,6 +696,37 @@ if (!token) showPair();
 else connect();
 $("home").onclick = showDashboard;
 $("refresh").onclick = refreshNow;
+
+// ── theme: follows the system until this device picks one. applyTheme is in index.html, where it first runs before anything is drawn.
+const THEMES = ["system", "light", "dark"]; // the order the button steps through
+// The button's name, its tooltip and the toast all say it the same way.
+function showTheme() {
+  const said = `Theme: ${applyTheme()}`;
+  $("theme").setAttribute("aria-label", said);
+  $("theme").title = said;
+  return said;
+}
+// False when the browser won't store it: storage can be turned off, or full. Then no choice is kept at all,
+// not even an older one, so the page follows the system and can say so.
+function saveTheme(choice) {
+  try {
+    if (choice === "system") localStorage.removeItem("work-theme");
+    else localStorage.setItem("work-theme", choice);
+    return true;
+  } catch {
+    try { localStorage.removeItem("work-theme"); } catch {}
+    return false;
+  }
+}
+$("theme").onclick = () => {
+  const next = THEMES[(THEMES.indexOf(document.documentElement.dataset.themeChoice) + 1) % THEMES.length];
+  const saved = saveTheme(next);
+  const said = showTheme();
+  if (saved) toast(said);
+  else toast("This browser won't keep a theme, so it follows the system", true);
+};
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", showTheme);
+showTheme();
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && ((state = s), render()));
