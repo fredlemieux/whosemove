@@ -258,7 +258,7 @@ With at least one factory configured, the dashboard's header gains a **Your move
   <img src="assets/readme/ticket-light.png" width="800" alt="One ticket's view: its stations from Build to Review to Merge, whose move it is, what it needs and unblocks, its PR and its agent">
 </picture></p>
 
-**Orbit** charts the same factory as a solar system: shipping is the sun, each wave a ring falling inward, each ticket a planet as big as its points, and the critical path a gold spiral:
+**Orbit** is an Easter egg, off until you set `"serve": { "orbit": true }`. It charts the same factory as a solar system: shipping is the sun, each wave a ring falling inward, each ticket a planet as big as its points, and the critical path a gold spiral:
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/orbit-dark.png">
@@ -360,13 +360,14 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 | `tools` | `{}` | other local web apps, see [Tools](docs/ADAPTERS.md#tools-other-local-apps-one-tap-away) |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see the [agents guide](docs/AGENTS.md) |
 | `updateCheck` | `true` | daily background check for a new version |
-| `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60, "quietAfterMinutes": 60 }` | `work serve`, see below |
+| `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60, "quietAfterMinutes": 60, "orbit": false }` | `work serve`, see below |
 | `requiredApprovals` | `1` | approvals after which a review asked of you becomes optional; a number or `{ "owner/name": 2, "*": 1 }` |
 
 **`serve`:**
 
 - `host`: `"tailscale-https"` (recommended) is your tailnet over HTTPS via `tailscale serve`; `"tailscale"` is plain http on the Tailscale IP; the default `"127.0.0.1"` is this computer only.
 - `quietAfterMinutes`: how long an agent goes without activity before it folds into the dashboard's Quiet row.
+- `orbit`: `true` puts the Orbit chart beside God's-eye on a factory's page. It's an Easter egg, so it's off by default.
 
 **Environment:**
 

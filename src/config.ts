@@ -154,6 +154,8 @@ export interface ServeConfig {
   refreshSeconds: number;
   /** Minutes without activity before an agent that isn't waiting folds into the dashboard's "quiet" row. */
   quietAfterMinutes: number;
+  /** An Easter egg: a factory's page offers the Orbit chart beside God's-eye. Off by default. */
+  orbit: boolean;
 }
 
 /** Flags that take several values: anything after them, up to the next flag or --, is theirs. */
@@ -187,7 +189,7 @@ const DEFAULTS: Config = {
   playbooks: DEFAULT_PLAYBOOKS,
   requiredApprovals: 1,
   updateCheck: true,
-  serve: { host: "127.0.0.1", port: 7777, refreshSeconds: 60, quietAfterMinutes: 60 },
+  serve: { host: "127.0.0.1", port: 7777, refreshSeconds: 60, quietAfterMinutes: 60, orbit: false },
   tools: {},
 };
 
@@ -215,6 +217,7 @@ export function parseConfig(raw: Record<string, unknown>): Config {
   cfg.features = parseFeatures(raw.features, cfg.tickets);
   const quiet = cfg.serve.quietAfterMinutes;
   if (typeof quiet !== "number" || !(quiet > 0)) throw new Error(`serve.quietAfterMinutes must be a number of minutes above 0 (got ${JSON.stringify(quiet)})`);
+  if (typeof cfg.serve.orbit !== "boolean") throw new Error(`serve.orbit must be true or false (got ${JSON.stringify(cfg.serve.orbit)})`);
   if (!["none", "worktree", "command"].includes(cfg.checkout.strategy)) {
     throw new Error(`checkout.strategy must be none, worktree or command (got "${cfg.checkout.strategy}")`);
   }

@@ -103,6 +103,8 @@ interface Opening {
   cards?: "keys" | "titles";
   /** What this device remembered for God's-eye | Orbit. */
   picture?: "gods-eye" | "orbit";
+  /** Whether the config offers Orbit (serve.orbit). On here, so the orbit chart can be tested; off in a real config. */
+  orbit?: boolean;
   /** A reader who hasn't asked for less motion, so the orbit's rings drift. */
   motion?: boolean;
   /** A tool named Great Scott: with a page for a factory's ticket, without one, or shown as a tab in the dashboard. */
@@ -110,7 +112,7 @@ interface Opening {
 }
 
 /** Serves the dashboard with one factory and opens it at `hash`, ready once it has rendered. */
-export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DESKTOP, touch = false, cards, picture, motion = false, tool }: Opening = {}) {
+export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DESKTOP, touch = false, cards, picture, orbit = true, motion = false, tool }: Opening = {}) {
   const { items, needs, myPrs } = buildSnapshot({
     worktrees: [], myPrs: PRS, reviewRequests: [], tickets: [], sessions: SESSIONS, keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000,
   });
@@ -135,6 +137,7 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),
     refreshNow: async () => snapshot.generatedAt,
+    orbit,
     ...(tool && {
       tools: {
         config,

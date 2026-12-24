@@ -857,7 +857,7 @@ function renderFactory() {
   if (eye) {
     // It keeps what it has drawn and changes only what this update changed, so it is handed the view, not rebuilt.
     return eye.render(view, f, {
-      ticket: route.ticket, reading: reading.has(f.name), error: readErrors.get(f.name), tools: upTools("ticket").map(({ id, name, show }) => ({ id, name, show })),
+      ticket: route.ticket, orbit: !!state?.orbit, reading: reading.has(f.name), error: readErrors.get(f.name), tools: upTools("ticket").map(({ id, name, show }) => ({ id, name, show })),
       labels: { LINE_STATES, LINE_LABEL, MOVE_WHO }, factoryHash, navigate, openPr, openAgent, openTool, toast,
     });
   }
