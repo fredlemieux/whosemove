@@ -169,6 +169,17 @@ describe("The theme", () => {
       test("says the button is on dark", async () => {
         expect(await label()).toBe("Theme: dark");
       });
+
+      describe("and the device turns dark, then light again", () => {
+        beforeEach(async () => {
+          await deviceTurns("dark");
+          await deviceTurns("light");
+        });
+
+        test("stays dark", async () => {
+          expect(await theme()).toBe("dark");
+        });
+      });
     });
   });
 
@@ -210,9 +221,15 @@ describe("The theme", () => {
         expect(await label()).toBe("Theme: light");
       });
 
-      test("stays light when the device's own theme changes", async () => {
-        await deviceTurns("light");
-        expect(await theme()).toBe("light");
+      describe("and the device turns light, then dark again", () => {
+        beforeEach(async () => {
+          await deviceTurns("light");
+          await deviceTurns("dark");
+        });
+
+        test("stays light", async () => {
+          expect(await theme()).toBe("light");
+        });
       });
 
       describe("after a reload", () => {
