@@ -62,6 +62,11 @@ main[hidden] { display: none; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); }
 .dot.on { background: var(--green); }
 .awake { color: #f5c451; font-size: 14px; }
+.refresh { font: inherit; font-size: 15px; line-height: 1; color: var(--dim); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 3px 8px; cursor: pointer; }
+.refresh:hover { color: var(--text); }
+.refresh span { display: inline-block; }
+.refresh.busy span { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 main { flex: 1; display: grid; grid-template-columns: minmax(300px, 38%) minmax(0, 1fr); min-height: 0; }
 @media (max-width: 820px) { main { grid-template-columns: minmax(0, 1fr); overflow-y: auto; } .col { overflow: visible !important; } }

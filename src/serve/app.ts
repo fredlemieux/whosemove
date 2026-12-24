@@ -41,6 +41,10 @@ export interface ServeDeps {
   retargetPr?(pr: PullRequest): Promise<{ ok: true; base: string } | { ok: false; reason: string }>;
   /** Called after an action that may have changed sessions. */
   changed(): void;
+  /** Reads every source again now; resolves to the new snapshot's time. Absent, the dashboard offers no Refresh now. */
+  refreshNow?(): Promise<string>;
+  /** Called when a client asks for the state over HTTP, so a server paused for want of a dashboard catches up. */
+  looked?(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
   update?(): ServeUpdate | null;
   /** Other local web apps (config "tools"): which are up, and where the pass-through for remote ones answers. */
@@ -129,7 +133,7 @@ export function groupAgents(sessions: Session[], now = Date.now(), quietAfterMin
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "tools" | "quietAfterMinutes">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "tools" | "quietAfterMinutes">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   const quietAfterMinutes = deps.quietAfterMinutes ?? QUIET_AFTER_MINUTES;
@@ -138,7 +142,7 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
     agents: groupAgents(snapshot.sessions, Date.now(), quietAfterMinutes),
     quietAfterMinutes,
     playbookKinds: deps.playbookKinds,
-    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr },
+    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr, refresh: !!deps.refreshNow },
     update: deps.update?.() ?? null,
     tools: deps.tools?.list() ?? [],
   };
@@ -178,7 +182,12 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
   try {
     switch (route) {
       case "GET /api/state":
+        deps.looked?.();
         return json(state(deps));
+
+      case "POST /api/refresh":
+        if (!deps.refreshNow) return fail(501, "this server can't refresh on demand");
+        return json({ ok: true, generatedAt: await deps.refreshNow() });
 
       case "POST /api/go": {
         const b = await body(req);

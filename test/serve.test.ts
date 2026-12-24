@@ -425,6 +425,65 @@ describe("work serve API", () => {
     });
   });
 
+  describe("asking for the state over HTTP", () => {
+    let looked: number;
+
+    beforeEach(() => {
+      looked = 0;
+      deps.looked = () => void looked++;
+    });
+
+    test("tells the server someone is looking", async () => {
+      await req("GET", "/api/state");
+      expect(looked).toBe(1);
+    });
+  });
+
+  describe("POST /api/refresh", () => {
+    beforeEach(() => {
+      deps.refreshNow = async () => (calls.push(["refresh"]), "2026-12-01T12:05:00.000Z");
+    });
+
+    test("reads every source again", async () => {
+      await req("POST", "/api/refresh", {});
+      expect(calls).toEqual([["refresh"]]);
+    });
+
+    test("says when the new read was made", async () => {
+      expect((await (await req("POST", "/api/refresh", {})).json()).generatedAt).toBe("2026-12-01T12:05:00.000Z");
+    });
+
+    test("tells the dashboard it can refresh", async () => {
+      expect((await (await req("GET", "/api/state")).json()).can.refresh).toBe(true);
+    });
+
+    describe("when the read fails", () => {
+      beforeEach(() => {
+        deps.refreshNow = async () => {
+          throw new Error("the read failed; the server's log says why");
+        };
+      });
+
+      test("says so", async () => {
+        expect((await (await req("POST", "/api/refresh", {})).json()).error).toBe("the read failed; the server's log says why");
+      });
+    });
+
+    describe("on a server that can't refresh on demand", () => {
+      beforeEach(() => {
+        deps.refreshNow = undefined;
+      });
+
+      test("is refused", async () => {
+        expect((await req("POST", "/api/refresh", {})).status).toBe(501);
+      });
+
+      test("tells the dashboard to show no Refresh now", async () => {
+        expect((await (await req("GET", "/api/state")).json()).can.refresh).toBe(false);
+      });
+    });
+  });
+
   describe("POST /api/rerun", () => {
     const mine = (ci: string) => ({
       itemKey: "ABC-1", pr: { number: 8649, title: "t", url: "https://github.com/acme/app/pull/8649", repo: "acme/app", author: "me", ci } as never,

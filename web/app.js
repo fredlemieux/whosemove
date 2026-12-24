@@ -533,10 +533,35 @@ function render() {
   renderPrs(snap);
   renderUpdate(state.update);
   renderTools();
-  $("updated").textContent = new Date(snap.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  showReadAt(snap.generatedAt);
+  $("refresh").hidden = !state.can?.refresh;
   if (openSession) updateInboxHeader();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
   document.title = waiting ? `(${waiting}) whosemove` : "whosemove";
+}
+
+function showReadAt(iso) {
+  $("updated").textContent = new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+// Reads every source again now, rather than at the next timed read.
+async function refreshNow() {
+  const b = $("refresh");
+  b.disabled = true;
+  b.classList.add("busy");
+  try {
+    const r = await api("/api/refresh", {});
+    if (r.ok) {
+      state.snapshot.generatedAt = r.generatedAt; // nothing changed means nothing is pushed, so keep the new time
+      showReadAt(r.generatedAt);
+    }
+    else toast(r.error ?? "Couldn't refresh", true);
+  } catch {
+    toast("Couldn't reach the server", true);
+  } finally {
+    b.disabled = false;
+    b.classList.remove("busy");
+  }
 }
 
 // A newer version: install it, or (already installed) restart the server, which serves the version it started with.
@@ -646,6 +671,7 @@ function connect() {
 if (!token) showPair();
 else connect();
 $("home").onclick = showDashboard;
+$("refresh").onclick = refreshNow;
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && ((state = s), render()));

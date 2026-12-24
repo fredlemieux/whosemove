@@ -15,11 +15,14 @@ import type { PullRequest, Snapshot } from "../types";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
 import { checkForUpdate, headCommit, readUpdateState, type ServeUpdate, serveUpdate, serveUpdateLine, shouldCheck } from "../update";
 import { handle, loadStatic, state, tokenOk, type ServeDeps } from "./app";
+import { readSchedule } from "./refresh";
 
 export const TOKEN_PATH = process.env.WORK_SERVE_TOKEN_FILE ?? join(homedir(), ".config/work/serve-token");
 const ROOT = join(import.meta.dir, "../..");
 /** Sessions also change without the hook (cmux notifications), so poll them gently too. */
 const SESSIONS_POLL_MS = 5_000;
+/** How often to ask whether a full read is due; the read itself waits for serve.refreshSeconds and a watcher. */
+const DUE_POLL_MS = 5_000;
 /** How often to look for a new version (a network fetch only once a day). */
 const VERSION_POLL_MS = 5 * 60_000;
 
@@ -189,6 +192,12 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
 
   let inputs: Inputs = await collectInputs(cfg);
   let snap = assemble(cfg, inputs);
+  const schedule = readSchedule({
+    intervalMs: cfg.serve.refreshSeconds * 1_000,
+    now: Date.now,
+    watching: () => server.subscriberCount("state") > 0,
+    read: () => void refresh(),
+  });
   const deps = {
     token, playbookKinds, sessions,
     quietAfterMinutes: cfg.serve.quietAfterMinutes,
@@ -205,6 +214,11 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     },
     openUrl: async (url: string) => (await openLink(url)).note,
     changed: () => setTimeout(() => refresh(["sessions"]), 1_000),
+    refreshNow: async () => {
+      if (!(await refresh())) throw new Error("the read failed; the server's log says why");
+      return snap.generatedAt;
+    },
+    looked: () => schedule.looked(),
     // After a merge the PR leaves the list; the next refresh shows that.
     // The snapshot can be minutes old, so the code host is asked again first, and the merge is pinned to the commit checked.
     ...(merge && latest && {
@@ -268,9 +282,10 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     }
   };
 
-  // One refresh at a time; each publishes only when something changed.
-  let queue = Promise.resolve();
+  // One refresh at a time; each publishes only when something changed, and resolves to whether it worked.
+  let queue = Promise.resolve(true);
   const refresh = (ports?: PortName[]) => {
+    schedule.queued(ports);
     queue = queue.then(async () => {
       inputs = await collectInputs(cfg, ports, inputs);
       const next = assemble(cfg, inputs);
@@ -279,7 +294,11 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
       snap = next;
       toolsUp = up;
       if (changed) server.publish("state", JSON.stringify({ type: "state", ...state(deps) }));
-    }).catch((e) => console.error(`work serve: refresh failed: ${(e as Error).message}`));
+      return true;
+    }).catch((e) => {
+      console.error(`work serve: refresh failed: ${(e as Error).message}`);
+      return false;
+    });
     return queue;
   };
 
@@ -298,12 +317,13 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
       open(ws) {
         ws.subscribe("state");
         ws.send(JSON.stringify({ type: "state", ...state(deps) }));
+        schedule.looked();
       },
       message() {},
     },
   });
 
-  setInterval(() => refresh(), cfg.serve.refreshSeconds * 1_000);
+  setInterval(() => schedule.tick(), DUE_POLL_MS);
   setInterval(() => refresh(["sessions"]), SESSIONS_POLL_MS);
   setInterval(() => checkVersion(false), VERSION_POLL_MS);
   // The Claude Code hook writes here on every state change: push it to the dashboard at once.
