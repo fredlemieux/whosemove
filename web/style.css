@@ -170,9 +170,22 @@ header {
   transition: border-color .15s, background .15s;
 }
 .refresh span { display: inline-block; font-size: 15px; line-height: 1; }
-.refresh b { font-weight: inherit; }
+.refresh b { font-weight: inherit; display: inline-grid; }
+/* Both labels share one cell, so the button keeps its width as a read starts and ends. */
+.refresh b i { grid-area: 1 / 1; font-style: normal; }
+.refresh .reading, .refresh.busy .idle { visibility: hidden; }
+.refresh.busy .reading { visibility: visible; }
 .refresh.busy span { animation: spin .7s linear infinite; }
 .refresh:disabled { cursor: progress; }
+/* Full just after a timed read, empty as the next one comes: the fill drains behind the label. */
+.refresh { isolation: isolate; }
+.refresh::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: color-mix(in oklab, var(--tone-done) 24%, transparent);
+  transform-origin: left; transform: scaleX(0);
+}
+.refresh.draining::after { animation: drain var(--drain-ms) linear var(--drain-delay) forwards; }
+@keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .update { border-color: color-mix(in oklab, var(--ink) 45%, transparent); background: color-mix(in oklab, var(--ink) 9%, transparent); }
 .awake { font-size: 13px; }
 .awake:empty { display: none; }

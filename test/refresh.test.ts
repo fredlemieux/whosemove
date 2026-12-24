@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { EVERYTHING, PORTS_ONLY, type ReadScope } from "../src/collect";
-import { type ReadSchedule, type ReadSchedules, readSchedule, readSchedules } from "../src/serve/refresh";
+import { type ReadSchedule, type ReadSchedules, readClock, readSchedule, readSchedules } from "../src/serve/refresh";
 
 const MINUTE = 60_000;
 
@@ -262,6 +262,93 @@ describe("the read schedules of the ports and each feature", () => {
 
     test("the first look reads each feature, not the ports the server just read", () => {
       expect(reads).toEqual([CHECKOUT]);
+    });
+  });
+});
+
+describe("a schedule's clock", () => {
+  let now: number;
+  let schedule: ReadSchedule;
+  const make = (neverRead: boolean) => {
+    schedule = readSchedule({ intervalMs: MINUTE, now: () => now, watching: () => true, read: () => schedule.queued(), neverRead });
+  };
+
+  beforeEach(() => {
+    now = Date.parse("2026-12-01T12:00:00Z");
+  });
+
+  describe("before its first read", () => {
+    beforeEach(() => make(true));
+
+    test("has no next read to count down to", () => {
+      expect(schedule.clock().dueInMs).toBeNull();
+    });
+  });
+
+  describe("20 seconds after a read", () => {
+    beforeEach(() => {
+      make(false);
+      now += 20_000;
+    });
+
+    test("counts down what's left of the interval", () => {
+      expect(schedule.clock().dueInMs).toBe(40_000);
+    });
+
+    test("gives its interval", () => {
+      expect(schedule.clock().intervalMs).toBe(MINUTE);
+    });
+  });
+
+  describe("past due, with no dashboard to trigger the read", () => {
+    beforeEach(() => {
+      make(false);
+      now += 2 * MINUTE;
+    });
+
+    test("stops at zero", () => {
+      expect(schedule.clock().dueInMs).toBe(0);
+    });
+  });
+});
+
+describe("what the dashboard is told is being read", () => {
+  const CHECKOUT = "Checkout v2";
+  const SEARCH = "Search revamp";
+  const clock = { intervalMs: MINUTE, dueInMs: MINUTE };
+  const clocks = { ports: clock, features: { [CHECKOUT]: clock, [SEARCH]: clock } };
+
+  describe("while a timed read of every port is queued", () => {
+    test("is the ports", () => {
+      expect(readClock(clocks, [PORTS_ONLY]).reading.ports).toBe(true);
+    });
+
+    test("is no feature", () => {
+      expect(readClock(clocks, [PORTS_ONLY]).reading.features).toEqual([]);
+    });
+  });
+
+  describe("while only the sessions are read", () => {
+    test("isn't the ports", () => {
+      expect(readClock(clocks, [{ ports: ["sessions"], features: "none" }]).reading.ports).toBe(false);
+    });
+  });
+
+  describe("while one feature is read", () => {
+    test("is that feature alone", () => {
+      expect(readClock(clocks, [{ ports: [], features: [CHECKOUT] }]).reading.features).toEqual([CHECKOUT]);
+    });
+  });
+
+  describe("during a full Refresh now", () => {
+    test("is every feature", () => {
+      expect(readClock(clocks, [EVERYTHING]).reading.features).toEqual([CHECKOUT, SEARCH]);
+    });
+  });
+
+  describe("with nothing queued", () => {
+    test("is nothing", () => {
+      expect(readClock(clocks, []).reading).toEqual({ ports: false, features: [] });
     });
   });
 });
