@@ -74,7 +74,7 @@ export function lineState(ticket: FeatureTicket, item: WorkItem | undefined, nee
   return waitingOn.every((k) => ctx.outside?.has(k)) ? "held" : "blocked";
 }
 
-/** What a need asks of me, for a need with no summary of its own. */
+/** What a need asks of me, for a need with no detail of its own. (A need's summary is its ticket's title.) */
 const NEED_ASKS: Record<NeedKind, string> = {
   review: "a review to do",
   changes: "changes asked for",
@@ -127,7 +127,7 @@ export function moveOf(card: Pick<FeatureCard, "state" | "waitingOn" | "holds" |
       return undefined;
     case "needs-you": {
       const urgent = [...needs].sort((a, b) => a.priority - b.priority)[0];
-      return { who: "you", why: urgent ? urgent.summary || NEED_ASKS[urgent.kind] : "an agent is waiting on you" };
+      return { who: "you", why: urgent ? urgent.detail || NEED_ASKS[urgent.kind] : "an agent is waiting on you" };
     }
     case "held": {
       const hold = card.holds?.[0];

@@ -456,8 +456,8 @@ describe("moveOf", () => {
   });
 
   describe("for a ticket that needs you", () => {
-    test("is yours, for the need's reason", () => {
-      expect(moveOf(card({ state: "needs-you" }), [{ ...need("A-1"), summary: "CI is red" }])).toEqual({ who: "you", why: "CI is red" });
+    test("is yours, for the need's detail", () => {
+      expect(moveOf(card({ state: "needs-you" }), [{ ...need("A-1"), summary: "Payment sheet", detail: "CI is red" }])).toEqual({ who: "you", why: "CI is red" });
     });
   });
 
@@ -555,7 +555,7 @@ describe("moveOf", () => {
     });
   });
 
-  describe("for a ticket with a need that has no summary", () => {
+  describe("for a ticket with a need that has no detail", () => {
     test("is yours, naming the kind of need", () => {
       expect(moveOf(card({ state: "needs-you" }), [need("A-1")])?.why).toBe("CI is failing");
     });
@@ -563,7 +563,7 @@ describe("moveOf", () => {
 
   describe("for a ticket with several needs", () => {
     test("is yours, for the most urgent need's reason", () => {
-      const needs = [{ ...need("A-1"), priority: 3, summary: "a comment to answer" }, { ...need("A-1"), priority: 1, summary: "CI is red" }];
+      const needs = [{ ...need("A-1"), priority: 3, detail: "a comment to answer" }, { ...need("A-1"), priority: 1, detail: "CI is red" }];
       expect(moveOf(card({ state: "needs-you" }), needs)?.why).toBe("CI is red");
     });
   });
