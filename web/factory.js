@@ -566,7 +566,8 @@ function drawCrumb() {
 
 function drawNotes() {
   const { host, view } = S;
-  S.reading.hidden = !host.reading;
+  if (host.reading) S.crumb.after(S.reading);
+  else S.reading.remove();
   const parts = [];
   if (host.error) parts.push(h("div", "ferror", host.error));
   if (view.warnings.length) parts.push(add(h("ul", "fwarn"), ...view.warnings.map((w) => h("li", null, w))));
@@ -710,7 +711,7 @@ function mount(container, name) {
   const cardsSwitch = add(h("div", "ge-switch", null, { role: "group", "aria-label": "Card text" }),
     h("button", null, "Keys", { type: "button", "data-cards": "keys" }), h("button", null, "Titles", { type: "button", "data-cards": "titles" }));
   const toolbar = add(h("div", "ge-toolbar"), add(h("label", "ge-find"), find, findCount, h("kbd", null, "/")), cardsSwitch);
-  const head = add(h("div", "fhead ge-head"), back, crumb, reading, toolbar);
+  const head = add(h("div", "fhead ge-head"), back, crumb, toolbar);
   const notes = h("div", "ge-notes");
   const hud = h("div", "ge-hud");
 

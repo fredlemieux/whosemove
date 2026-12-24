@@ -74,7 +74,8 @@
   position: relative; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
   background-image: radial-gradient(color-mix(in oklab, var(--ink) 6%, transparent) 1px, transparent 1px); background-size: 22px 22px;
 }
-.ge-sizer { position: relative; margin: 0 auto; }
+/* Its size must be there the moment it's set, for the camera to scroll to: the reduced-motion rule would ease it in. */
+.ge-sizer { position: relative; margin: 0 auto; transition-property: none; }
 .ge-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform .5s var(--ease); }
 .ge-world > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .ge-decor { position: absolute; inset: 0; }
