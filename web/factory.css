@@ -361,3 +361,138 @@ button.ge-wave { cursor: pointer; }
 
 @keyframes ge-found { 0% { box-shadow: 0 0 0 0 var(--ink); } 100% { box-shadow: 0 0 0 22px transparent; } }
 @keyframes ge-in { from { opacity: 0; transform: translateX(14px); } }
+
+/* ── Orbit: the same factory as a chart of the heavens. Shipping is the sun, a wave is a ring, a ticket a planet ── */
+.ge-plate.orbit { background: radial-gradient(closest-side, color-mix(in oklab, var(--st-critical) 5%, var(--bg)) 0, var(--bg) 62%); }
+.go-stage { position: relative; padding: 8px; }
+.go-sky { display: block; width: 100%; height: min(clamp(600px, calc(100vh - 124px), 940px), calc(100vw - 56px)); overflow: visible; user-select: none; -webkit-user-select: none; }
+.go-pause {
+  position: absolute; left: 14px; top: 14px; min-height: 30px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 99px;
+  background: color-mix(in oklab, var(--bg-2) 85%, transparent); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 550; cursor: pointer;
+  transition: color .15s, border-color .15s;
+}
+.go-pause[aria-pressed="true"] { color: var(--ink); border-color: var(--ink-3); }
+.go-caption { margin: 6px 10px 8px; font: italic 12.5px/1.4 var(--serif); color: var(--ink-3); pointer-events: none; }
+
+/* the key to the chart, in the margin a wide window leaves beside it */
+.go-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 10px 0; padding: 0; list-style: none; font-size: 11.5px; color: var(--ink-2); pointer-events: none; }
+.go-legend li { display: grid; grid-template-columns: 26px auto; gap: 8px; align-items: center; }
+.go-legend li:first-child { display: block; flex-basis: 100%; font: italic 13px var(--serif); color: var(--ink-3); }
+.go-legend svg { display: block; overflow: visible; }
+/* a window wider than it is tall leaves margins either side of the chart: the key and the caption go there */
+@media (min-width: 1000px) and (min-aspect-ratio: 5/4) {
+  .go-legend { position: absolute; right: 16px; top: 14px; display: grid; gap: 7px; width: 178px; margin: 0; }
+  .go-legend li { grid-template-columns: 26px 1fr; }
+  .go-legend li:first-child { margin-bottom: 2px; }
+  .ge-plate.paneled .go-legend { display: none; }
+  .go-caption { position: absolute; left: 16px; bottom: 12px; max-width: 190px; margin: 0; }
+}
+
+/* the ground: stars, sectors, the limb's scale, the rings and the sun */
+.go-stars circle { fill: var(--ink); }
+.go-sector { fill: color-mix(in oklab, var(--ink) 1.6%, transparent); }
+.go-divide { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 1 6; stroke-linecap: round; }
+.go-glow { fill: url(#go-glow); pointer-events: none; }
+.go-glow-in { stop-color: var(--st-critical); stop-opacity: .2; }
+.go-glow-mid { stop-color: var(--st-critical); stop-opacity: .05; }
+.go-glow-out { stop-color: var(--st-critical); stop-opacity: 0; }
+.go-limb { fill: none; stroke: var(--line-2); stroke-width: 1; }
+.go-ticks { fill: none; stroke: var(--ink-3); stroke-width: 6; stroke-dasharray: .14 1.86; opacity: .55; }
+.go-ticks.major { stroke-width: 12; stroke-dasharray: .2 9.8; opacity: .8; }
+.go-namepath { fill: none; }
+.go-name { font: italic 17px var(--serif); letter-spacing: .06em; fill: var(--ink-2); }
+.go-name tspan { font: 500 11.5px var(--mono); letter-spacing: 0; fill: var(--ink-3); }
+.go-ring { fill: none; stroke: color-mix(in oklab, var(--ink-3) 55%, transparent); stroke-width: 1; stroke-dasharray: 1.5 5; stroke-linecap: round; }
+.go-ring.outer { stroke-dasharray: none; stroke: var(--line-2); }
+.go-wave { cursor: pointer; outline: none; }
+.go-wave circle { fill: var(--bg); stroke: var(--line-2); stroke-width: 1; transition: stroke .15s, fill .15s; }
+.go-wave text { font: 600 12.5px var(--serif); letter-spacing: .04em; fill: var(--ink-2); }
+.go-wave.on circle { fill: var(--card-2); stroke: var(--ink-2); }
+.go-wave.on text { fill: var(--ink); }
+.go-wave:focus-visible circle { stroke: var(--focus); stroke-width: 2; }
+.go-sun line { stroke: var(--st-critical); stroke-width: 1; stroke-linecap: round; opacity: .75; }
+.go-sun circle { fill: color-mix(in oklab, var(--st-critical) 16%, var(--bg)); stroke: var(--st-critical); stroke-width: 1.4; }
+.go-shipped { font: 700 15px var(--mono); fill: var(--st-critical); }
+.go-shipping { font: italic 11.5px var(--serif); fill: color-mix(in oklab, var(--st-critical) 60%, var(--ink-2)); }
+
+/* links, and the critical path's spiral */
+.go-edge { fill: none; stroke: var(--ink-3); stroke-width: 1; opacity: .36; transition: opacity .25s, stroke .25s; }
+.go-edge.fed { stroke: var(--st-done); opacity: .45; }
+.go-edge.holding { stroke: var(--st-held); stroke-width: 1.3; stroke-dasharray: 2 4; opacity: .85; }
+.go-edge.heaviest { stroke: var(--st-critical); stroke-width: 1.7; stroke-dasharray: .1 5; stroke-linecap: round; opacity: .9; }
+.go-edge.critical { opacity: 0; } /* the spiral draws it */
+.go-spiral-track { fill: none; stroke: var(--st-critical); stroke-width: 15; stroke-linecap: round; opacity: .07; pointer-events: none; }
+.go-spiral {
+  fill: none; stroke: var(--st-critical); stroke-width: 2.6; stroke-linecap: round; pointer-events: none; transition: opacity .25s;
+  filter: drop-shadow(0 0 4px color-mix(in oklab, var(--st-critical) 55%, transparent));
+}
+.go-sky.lit .go-edge { opacity: .06; }
+.go-sky.lit .go-spiral { opacity: .22; }
+.go-sky.lit .go-edge.up { stroke: var(--hl-up); stroke-width: 2; stroke-dasharray: none; opacity: 1; }
+.go-sky.lit .go-edge.down { stroke: var(--hl-down); stroke-width: 2; stroke-dasharray: none; opacity: 1; }
+
+/* a planet */
+.go-planet { cursor: pointer; outline: none; transition: opacity .25s; }
+.go-hit { fill: transparent; }
+.go-body { fill: color-mix(in oklab, var(--sc) 62%, var(--card)); stroke: var(--sc); stroke-width: 1.4; transition: stroke .2s; }
+.go-shade { fill: url(#go-shade); pointer-events: none; }
+.go-halo { fill: none; stroke: var(--st-critical); stroke-width: 1.5; filter: drop-shadow(0 0 3px color-mix(in oklab, var(--st-critical) 60%, transparent)); }
+.go-planet.heavy .go-halo { stroke-dasharray: .1 4; stroke-linecap: round; filter: none; }
+.go-station { fill: none; stroke: var(--sc); stroke-width: 1.1; opacity: .8; }
+.go-planet.s-in-review .go-station { stroke-dasharray: 5 3.5; }
+.go-planet.s-needs-you .go-station { stroke-width: 1.8; opacity: 1; }
+.go-mark { fill: none; stroke: none; stroke-width: 2; pointer-events: none; }
+.go-key { font: 700 18px var(--mono); fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.go-key tspan { font-weight: 500; fill: var(--ink-3); }
+.go-title { font: italic 15px var(--serif); fill: var(--ink-2); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.go-sky.by-key .go-title, .go-sky.crowded .go-planet:not(.me) .go-title { display: none; }
+.go-sky.crowded .go-key { font-size: 16px; }
+.go-open { opacity: 0; pointer-events: none; transition: opacity .15s; }
+.go-open circle { fill: var(--card-2); stroke: var(--line-2); stroke-width: 1; }
+.go-open text { font: 600 19px var(--mono); fill: var(--ink); }
+.go-planet.me .go-open, .go-planet.selected .go-open, .go-planet:focus-within .go-open { opacity: 1; pointer-events: auto; }
+.go-planet:focus-visible .go-mark { stroke: var(--focus); }
+/* blocked: an outline still waiting for its body */
+.go-planet.s-blocked .go-body { fill: color-mix(in oklab, var(--sc) 16%, var(--bg)); stroke-dasharray: 3 3; }
+.go-planet.s-blocked .go-key { fill: var(--ink-2); }
+.go-planet.s-blocked .go-title { fill: var(--ink-3); }
+.go-planet.s-ready .go-body { fill: color-mix(in oklab, var(--sc) 80%, var(--card)); }
+/* done: settled. A pale disc, with nothing left to say */
+.go-planet.s-done .go-body { fill: color-mix(in oklab, var(--st-done) 24%, var(--card)); stroke: color-mix(in oklab, var(--st-done) 55%, transparent); stroke-width: 1; }
+.go-planet.s-done .go-key, .go-planet.s-done .go-title { fill: var(--ink-3); }
+.go-planet.s-done .go-key tspan { fill: var(--ink-3); }
+/* held: eclipsed */
+.go-shadow { fill: var(--bg); stroke: color-mix(in oklab, var(--st-held) 45%, var(--line-2)); stroke-width: .8; }
+.go-planet.s-held .go-key { fill: color-mix(in oklab, var(--st-held) 70%, var(--ink)); }
+/* a comet: a blocker outside the factory, its tail toward what it holds up */
+.go-comet .go-body { fill: color-mix(in oklab, var(--sc) 75%, var(--card)); }
+.go-core { fill: var(--ink); opacity: .85; pointer-events: none; }
+.go-tail path { fill: url(#go-tail-done); pointer-events: none; }
+.go-comet.s-held .go-tail path { fill: url(#go-tail-open); }
+.go-tail-from { stop-color: var(--st-done); stop-opacity: .5; }
+.go-tail-to { stop-color: var(--st-done); stop-opacity: 0; }
+.go-tail-from.open { stop-color: var(--st-held); stop-opacity: .8; }
+.go-tail-to.open { stop-color: var(--st-held); }
+.go-comet .go-key { font-size: 15.5px; fill: color-mix(in oklab, var(--sc) 70%, var(--ink)); }
+.go-comet .go-key tspan { fill: color-mix(in oklab, var(--sc) 55%, var(--ink-3)); }
+
+/* lit: the ticket under the pointer or the one selected, what it needs and what it frees */
+.go-sky.lit .go-planet, .go-sky.dim .go-planet, .go-sky.searching .go-planet:not(.hit) { opacity: .2; }
+.go-sky.lit .go-planet.me, .go-sky.lit .go-planet.up, .go-sky.lit .go-planet.down, .go-sky.dim:not(.lit) .go-planet.member { opacity: 1; }
+.go-sky.lit .go-planet.me .go-mark { stroke: var(--ink); stroke-width: 2.4; }
+.go-sky.lit .go-planet.up .go-mark { stroke: var(--hl-up); }
+.go-sky.lit .go-planet.down .go-mark { stroke: var(--hl-down); }
+.go-sky.searching .go-planet.hit .go-mark { stroke: var(--ink); }
+.go-planet.found .go-mark { animation: go-found 1.4s ease-out 2; }
+/* a region's panel takes the chart's right, when there's the width for both */
+@media (min-width: 900px) { .ge-plate.orbit.paneled .go-stage { padding-right: 312px; } }
+
+@media (hover: hover) {
+  .go-pause:hover { color: var(--ink); border-color: var(--ink-3); }
+  .go-planet:hover .go-body { stroke-width: 2.2; }
+  .go-wave:hover circle { stroke: var(--ink-2); }
+  .go-open:hover circle { fill: var(--ink); }
+  .go-open:hover text { fill: var(--on-fill); }
+}
+@media (hover: none) { .go-pause { min-height: var(--tap); } }
+@keyframes go-found { 0% { stroke: var(--ink); stroke-width: 3; } 100% { stroke: transparent; stroke-width: 26; } }
