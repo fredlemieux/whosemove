@@ -6,22 +6,22 @@ import { dirname, join } from "node:path";
 import { runGo } from "../actions";
 import { openLink } from "../adapters/browser";
 import { run } from "../adapters/exec";
-import { assemble, collectInputs, EVERYTHING, type Inputs, wire } from "../collect";
+import type { PortName } from "../adapters/types";
+import { assemble, collectInputs, EVERYTHING, type Inputs, PORTS_ONLY, type ReadScope, readsEveryPort, wire } from "../collect";
 import { mergeBlocker } from "../engine";
 import type { Config } from "../config";
-import type { PortName } from "../adapters/types";
 import { SESSIONS_DIR } from "../session-state";
 import type { PullRequest, Snapshot } from "../types";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
 import { checkForUpdate, headCommit, readUpdateState, type ServeUpdate, serveUpdate, serveUpdateLine, shouldCheck } from "../update";
 import { handle, loadStatic, state, tokenOk, type ServeDeps } from "./app";
-import { readSchedule } from "./refresh";
+import { readSchedules } from "./refresh";
 
 export const TOKEN_PATH = process.env.WORK_SERVE_TOKEN_FILE ?? join(homedir(), ".config/work/serve-token");
 const ROOT = join(import.meta.dir, "../..");
 /** Sessions also change without the hook (cmux notifications), so poll them gently too. */
 const SESSIONS_POLL_MS = 5_000;
-/** How often to ask whether a full read is due; the read itself waits for serve.refreshSeconds and a watcher. */
+/** How often to ask whether a read is due; the read itself waits for its interval and a watcher. */
 const DUE_POLL_MS = 5_000;
 /** How often to look for a new version (a network fetch only once a day). */
 const VERSION_POLL_MS = 5 * 60_000;
@@ -190,14 +190,20 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     tools.proxyOrigin = viaHttps ? await startTailscaleHttps(proxy.port ?? port + 1, TOOLS_HTTPS_PORT) : `http://${host}:${proxy.port}`;
   }
 
-  let inputs: Inputs = await collectInputs(cfg);
+  // The features aren't read as the server starts: the first dashboard to look reads them (see readSchedules).
+  let inputs: Inputs = await collectInputs(cfg, PORTS_ONLY);
   let snap = assemble(cfg, inputs);
-  const schedule = readSchedule({
-    intervalMs: cfg.serve.refreshSeconds * 1_000,
+  // The ports every serve.refreshSeconds, and each feature every refreshSeconds of its own.
+  const schedules = readSchedules({
+    portsMs: cfg.serve.refreshSeconds * 1_000,
+    features: cfg.features.map((f) => ({ name: f.name, intervalMs: f.refreshSeconds * 1_000 })),
     now: Date.now,
     watching: () => server.subscriberCount("state") > 0,
-    read: () => void refresh(),
+    read: (scope) => enqueue(scope),
   });
+  /** Reads what `scope` covers, restarting the clocks it covers; resolves to whether it worked. */
+  const refresh = (scope: ReadScope) => schedules.read(scope);
+  const only = (...ports: PortName[]): ReadScope => ({ ports, features: "none" });
   const deps = {
     token, playbookKinds, sessions,
     quietAfterMinutes: cfg.serve.quietAfterMinutes,
@@ -213,12 +219,15 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
       }
     },
     openUrl: async (url: string) => (await openLink(url)).note,
-    changed: () => setTimeout(() => refresh(["sessions"]), 1_000),
-    refreshNow: async () => {
-      if (!(await refresh())) throw new Error("the read failed; the server's log says why");
+    changed: () => setTimeout(() => refresh(only("sessions")), 1_000),
+    // A feature's own read error is what the caller needs, rather than the stale snapshot's time.
+    refreshNow: async (feature?: string) => {
+      if (!(await refresh(feature ? { ports: [], features: [feature] } : EVERYTHING))) throw new Error("the read failed; the server's log says why");
+      const error = feature && inputs.features[feature]?.error;
+      if (error) throw new Error(error);
       return snap.generatedAt;
     },
-    looked: () => schedule.looked(),
+    looked: () => schedules.looked(),
     // After a merge the PR leaves the list; the next refresh shows that.
     // The snapshot can be minutes old, so the code host is asked again first, and the merge is pinned to the commit checked.
     ...(merge && latest && {
@@ -226,11 +235,11 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
         const now = await latest(pr, codeHost!.ctx);
         const why = mergeBlocker(now.pr, now.baseCi);
         if (why) {
-          void refresh(["codeHost"]);
+          void refresh(only("codeHost"));
           return { ok: false as const, reason: why };
         }
         const outcome = await merge(now.pr, codeHost!.ctx, now.head);
-        void refresh(["codeHost"]);
+        void refresh(only("codeHost"));
         return { ok: true as const, outcome };
       },
     }),
@@ -240,7 +249,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
         try {
           const now = await latest(pr, codeHost!.ctx);
           const runs = await rerunFailed(now.pr, codeHost!.ctx, now.head);
-          setTimeout(() => refresh(["codeHost"]), 3_000);
+          setTimeout(() => refresh(only("codeHost")), 3_000);
           return { ok: true as const, runs };
         } catch (e) {
           return { ok: false as const, reason: (e as Error).message };
@@ -253,11 +262,11 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
         try {
           const now = await latest(pr, codeHost!.ctx);
           if (!now.pr.belowMerged || !now.pr.defaultBranch) {
-            void refresh(["codeHost"]);
+            void refresh(only("codeHost"));
             return { ok: false as const, reason: "the PR below it hasn't merged" };
           }
           await retarget(now.pr, codeHost!.ctx, now.pr.defaultBranch);
-          setTimeout(() => refresh(["codeHost"]), 2_000);
+          setTimeout(() => refresh(only("codeHost")), 2_000);
           return { ok: true as const, base: now.pr.defaultBranch };
         } catch (e) {
           return { ok: false as const, reason: (e as Error).message };
@@ -282,14 +291,14 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     }
   };
 
-  // One refresh at a time; each publishes only when something changed, and resolves to whether it worked.
+  // One read at a time; each publishes only when something changed, and resolves to whether it worked.
+  // A read of every port also checks which tools answer.
   let queue = Promise.resolve(true);
-  const refresh = (ports?: PortName[]) => {
-    schedule.queued(ports);
+  const enqueue = (scope: ReadScope) => {
     queue = queue.then(async () => {
-      inputs = await collectInputs(cfg, ports ? { ports, features: "none" } : EVERYTHING, inputs);
+      inputs = await collectInputs(cfg, scope, inputs);
       const next = assemble(cfg, inputs);
-      const up = ports ? toolsUp : await checkTools(cfg.tools);
+      const up = readsEveryPort(scope) ? await checkTools(cfg.tools) : toolsUp;
       const changed = !sameSnapshot(snap, next) || JSON.stringify(up) !== JSON.stringify(toolsUp);
       snap = next;
       toolsUp = up;
@@ -317,21 +326,21 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
       open(ws) {
         ws.subscribe("state");
         ws.send(JSON.stringify({ type: "state", ...state(deps) }));
-        schedule.looked();
+        deps.looked();
       },
       message() {},
     },
   });
 
-  setInterval(() => schedule.tick(), DUE_POLL_MS);
-  setInterval(() => refresh(["sessions"]), SESSIONS_POLL_MS);
+  setInterval(() => schedules.tick(), DUE_POLL_MS);
+  setInterval(() => refresh(only("sessions")), SESSIONS_POLL_MS);
   setInterval(() => checkVersion(false), VERSION_POLL_MS);
   // The Claude Code hook writes here on every state change: push it to the dashboard at once.
   mkdirSync(SESSIONS_DIR, { recursive: true });
   let pending: ReturnType<typeof setTimeout> | undefined;
   watch(SESSIONS_DIR, () => {
     clearTimeout(pending);
-    pending = setTimeout(() => refresh(["sessions"]), 300);
+    pending = setTimeout(() => refresh(only("sessions")), 300);
   });
 
   const local = `http://${host}:${server.port}`;

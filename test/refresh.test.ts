@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { type ReadSchedule, readSchedule } from "../src/serve/refresh";
+import { EVERYTHING, PORTS_ONLY, type ReadScope } from "../src/collect";
+import { type ReadSchedule, type ReadSchedules, readSchedule, readSchedules } from "../src/serve/refresh";
 
 const MINUTE = 60_000;
 
@@ -83,19 +84,7 @@ describe("the read schedule", () => {
     });
   });
 
-  describe("a read of some sources only", () => {
-    beforeEach(() => {
-      now += MINUTE;
-      schedule.queued(["sessions"]);
-    });
-
-    test("doesn't put off the full read", () => {
-      schedule.tick();
-      expect(reads).toBe(1);
-    });
-  });
-
-  describe("a full read asked for another way (Refresh now)", () => {
+  describe("a read asked for another way (Refresh now)", () => {
     beforeEach(() => {
       now += MINUTE;
       schedule.queued();
@@ -104,6 +93,175 @@ describe("the read schedule", () => {
     test("restarts the interval", () => {
       schedule.tick();
       expect(reads).toBe(0);
+    });
+  });
+
+  describe("a schedule that starts never read", () => {
+    beforeEach(() => {
+      schedule = readSchedule({ intervalMs: MINUTE, now: () => now, watching: () => watching, read: () => void reads++, neverRead: true });
+    });
+
+    test("reads on the first look", () => {
+      schedule.looked();
+      expect(reads).toBe(1);
+    });
+  });
+});
+
+describe("the read schedules of the ports and each feature", () => {
+  const SECOND = 1_000;
+  const CHECKOUT: ReadScope = { ports: [], features: ["Checkout v2"] };
+  let now: number;
+  let reads: ReadScope[];
+  let schedules: ReadSchedules<void>;
+
+  /** Ports every `portsSeconds`; each feature at its own seconds. Everything counts as read at the start. */
+  const build = (portsSeconds: number, features: Record<string, number>) => {
+    schedules = readSchedules({
+      portsMs: portsSeconds * SECOND,
+      features: Object.entries(features).map(([name, seconds]) => ({ name, intervalMs: seconds * SECOND })),
+      now: () => now,
+      watching: () => true,
+      read: (scope) => void reads.push(scope),
+    });
+    for (const name of Object.keys(features)) schedules.read({ ports: [], features: [name] });
+    reads = [];
+  };
+  const readFeatures = () => reads.flatMap((r) => (Array.isArray(r.features) ? r.features : []));
+
+  beforeEach(() => {
+    now = Date.parse("2026-12-01T12:00:00Z");
+    reads = [];
+  });
+
+  describe("a feature's tick", () => {
+    beforeEach(() => {
+      build(60, { "Checkout v2": 50, "Search revamp": 200 });
+      now += 50 * SECOND;
+      schedules.tick();
+    });
+
+    test("reads only that feature", () => {
+      expect(reads).toEqual([CHECKOUT]);
+    });
+
+    describe("then the next tick, when the ports are due", () => {
+      beforeEach(() => {
+        reads = [];
+        now += 10 * SECOND;
+        schedules.tick();
+      });
+
+      test("doesn't read that feature again: its clock restarted", () => {
+        expect(readFeatures()).not.toContain("Checkout v2");
+      });
+
+      test("reads the ports: their clock kept running", () => {
+        expect(reads).toContainEqual(PORTS_ONLY);
+      });
+    });
+  });
+
+  describe("the ports' tick", () => {
+    beforeEach(() => {
+      build(60, { "Checkout v2": 100 });
+      now += 60 * SECOND;
+      schedules.tick();
+    });
+
+    test("reads every port and no feature", () => {
+      expect(reads).toEqual([PORTS_ONLY]);
+    });
+
+    describe("then a tick when the feature is due", () => {
+      beforeEach(() => {
+        reads = [];
+        now += 40 * SECOND;
+        schedules.tick();
+      });
+
+      test("reads the feature: the ports' tick restarted no feature's clock", () => {
+        expect(reads).toEqual([CHECKOUT]);
+      });
+    });
+  });
+
+  describe("a full Refresh now", () => {
+    beforeEach(() => {
+      build(60, { "Checkout v2": 60, "Search revamp": 60 });
+      now += 59 * SECOND;
+      schedules.read(EVERYTHING);
+    });
+
+    test("reads everything", () => {
+      expect(reads).toEqual([EVERYTHING]);
+    });
+
+    describe("then a tick when every clock would have been due", () => {
+      beforeEach(() => {
+        reads = [];
+        now += SECOND;
+        schedules.tick();
+      });
+
+      test("reads nothing: every clock restarted", () => {
+        expect(reads).toEqual([]);
+      });
+    });
+  });
+
+  describe("a read of one feature (POST /api/refresh with a feature)", () => {
+    beforeEach(() => {
+      build(60, { "Checkout v2": 60, "Search revamp": 60 });
+      now += 59 * SECOND;
+      schedules.read(CHECKOUT);
+      reads = [];
+      now += SECOND;
+      schedules.tick();
+    });
+
+    test("restarts that feature's clock", () => {
+      expect(readFeatures()).not.toContain("Checkout v2");
+    });
+
+    test("leaves the other features' clocks running", () => {
+      expect(readFeatures()).toContain("Search revamp");
+    });
+
+    test("leaves the ports' clock running", () => {
+      expect(reads).toContainEqual(PORTS_ONLY);
+    });
+  });
+
+  describe("a read of some ports only (sessions)", () => {
+    beforeEach(() => {
+      build(60, {});
+      now += 59 * SECOND;
+      schedules.read({ ports: ["sessions"], features: "none" });
+      reads = [];
+      now += SECOND;
+      schedules.tick();
+    });
+
+    test("leaves the ports' clock running", () => {
+      expect(reads).toEqual([PORTS_ONLY]);
+    });
+  });
+
+  describe("at the start", () => {
+    beforeEach(() => {
+      schedules = readSchedules({
+        portsMs: 60 * SECOND,
+        features: [{ name: "Checkout v2", intervalMs: 300 * SECOND }],
+        now: () => now,
+        watching: () => true,
+        read: (scope) => void reads.push(scope),
+      });
+      schedules.looked();
+    });
+
+    test("the first look reads each feature, not the ports the server just read", () => {
+      expect(reads).toEqual([CHECKOUT]);
     });
   });
 });
