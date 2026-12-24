@@ -698,19 +698,19 @@ $("home").onclick = showDashboard;
 $("refresh").onclick = refreshNow;
 
 // ── theme: follows the system until this device picks one. applyTheme is in index.html, where it first runs before anything is drawn.
-const THEMES = { system: "follows the system", light: "light", dark: "dark" };
+const THEMES = ["system", "light", "dark"]; // the order the button steps through
+// The button's name, its tooltip and the toast all say it the same way.
 function showTheme() {
-  const choice = applyTheme();
-  $("theme").setAttribute("aria-label", `Theme: ${choice}`);
-  $("theme").title = `Theme: ${THEMES[choice]}. Tap to change.`;
-  return choice;
+  const said = `Theme: ${applyTheme()}`;
+  $("theme").setAttribute("aria-label", said);
+  $("theme").title = said;
+  return said;
 }
 $("theme").onclick = () => {
-  const order = Object.keys(THEMES);
-  const next = order[(order.indexOf(applyTheme()) + 1) % order.length];
+  const next = THEMES[(THEMES.indexOf(document.documentElement.dataset.themeChoice) + 1) % THEMES.length];
   if (next === "system") localStorage.removeItem("work-theme");
   else localStorage.setItem("work-theme", next);
-  toast(`Theme: ${THEMES[showTheme()]}`);
+  toast(showTheme());
 };
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", showTheme);
 showTheme();

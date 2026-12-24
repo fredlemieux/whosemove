@@ -135,8 +135,8 @@ describe("The theme", () => {
       expect(await chrome()).toEqual(LIGHT_CHROME);
     });
 
-    test("says the button follows the system", async () => {
-      expect(await label()).toBe("Theme: system");
+    test("says in the button's tooltip that it follows the system", async () => {
+      expect(await page.locator("#theme").getAttribute("title")).toBe("Theme: system");
     });
 
     describe("when the device turns dark", () => {
@@ -315,6 +315,11 @@ describe("The theme", () => {
       await choose("light");
       const shown = await page.locator("#theme g").evaluateAll((icons) => icons.filter((g) => getComputedStyle(g).display !== "none").map((g) => g.getAttribute("class")));
       expect(shown).toEqual(["i-light"]);
+    });
+
+    test("says the same in its tooltip as in its name", async () => {
+      await choose("dark");
+      expect(await page.locator("#theme").getAttribute("title")).toBe("Theme: dark");
     });
 
     test("says what it changed to", async () => {
