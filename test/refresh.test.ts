@@ -418,9 +418,14 @@ describe("the reads the Refresh button stands for", () => {
   });
 
   describe("a read that fails, to whoever waits on it", () => {
-    test("still fails", async () => {
-      const tracked = reads.track(PORTS_ONLY, read);
+    let tracked: Promise<boolean>;
+
+    beforeEach(() => {
+      tracked = reads.track(PORTS_ONLY, read);
       fail(new Error("the code host didn't answer"));
+    });
+
+    test("still fails", async () => {
       await expect(tracked).rejects.toThrow("the code host didn't answer");
     });
   });

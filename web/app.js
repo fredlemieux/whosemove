@@ -900,10 +900,10 @@ function showReadAt(iso) {
 
 // ── Refresh: drains toward the next timed read, and spins while a read it stands for is running.
 const DRAIN_MIN_MS = 20_000; // under this the drain would just flicker
+const DRAIN_JITTER_MS = 1_000; // the same read seen again a little later over the network: left running (a restart lands in the same place, this only saves the reflow)
 let pressed = false; // Refresh now asked for and not yet answered
 let clockAt = 0; // when the clock arrived: its dueInMs counts from then
 let drain = null; // the read the drain runs toward, so a render doesn't restart it
-const DRAIN_JITTER_MS = 1_000; // the same read, seen again a little later over the network
 
 function receiveState(s) {
   state = s;
@@ -921,8 +921,8 @@ function shownClock() {
   const c = state?.clock;
   if (!c) return null;
   const name = inFactory() && route.factory ? route.factory : null;
-  if (!name) return { clock: c.ports, reading: c.reading.ports };
-  return { clock: c.features[name], reading: c.reading.features.includes(name) };
+  if (!name) return { factory: null, clock: c.ports, reading: c.reading.ports };
+  return { factory: name, clock: c.features[name], reading: c.reading.features.includes(name) };
 }
 
 function renderRefresh() {
@@ -939,7 +939,7 @@ function renderRefresh() {
     return;
   }
   const dueAt = clockAt + clock.dueInMs;
-  const factory = route.factory ?? null;
+  const { factory } = shown;
   if (drain && drain.factory === factory && Math.abs(drain.dueAt - dueAt) < DRAIN_JITTER_MS) return;
   drain = { factory, dueAt };
   b.style.setProperty("--drain-ms", `${clock.intervalMs}ms`);
