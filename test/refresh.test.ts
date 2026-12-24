@@ -422,6 +422,7 @@ describe("the reads the Refresh button stands for", () => {
 
     beforeEach(() => {
       tracked = reads.track(PORTS_ONLY, read);
+      tracked.catch(() => {}); // the test asks how it failed; until then the failure is expected
       fail(new Error("the code host didn't answer"));
     });
 
