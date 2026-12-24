@@ -111,8 +111,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
 .col, .screen, #picker-list { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 
 /* Small controls look compact but answer to a finger: the hit area is never under 44px. */
-.chip, .row-chip, .tool-tab, .refresh, .update, .clear-filter { position: relative; }
-.chip::after, .row-chip::after, .tool-tab::before, .refresh::before, .update::before, .clear-filter::before {
+.chip, .row-chip, .tool-tab, .refresh, .update, .theme, .clear-filter { position: relative; }
+.chip::after, .row-chip::after, .tool-tab::before, .refresh::before, .update::before, .theme::before, .clear-filter::before {
   content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: max(100%, var(--tap)); height: max(100%, var(--tap));
 }
@@ -172,6 +172,18 @@ header {
 .dot.on { background: var(--tone-done); box-shadow: 0 0 8px color-mix(in oklab, var(--tone-done) var(--halo), transparent); animation: none; }
 .stamp { margin-left: -4px; }
 .stamp:has(#updated:empty) { display: none; }
+/* The theme: one button that steps through system, light and dark, and draws the one chosen. */
+.theme {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; margin: 0 -6px 0 -2px;
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--ink-2); cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.theme svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.theme g { display: none; }
+.theme .half { fill: currentColor; }
+:root[data-theme-choice="system"] .theme .i-system, :root[data-theme-choice="light"] .theme .i-light, :root[data-theme-choice="dark"] .theme .i-dark { display: inline; }
+.theme:active { color: var(--ink); background: var(--card-2); border-color: var(--line-2); }
+
 .tools { order: 4; display: flex; gap: 2px; padding-left: 12px; border-left: 1px solid var(--line); }
 .tool-tab {
   min-height: 34px; padding: 0 10px; border: 0; border-radius: 7px; background: none;
@@ -390,6 +402,7 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .brand:hover { background: var(--card); }
   .counter:not(:disabled):not(.active):not(.hot):hover { background: var(--card); color: var(--ink); }
   .refresh:hover, .update:hover { border-color: var(--ink-3); background: var(--card-2); }
+  .theme:hover { color: var(--ink); background: var(--card); border-color: var(--line-2); }
   .tool-tab:not(.active):hover { color: var(--ink); background: var(--card); }
   .clear-filter:hover { background: color-mix(in oklab, var(--sc) 22%, transparent); }
   .tile:hover { transform: translateY(-1px); border-color: color-mix(in oklab, var(--sc) 55%, var(--line-2)); }
@@ -424,6 +437,8 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .counter span { overflow: hidden; text-overflow: ellipsis; }
   .refresh { padding: 0 10px; }
   .refresh b, .stamp-label { display: none; }
+  .conn { gap: 8px; }
+  .theme { width: 28px; margin: 0 -4px; }
   .tools { order: 6; flex: 1 1 100%; padding: 6px 0 0; border-left: 0; border-top: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
   .col, .col.agents { padding: 14px 12px 6px; }
   .col.needs { padding-bottom: 24px; }

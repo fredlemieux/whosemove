@@ -697,8 +697,23 @@ else connect();
 $("home").onclick = showDashboard;
 $("refresh").onclick = refreshNow;
 
-// The theme follows the system. applyTheme is in index.html, where it first runs before anything is drawn.
-matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyTheme);
+// ── theme: follows the system until this device picks one. applyTheme is in index.html, where it first runs before anything is drawn.
+const THEMES = { system: "follows the system", light: "light", dark: "dark" };
+function showTheme() {
+  const choice = applyTheme();
+  $("theme").setAttribute("aria-label", `Theme: ${choice}`);
+  $("theme").title = `Theme: ${THEMES[choice]}. Tap to change.`;
+  return choice;
+}
+$("theme").onclick = () => {
+  const order = Object.keys(THEMES);
+  const next = order[(order.indexOf(applyTheme()) + 1) % order.length];
+  if (next === "system") localStorage.removeItem("work-theme");
+  else localStorage.setItem("work-theme", next);
+  toast(`Theme: ${THEMES[showTheme()]}`);
+};
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", showTheme);
+showTheme();
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && ((state = s), render()));
