@@ -42,6 +42,7 @@ async function open(canRefresh: boolean) {
     go: async () => ({ ok: false, error: "unused" }),
     sessions: { adapter, ctx: { now: 0, env: {} }, label: "sessions (stub)" },
     openUrl: async () => {},
+    runOpen: async () => {},
     changed: () => {},
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),

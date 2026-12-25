@@ -113,13 +113,14 @@ async function open({ factories = [GRAPH, UNREAD], hash, pairingHash, readFails,
     go: async () => ({ ok: false, error: "unused" }),
     sessions: { adapter, ctx: { now: NOW, env: {} }, label: "sessions (stub)" },
     openUrl: async () => {},
+    runOpen: async () => {},
     changed: () => {},
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),
     ...(tool && {
       tools: {
         config: toolConfig,
-        list: () => [{ id: "review", name: "Review", show: "tab" as const, remote: false, up: true, links: { agent: false, worktree: false, ticket: false } }],
+        list: () => [{ id: "review", name: "Review", show: "tab" as const, remote: false, ownOpen: false, up: true, links: { agent: false, worktree: false, ticket: false } }],
       },
     }),
     refreshNow: async (feature) => {

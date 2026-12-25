@@ -39,6 +39,7 @@ beforeEach(() => {
     go: async (target, opts) => (calls.push(["go", target, opts]), { ok: true, dryRun: false, itemKey: "ABC-1", need: { kind: "ci", detail: "", priority: 1 }, action: "open-url" }),
     sessions: { adapter, ctx: { now: 0, env: {} }, label: "sessions (fake)" },
     openUrl: async (url) => void calls.push(["open", url]),
+    runOpen: async (line) => void calls.push(["run", line]),
     changed: () => {},
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),
@@ -338,6 +339,17 @@ describe("work serve API", () => {
 
       test("opens the page on this computer", () => {
         expect(calls).toEqual([["open", "http://localhost:4747/"]]);
+      });
+    });
+
+    describe("on the Mac, for a tool with its own open command", () => {
+      beforeEach(() => {
+        deps.tools!.config.wr!.open = "launch --at={url}";
+        return tool({ tool: "wr", onMac: true });
+      });
+
+      test("runs the command with the page, in place of opening a link", () => {
+        expect(calls).toEqual([["run", "launch --at='http://localhost:4747/'"]]);
       });
     });
 

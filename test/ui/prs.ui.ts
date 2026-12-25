@@ -70,6 +70,7 @@ async function open(s: Setup) {
     go: async (target, opts) => (calls.push(["go", target, opts]), { ok: true, dryRun: false, itemKey: "x", need: { kind: "ci", detail: "", priority: 1 }, action: "open-url" }),
     sessions: { adapter, ctx: { now: NOW, env: {} }, label: "sessions (stub)" },
     openUrl: async (url) => void calls.push(["open", url]),
+    runOpen: async (line) => void calls.push(["run", line]),
     changed: () => {},
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),

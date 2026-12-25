@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { runGo } from "../actions";
 import { openLink } from "../adapters/browser";
-import { run } from "../adapters/exec";
+import { launch, run } from "../adapters/exec";
 import type { PortName } from "../adapters/types";
 import { assemble, collectInputs, EVERYTHING, type Inputs, PORTS_ONLY, type ReadScope, readsEveryPort, wire } from "../collect";
 import { mergeBlocker } from "../engine";
@@ -219,6 +219,8 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
       }
     },
     openUrl: async (url: string) => (await openLink(url)).note,
+    // A command that never exits would leave the dashboard's request hanging, so it is given ten seconds.
+    runOpen: (line: string) => launch(line, 10_000),
     changed: () => setTimeout(() => refresh(only("sessions")), 1_000),
     // A feature's own read error is what the caller needs, rather than the stale snapshot's time.
     refreshNow: async (feature?: string) => {
