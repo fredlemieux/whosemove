@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { Locator } from "playwright";
 import {
-  address, BODY, CHECKOUT_HASH, classes, crumb, focused, IPAD_SIDE, node, nodesWith, open, openedOnMac, openedTabs, page, scale, served, update, world,
+  address, BODY, CHECKOUT_HASH, classes, crumb, focused, IPAD_SIDE, node, nodesWith, open, openedOnMac, openedTabs, page, ranOnMac, scale, served, update, world,
 } from "./gods-eye.harness";
 
 const PR_12 = "https://code.test/acme/app/pull/12";
@@ -575,6 +575,23 @@ describe("the Great Scott handoff", () => {
       test("opens the tool's page for this factory and ticket", async () => {
         expect(await openedTabs()).toEqual(["http://127.0.0.1:4777/#run=Checkout%20v2&ticket=CHK-2"]);
       });
+    });
+  });
+
+  describe("with a tool opened by its own command", () => {
+    beforeEach(async () => {
+      await open({ tool: "own-open" });
+      await openTicketView("CHK-2");
+      await ticketView().locator(".ge-handoff-open").click();
+      await page.waitForFunction(() => document.getElementById("toast")?.textContent?.includes("Great Scott"));
+    });
+
+    test("asks the server to run the tool's command with the ticket's page", () => {
+      expect(ranOnMac).toEqual(["launch 'http://127.0.0.1:4777/#run=Checkout%20v2&ticket=CHK-2'"]);
+    });
+
+    test("opens no browser tab", async () => {
+      expect(await openedTabs()).toEqual([]);
     });
   });
 

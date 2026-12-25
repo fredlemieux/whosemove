@@ -168,7 +168,8 @@ const upTools = (link) => (state?.tools ?? []).filter((t) => t.up && (!link || t
 async function openTool(t, target = {}) {
   const r = await api("/api/tool", { tool: t.id, ...target });
   if (!r.ok) return toast(r.error, true);
-  const src = LOCAL ? r.url : r.proxied;
+  // A tool with its own open command is opened by the server when this page is on that computer.
+  const src = LOCAL ? (t.ownOpen ? undefined : r.url) : r.proxied;
   if (!src) {
     const m = await api("/api/tool", { tool: t.id, ...target, onMac: true });
     return toast(m.ok ? m.note || `Opened ${t.name} on your Mac` : m.error, !m.ok);
@@ -857,7 +858,7 @@ function renderFactory() {
   if (eye) {
     // It keeps what it has drawn and changes only what this update changed, so it is handed the view, not rebuilt.
     return eye.render(view, f, {
-      ticket: route.ticket, reading: reading.has(f.name), error: readErrors.get(f.name), tools: upTools("ticket").map(({ id, name, show }) => ({ id, name, show })),
+      ticket: route.ticket, reading: reading.has(f.name), error: readErrors.get(f.name), tools: upTools("ticket").map(({ id, name, show, ownOpen }) => ({ id, name, show, ownOpen })),
       labels: { LINE_STATES, LINE_LABEL, MOVE_WHO }, factoryHash, navigate, openPr, openAgent, openTool, toast,
     });
   }

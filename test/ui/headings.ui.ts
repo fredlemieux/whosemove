@@ -64,6 +64,7 @@ async function open(s: { prs?: PullRequest[]; sessions?: Session[] }) {
     go: async () => ({ ok: false, error: "unused" }),
     sessions: { adapter, ctx: { now: NOW, env: {} }, label: "sessions (stub)" },
     openUrl: async () => {},
+    runOpen: async () => {},
     changed: () => {},
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),

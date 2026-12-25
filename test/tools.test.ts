@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { agentLink, checkTools, parseTools, projectDir, proxiedPath, proxyTool, ticketLink, toolInfo, toolKey, worktreeLink, type ToolsConfig } from "../src/serve/tools";
+import { agentLink, checkTools, openCommand, parseTools, projectDir, proxiedPath, proxyTool, ticketLink, toolInfo, toolKey, worktreeLink, type ToolsConfig } from "../src/serve/tools";
 
 const TOKEN = "t0ken-for-tests";
 
@@ -44,6 +44,32 @@ describe("parseTools", () => {
     test("is refused when it isn't a string", () => {
       expect(() => parseTools({ gs: { url: "http://127.0.0.1:4777", links: { ticket: 7 } } })).toThrow("tools.gs.links.ticket must be a string");
     });
+  });
+
+  describe("with an open command", () => {
+    test("keeps the command", () => {
+      expect(parseTools({ wr: { url: "http://localhost:4747", open: "launch {url}" } }).wr!.open).toBe("launch {url}");
+    });
+
+    test("refuses a command with no {url} in it", () => {
+      expect(() => parseTools({ wr: { url: "http://localhost:4747", open: "launch" } })).toThrow("must be a command with {url} in it");
+    });
+
+    test("refuses it on a tool shown as a tab", () => {
+      expect(() => parseTools({ wr: { url: "http://localhost:4747", show: "tab", open: "launch {url}" } })).toThrow('only works with show "button"');
+    });
+  });
+});
+
+describe("openCommand", () => {
+  test("fills the page to open, quoted for the shell", () => {
+    expect(openCommand({ url: "http://localhost:4747", open: "launch --at={url}" }, "http://localhost:4747/#/it's")).toBe(
+      `launch --at='http://localhost:4747/#/it'\\''s'`,
+    );
+  });
+
+  test("has nothing for a tool without an open command", () => {
+    expect(openCommand({ url: "http://localhost:4747" }, "http://localhost:4747/")).toBeUndefined();
   });
 });
 
@@ -126,8 +152,12 @@ describe("checkTools", () => {
 describe("toolInfo", () => {
   test("tells the page which links a tool has, not the links themselves", () => {
     expect(toolInfo({ gs: { url: "http://t", show: "tab", links: { agent: "/#/{sessionId}" } } }, { gs: true })).toEqual([
-      { id: "gs", name: "gs", show: "tab", remote: false, up: true, links: { agent: true, worktree: false, ticket: false } },
+      { id: "gs", name: "gs", show: "tab", remote: false, ownOpen: false, up: true, links: { agent: true, worktree: false, ticket: false } },
     ]);
+  });
+
+  test("tells the page a tool is opened by its own command, not the command", () => {
+    expect(toolInfo({ wr: { url: "http://t", open: "launch {url}" } }, { wr: true })[0]!.ownOpen).toBe(true);
   });
 });
 

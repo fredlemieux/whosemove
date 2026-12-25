@@ -119,6 +119,8 @@ Other web apps running on your computer, such as a session replayer or a diff re
 - **`"tab"`** puts the tool in the header. Tapping it shows the tool under whosemove's own header, so **whosemove** (top left, outlined while a tool is open) or any counter takes you straight back, and the tool stays loaded behind it.
 - **`"button"`** (the default) opens it in a browser tab of its own instead.
 
+**`open`** (for a `"button"` tool) is a shell command that opens the tool on your computer in place of a browser tab, for a tool you've installed as a web app. `{url}` is filled with the page to open, quoted, so don't put quotes around it yourself. The command has to return within ten seconds, as macOS `open` does. For a web app installed from Chrome on macOS: `"open": "open -na 'Google Chrome' --args --app-id=<the app's id> --app-launch-url-for-shortcuts-menu-item={url}"`, where the id is `CrAppModeShortcutID` in the app's `Info.plist` under `~/Applications/Chrome Apps.localized/`. On a phone or tablet a `remote` tool still opens there, through the pass-through.
+
 **`links`** put a chip on rows that takes you to the right page in the tool. The server builds each link from your config and what it collected, never from the request.
 
 | Link | Shown on | Placeholders |

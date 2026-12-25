@@ -1,4 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
+import { fillTemplate } from "../adapters/exec";
 import type { Session, Snapshot } from "../types";
 
 /**
@@ -19,6 +20,11 @@ export interface ToolConfig {
    */
   remote?: boolean;
   /**
+   * A shell command that opens it on this computer in place of a browser tab, e.g. one that launches it as an
+   * installed web app. {url} is filled with the page to open, quoted. For a "button" tool only.
+   */
+  open?: string;
+  /**
    * Where in it to go, appended to `url`. `agent`: {sessionId} {project} (Claude Code's folder name for the agent's
    * directory) {cwd}. `worktree`: {path} {pathHash} (first 12 hex digits of the path's SHA-1) {branch}. `ticket`: {feature}
    * (the factory's name) {key}.
@@ -34,6 +40,8 @@ export interface ToolInfo {
   name: string;
   show: "tab" | "button";
   remote: boolean;
+  /** Opened by its own command on this computer, so the page asks the server rather than opening a tab. */
+  ownOpen: boolean;
   up: boolean;
   links: { agent: boolean; worktree: boolean; ticket: boolean };
 }
@@ -56,6 +64,8 @@ export function parseTools(raw: unknown): ToolsConfig {
     if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error(`tools.${id}.url must be http or https`);
     if (t.show !== undefined && t.show !== "tab" && t.show !== "button") throw new Error(`tools.${id}.show must be "tab" or "button"`);
     if (t.remote !== undefined && typeof t.remote !== "boolean") throw new Error(`tools.${id}.remote must be true or false`);
+    if (t.open !== undefined && (typeof t.open !== "string" || !t.open.includes("{url}"))) throw new Error(`tools.${id}.open must be a command with {url} in it`);
+    if (t.open !== undefined && t.show === "tab") throw new Error(`tools.${id}.open only works with show "button": a tab is shown inside the dashboard`);
     for (const k of ["agent", "worktree", "ticket"] as const) {
       const l = t.links?.[k];
       if (l !== undefined && typeof l !== "string") throw new Error(`tools.${id}.links.${k} must be a string`);
@@ -64,6 +74,9 @@ export function parseTools(raw: unknown): ToolsConfig {
   }
   return out;
 }
+
+/** The command line that opens a page of a tool with its own `open` command, or nothing for a tool without one. */
+export const openCommand = (tool: ToolConfig, url: string) => (tool.open ? fillTemplate(tool.open, { url }) : undefined);
 
 /** Claude Code's folder name in ~/.claude/projects for a directory: every character but letters and digits becomes "-". */
 export const projectDir = (cwd: string) => cwd.replace(/[^A-Za-z0-9]/g, "-");
@@ -127,6 +140,7 @@ export function toolInfo(tools: ToolsConfig, up: Record<string, boolean>): ToolI
     name: t.name ?? id,
     show: t.show ?? "button",
     remote: !!t.remote,
+    ownOpen: !!t.open,
     up: !!up[id],
     links: { agent: !!t.links?.agent, worktree: !!t.links?.worktree, ticket: !!t.links?.ticket },
   }));
