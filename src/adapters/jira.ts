@@ -166,7 +166,7 @@ async function searchAll(base: string, headers: Record<string, string>, jql: str
 }
 
 /** Runs `fn` on every item, at most `limit` at a time, keeping their order. */
-async function mapAtMost<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+export async function mapAtMost<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
   const worker = async () => {
