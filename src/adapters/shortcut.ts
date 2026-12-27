@@ -1,6 +1,6 @@
 import type { FeatureGraph, FeatureTicket, Ticket } from "../types";
 import { envVar } from "./env";
-import { mapAtMost } from "./jira";
+import { mapAtMost } from "./at-most";
 import type { AdapterContext, AdapterOptions, TicketSource } from "./types";
 
 const API = "https://api.app.shortcut.com/api/v3";
@@ -14,13 +14,25 @@ const CATEGORIES: Record<string, string> = { backlog: "new", unstarted: "new", s
 /** A story's key: what Shortcut's GitHub integration finds in a branch name, e.g. sc-123/add-login. */
 export const storyKey = (id: number) => `sc-${id}`;
 
+/** The fields of a Shortcut story this adapter reads. */
+export interface Story {
+  id: number;
+  name?: string;
+  app_url?: string;
+  workflow_state_id?: number;
+  epic_id?: number | null;
+  estimate?: number | null;
+  archived?: boolean;
+  story_links?: { verb: string; subject_id: number; object_id: number }[];
+}
+
 export interface State {
   name: string;
   category: string;
 }
 
 /** Every workflow state, by id, from GET /workflows. */
-export function workflowStates(workflows: any[]): Map<number, State> {
+export function workflowStates(workflows: { states?: { id: number; name?: string; type: string }[] }[]): Map<number, State> {
   const states = new Map<number, State>();
   for (const w of workflows ?? []) {
     for (const s of w.states ?? []) states.set(s.id, { name: s.name ?? "", category: CATEGORIES[s.type] ?? "" });
@@ -29,8 +41,8 @@ export function workflowStates(workflows: any[]): Map<number, State> {
 }
 
 /** One story as a ticket: its state's name as the status, and the state's type as the category. */
-export function mapStory(story: any, states: Map<number, State>): Ticket {
-  const state = states.get(story.workflow_state_id);
+function mapStory(story: Story, states: Map<number, State>): Ticket {
+  const state = story.workflow_state_id === undefined ? undefined : states.get(story.workflow_state_id);
   return {
     key: storyKey(story.id),
     title: story.name ?? "",
@@ -40,14 +52,15 @@ export function mapStory(story: any, states: Map<number, State>): Ticket {
   };
 }
 
-const blockLinks = (story: any): { subject_id: number; object_id: number }[] =>
-  (story.story_links ?? []).filter((l: any) => l.verb === BLOCKS);
+const blockLinks = (story: Story) => (story.story_links ?? []).filter((l) => l.verb === BLOCKS);
 
-/** The ids of blockers that the feature's own stories have, but that aren't among them. */
-export function outsideBlockerIds(stories: any[]): number[] {
+/** The ids of the blockers of the feature's stories that aren't archived, when the feature didn't select them. */
+export function outsideBlockerIds(stories: Story[]): number[] {
   const own = new Set(stories.map((s) => s.id));
   const ids = new Set<number>();
-  for (const s of stories) for (const l of blockLinks(s)) if (own.has(l.object_id) && !own.has(l.subject_id)) ids.add(l.subject_id);
+  for (const s of stories.filter((x) => !x.archived)) {
+    for (const l of blockLinks(s)) if (own.has(l.object_id) && !own.has(l.subject_id)) ids.add(l.subject_id);
+  }
   return [...ids];
 }
 
@@ -57,13 +70,13 @@ export function outsideBlockerIds(stories: any[]): number[] {
  * back as an outside ticket, from `outside`, the blockers read on their own.
  */
 export function mapStories(
-  stories: any[],
-  opts: { states: Map<number, State>; epics: Map<number, string>; outside?: any[] },
+  stories: Story[],
+  opts: { states: Map<number, State>; epics: Map<number, string>; outside?: Story[] },
 ): Omit<FeatureGraph, "name"> {
   const archived = new Set([...stories, ...(opts.outside ?? [])].filter((s) => s.archived).map((s) => s.id));
   const own = stories.filter((s) => !archived.has(s.id));
   const tickets: FeatureTicket[] = own.map((s) => {
-    const group = opts.epics.get(s.epic_id);
+    const group = s.epic_id == null ? undefined : opts.epics.get(s.epic_id);
     return {
       ...mapStory(s, opts.states),
       ...(group && { group }),
@@ -101,7 +114,7 @@ function selection(opts: AdapterOptions): Selection {
 
 /** The selected epics' names by id: an objective's come with its epic list; listed epics are read one by one. */
 async function epicNames(token: string, picked: Selection): Promise<Map<number, string>> {
-  const epics: any[] = "objective" in picked
+  const epics: { id: number; name?: string }[] = "objective" in picked
     ? await get(token, `objectives/${picked.objective}/epics`)
     : await mapAtMost(picked.epics, READS_AT_ONCE, (id) => get(token, `epics/${id}`));
   return new Map(epics.map((e) => [e.id, e.name ?? `Epic ${e.id}`]));
@@ -110,30 +123,29 @@ async function epicNames(token: string, picked: Selection): Promise<Map<number, 
 /** Every story of the selected epics, with the workflow states and epic names to map them. */
 async function readSelection(token: string, picked: Selection) {
   const [workflows, epics] = await Promise.all([get(token, "workflows"), epicNames(token, picked)]);
-  const perEpic = await mapAtMost([...epics.keys()], READS_AT_ONCE, (id) => get(token, `epics/${id}/stories`));
+  const perEpic: Story[][] = await mapAtMost([...epics.keys()], READS_AT_ONCE, (id) => get(token, `epics/${id}/stories`));
   return { stories: perEpic.flat(), states: workflowStates(workflows), epics };
 }
 
 /**
  * `shortcut` adapter, Shortcut's REST API v3 with an API token. It only reads.
  * Options: objective (an objective's id: every story in its epics) or epics (a list of epic ids), envFile, and
- * env: { token } to rename the variable (default SHORTCUT_API_TOKEN). A story's key is sc-<id>.
+ * env: { token } to rename the variable (default SHORTCUT_API_TOKEN). A story's key is sc-<id>. It only feeds factories:
+ * as the tickets port, which lists tickets assigned to you, it refuses.
  */
 export function shortcutAdapter(opts: AdapterOptions): TicketSource {
   const token = (ctx: AdapterContext) => envVar(opts, ctx.env, "token", "SHORTCUT_API_TOKEN");
   return {
-    async collect(ctx) {
-      const { stories, states } = await readSelection(token(ctx), selection(opts));
-      return stories.filter((s) => !s.archived).map((s) => mapStory(s, states));
+    async collect() {
+      throw new Error(`the shortcut adapter only reads factories (under "features"), not the tickets assigned to you`);
     },
     async features(ctx) {
       const picked = selection(opts);
       const t = token(ctx);
       const { stories, states, epics } = await readSelection(t, picked);
-      const live = stories.filter((s) => !s.archived);
       // A blocker that can't be read only loses its status and title, not the feature: whosemove stands in for it.
-      const outside = await mapAtMost(outsideBlockerIds(live), READS_AT_ONCE, (id) => get(t, `stories/${id}`).catch(() => null));
-      return mapStories(stories, { states, epics, outside: outside.filter(Boolean) });
+      const outside = await mapAtMost(outsideBlockerIds(stories), READS_AT_ONCE, (id) => get(t, `stories/${id}`).catch(() => null));
+      return mapStories(stories, { states, epics, outside: outside.filter((s): s is Story => s !== null) });
     },
   };
 }

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { mapStories, outsideBlockerIds, shortcutAdapter, workflowStates, type State } from "../src/adapters/shortcut";
+import { parseConfig } from "../src/config";
 import { keyFor } from "../src/engine";
 import type { FeatureGraph, FeatureTicket } from "../src/types";
 
@@ -139,9 +141,28 @@ describe("mapStories", () => {
   });
 });
 
+describe("mapStories with an archived outside blocker", () => {
+  let graph: Omit<FeatureGraph, "name">;
+  beforeEach(() => {
+    graph = mapStories([STORIES[1]!], { states: workflowStates(WORKFLOWS), epics: EPICS, outside: [{ ...OUTSIDE, archived: true }] });
+  });
+
+  test("leaves the blocker out", () => {
+    expect(graph.tickets.some((t) => t.key === "sc-900")).toBe(false);
+  });
+
+  test("leaves its link out", () => {
+    expect(graph.links.some((l) => l.blocker === "sc-900")).toBe(false);
+  });
+});
+
 describe("outsideBlockerIds", () => {
-  test("lists blockers that aren't among the stories, once each", () => {
-    expect(outsideBlockerIds(STORIES.filter((s) => !s.archived))).toEqual([900, 103]);
+  test("lists the blockers the stories didn't include, once each", () => {
+    expect(outsideBlockerIds(STORIES)).toEqual([900]);
+  });
+
+  test("ignores the blockers of an archived story", () => {
+    expect(outsideBlockerIds([story(1, { archived: true, story_links: [blocks(800, 1)] })])).toEqual([]);
   });
 });
 
@@ -167,7 +188,6 @@ describe("shortcut adapter reading a feature", () => {
       if (path === "epics/21/stories") return Response.json(STORIES.filter((s) => s.epic_id === 21));
       if (path === "epics/22/stories") return Response.json(STORIES.filter((s) => s.epic_id === 22));
       if (path === "stories/900") return outsideRefused ? new Response("not found", { status: 404 }) : Response.json(OUTSIDE);
-      if (path === "stories/103") return Response.json(STORIES[2]);
       return new Response("not found", { status: 404 });
     }) as unknown as typeof fetch;
   });
@@ -269,30 +289,21 @@ describe("shortcut adapter reading a feature", () => {
 });
 
 describe("shortcut adapter as the tickets port", () => {
-  const realFetch = globalThis.fetch;
-  beforeEach(() => {
-    globalThis.fetch = (async (input: string) => {
-      const path = new URL(input).pathname.replace("/api/v3/", "");
-      if (path === "workflows") return Response.json(WORKFLOWS);
-      if (path === "epics/22") return Response.json({ id: 22, name: "Wiring" });
-      if (path === "epics/22/stories") return Response.json([STORIES[1], story(105, { epic_id: 22, archived: true })]);
-      return new Response("not found", { status: 404 });
-    }) as unknown as typeof fetch;
-  });
-
-  afterEach(() => {
-    globalThis.fetch = realFetch;
-  });
-
-  test("collects the selected stories that aren't archived", async () => {
-    const tickets = await shortcutAdapter({ adapter: "shortcut", epics: [22] }).collect({ now: 0, env: { SHORTCUT_API_TOKEN: "t" } });
-    expect(tickets.map((t) => t.key)).toEqual(["sc-102"]);
+  test("refuses, saying it only reads factories", async () => {
+    const a = shortcutAdapter({ adapter: "shortcut", epics: [22] });
+    await expect(a.collect({ now: 0, env: { SHORTCUT_API_TOKEN: "t" } })).rejects.toThrow("only reads factories");
   });
 });
 
 describe("keyPattern for Shortcut branches", () => {
-  const DEFAULT = /^(?:[\w-]+\/)?([A-Z][A-Z0-9]+-\d+)/;
-  const WITH_SHORTCUT = /^(?:[\w-]+\/)?([A-Z][A-Z0-9]+-\d+|sc-\d+)/;
+  let DEFAULT: RegExp;
+  let WITH_SHORTCUT: RegExp;
+  beforeEach(() => {
+    DEFAULT = new RegExp(parseConfig({}).keyPattern);
+    // The pattern the shortcut docs tell you to paste into config.json, read from the docs themselves.
+    const documented = readFileSync(new URL("../docs/ADAPTERS.md", import.meta.url), "utf-8").match(/"keyPattern": ("[^`]+")/);
+    WITH_SHORTCUT = new RegExp(JSON.parse(documented![1]!));
+  });
 
   describe("the default pattern", () => {
     test("leaves an sc- branch ad hoc", () => {
