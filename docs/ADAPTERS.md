@@ -6,7 +6,7 @@
 |------|------------------|-------------------|
 | `worktrees` | local branches you are working on | `git`, `command` |
 | `codeHost` | your open PRs and reviews requested from you | `github`, `command`, `none` |
-| `tickets` | tickets assigned to you | `jira`, `command`, `none` |
+| `tickets` | tickets assigned to you | `jira`, `shortcut`, `command`, `none` |
 | `sessions` | coding-agent sessions and whether they wait on you | `cmux`, `claude-hook`, `command`, `none` |
 
 A failing adapter never stops the others: its error is shown under the list and the rest still works.
@@ -238,6 +238,27 @@ It only reads. It takes the tickets the factory's `jql` finds, and their "is blo
 
 - **A blocker outside the query** is shown as outside the feature.
 - **`linkType`** (default `"Blocks"`) names the link type that means "blocks".
+
+### `shortcut`
+
+It only reads, through Shortcut's REST API with an [API token](https://app.shortcut.com/settings/account/api-tokens) in `SHORTCUT_API_TOKEN` (rename it with `env: { token }`). It takes every story in the epics of an `objective`, or in a list of `epics`:
+
+```json
+{ "name": "Paragon", "adapter": "shortcut", "objective": 1234, "envFile": "~/.secrets/work.env" }
+```
+
+| A ticket's | Comes from |
+|---|---|
+| key | `sc-<story id>` |
+| status | its workflow state's name |
+| done | a workflow state of type done; a started state, however late, isn't |
+| group | its epic |
+| size | its estimate |
+
+- **Links** are its "blocks" relationships. A blocker outside the selection is shown as outside the feature.
+- **Archived stories** are left out, with their links.
+- **As the `tickets` port** it takes the same options and lists the same stories.
+- **Branches** must carry the key, as Shortcut's GitHub integration expects (`sc-123/add-login`). The default `keyPattern` only knows Jira-style keys, so add `sc-<id>` to yours: `"keyPattern": "^(?:[\\w-]+/)?([A-Z][A-Z0-9]+-\\d+|sc-\\d+)"`.
 
 ### `command`
 
