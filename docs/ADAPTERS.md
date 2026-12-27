@@ -6,7 +6,7 @@
 |------|------------------|-------------------|
 | `worktrees` | local branches you are working on | `git`, `command` |
 | `codeHost` | your open PRs and reviews requested from you | `github`, `command`, `none` |
-| `tickets` | tickets assigned to you | `jira`, `shortcut`, `command`, `none` |
+| `tickets` | tickets assigned to you | `jira`, `command`, `none` |
 | `sessions` | coding-agent sessions and whether they wait on you | `cmux`, `claude-hook`, `command`, `none` |
 
 A failing adapter never stops the others: its error is shown under the list and the rest still works.
@@ -257,7 +257,7 @@ It only reads, through Shortcut's REST API with an [API token](https://app.short
 
 - **Links** are its "blocks" relationships. A blocker outside the selection is shown as outside the feature.
 - **Archived stories** are left out, with their links.
-- **As the `tickets` port** it takes the same options and lists the same stories.
+- **It only feeds factories.** As the `tickets` port it refuses.
 - **Branches** must carry the key, as Shortcut's GitHub integration expects (`sc-123/add-login`). The default `keyPattern` only knows Jira-style keys, so add `sc-<id>` to yours: `"keyPattern": "^(?:[\\w-]+/)?([A-Z][A-Z0-9]+-\\d+|sc-\\d+)"`.
 
 ### `command`

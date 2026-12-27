@@ -222,7 +222,7 @@ The full list of safeguards is in the [dashboard guide](docs/DASHBOARD.md#securi
 
 ## Factories: a feature, laid out
 
-A **factory** is a feature whose tickets whosemove lays out in waves, showing who holds each next step. Point it at a Jira query, a Shortcut objective (or any source, through a `command` adapter):
+A **factory** is a feature whose tickets whosemove lays out in waves, showing who holds each next step. Point it at a Jira query, a Shortcut objective, or any other source through a `command` adapter:
 
 ```json
 "features": [
@@ -302,7 +302,7 @@ Placeholders, checkout details and the config check are all in the [agents guide
 |------|------------------|-------------------|
 | `worktrees` | local branches you are working on | `git`, `command` |
 | `codeHost` | your open PRs and reviews requested from you | `github`, `command`, `none` |
-| `tickets` | tickets assigned to you | `jira`, `shortcut`, `command`, `none` |
+| `tickets` | tickets assigned to you | `jira`, `command`, `none` |
 | `sessions` | coding-agent sessions and whether they wait on you | `cmux`, `claude-hook`, `command`, `none` |
 
 A failing adapter never stops the others: its error is shown under the list and the rest still works.
