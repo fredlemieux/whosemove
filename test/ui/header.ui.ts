@@ -20,6 +20,10 @@ const PHONE = 390;
 const ROOMY = 2400;
 /** Two things are on one line when their middles are this close, in px. */
 const SAME_LINE = 6;
+/** Two things are next to each other when the gap between them is under this, in px: the header's widest gap is 14. */
+const NEXT_TO = 25;
+/** The header's padding, less what the theme button's hit area reaches into it, is under this, in px. */
+const EDGE = 21;
 
 const pr = (number: number, over: Partial<PullRequest> = {}): PullRequest => ({
   repo: "acme/app", number, title: `PR ${number}`, url: `https://code.test/acme/app/pull/${number}`, branch: `ABC-${number}-thing`, base: "main",
@@ -103,12 +107,13 @@ async function resize(width: number) {
 
 /** Narrows the window a step at a time until the page says it has `reached` a layout, as dragging its edge would. */
 async function narrowUntil(reached: () => boolean) {
-  for (let width = ROOMY; width > PHONE; width -= 60) {
+  for (let width = ROOMY; width > PHONE; width -= NARROWING_STEP) {
     await resize(width);
     if (await page.evaluate(reached)) return;
   }
   throw new Error("the window got down to a phone's width and the header never changed");
 }
+const NARROWING_STEP = 60;
 /** Long enough to drag the window all the way down on a busy machine. */
 const DRAG_TIMEOUT = 60_000;
 
@@ -148,7 +153,7 @@ describe("the header", () => {
 
       describe("the connection controls", () => {
         test("end at the right edge", async () => {
-          expect(width - (await right(page.locator("#theme")))).toBeWithin(0, 21);
+          expect(width - (await right(page.locator("#theme")))).toBeWithin(0, EDGE);
         });
 
         test("keep Refresh on the name's line", async () => {
@@ -186,7 +191,7 @@ describe("the header", () => {
         });
 
         test("come straight after the view switch", async () => {
-          expect((await left(tool("Great Scott"))) - (await right(page.locator("#mode-factory")))).toBeWithin(1, 25);
+          expect((await left(tool("Great Scott"))) - (await right(page.locator("#mode-factory")))).toBeWithin(1, NEXT_TO);
         });
 
         test("stay inside the window", async () => {
@@ -219,7 +224,7 @@ describe("the header", () => {
     });
 
     test("starts beside the name", async () => {
-      expect((await left(page.locator(".nav"))) - (await right(name()))).toBeWithin(0, 25);
+      expect((await left(page.locator(".nav"))) - (await right(name()))).toBeWithin(0, NEXT_TO);
     });
 
     test("is on the name's line", async () => {
@@ -270,7 +275,7 @@ describe("the header", () => {
     beforeEach(() => open(PHONE));
 
     test("puts the navigation on a line of its own under the name", async () => {
-      expect(await left(page.locator(".nav"))).toBeLessThan(await right(name()));
+      expect((await box(page.locator(".nav"))).y).toBeGreaterThanOrEqual((await box(name())).y + (await box(name())).height);
     });
 
     test("puts the counters under the navigation", async () => {
@@ -354,6 +359,26 @@ describe("the header", () => {
 
       test("keeps the navigation on the name's line", async () => {
         expect(await sameLine(page.locator(".nav"), name())).toBe(true);
+      });
+    });
+
+    describe("until the full labels only just fit, when another control then appears", () => {
+      beforeEach(async () => {
+        await narrowUntil(longLabelGone);
+        await resize(page.viewportSize()!.width + NARROWING_STEP);
+        await page.locator("#update").evaluate((b) => {
+          b.textContent = "⬆ Restart work serve";
+          (b as HTMLElement).hidden = false;
+        });
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      }, DRAG_TIMEOUT);
+
+      test("shortens the counters' labels to make room for it", async () => {
+        expect(await said(counter("Agents waiting"))).toBe("1 Waiting");
+      });
+
+      test("doesn't overflow the page sideways", async () => {
+        expect(await overflow()).toBe(0);
       });
     });
 

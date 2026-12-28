@@ -677,12 +677,13 @@ function fitHeader() {
   const edge = () => header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
   for (const fit of PHONE.matches ? ["stack"] : HEADER_FITS) {
     header.dataset.fit = fit;
-    if (controls.getBoundingClientRect().right <= edge() + 0.5) break;
+    if (controls.getBoundingClientRect().right <= edge() + SUBPIXEL) break;
   }
 }
-// The window resized, or something in the controls came or went between renders (the screen-on sun, for one).
-const headerResized = new ResizeObserver(fitHeader);
-for (const part of ["header", ".conn"]) headerResized.observe(document.querySelector(part));
+const SUBPIXEL = 0.5; // a zoomed page measures in fractions of a px
+// Something in the controls came or went between renders (the screen-on sun, for one). On the next frame, since
+// fitting changes the size being watched.
+new ResizeObserver(() => requestAnimationFrame(fitHeader)).observe(document.querySelector(".conn"));
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -1057,6 +1058,7 @@ window.addEventListener("hashchange", applyRoute); // a link, a typed address, B
 WIDE.addEventListener("change", () => render()); // turned, or resized across where the picture stops fitting
 window.addEventListener("godseye", () => render()); // factory.js is a module: it can arrive after the first state
 $("refresh").onclick = refreshNow;
+window.addEventListener("resize", fitHeader);
 
 // ── theme: follows the system until this device picks one. applyTheme is in index.html, where it first runs before anything is drawn.
 const THEMES = ["system", "light", "dark"]; // the order the button steps through
