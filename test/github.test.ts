@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { ciState, decisionOf, mergeAsync, needsRuns, rerunFailed, retarget, toPr, withRuns } from "../src/adapters/github";
 import type { PullRequest } from "../src/types";
 
@@ -317,6 +317,10 @@ describe("needsRuns", () => {
     test("isn't needed when the rollup is green", () => {
       expect(needsRuns({ state: "SUCCESS", contexts: { nodes: [build, build] } }, [])).toBe(false);
     });
+
+    test("isn't needed when GitHub returned only some of the runs", () => {
+      expect(needsRuns({ state: "FAILURE", contexts: { totalCount: 150, nodes: [build, { ...build, conclusion: "FAILURE" }] } }, [])).toBe(false);
+    });
   });
 
   describe("with no CI at all", () => {
@@ -361,10 +365,55 @@ describe("withRuns", () => {
   });
 
   describe("when the query fails", () => {
-    test("keeps the rollup already read", async () => {
-      const before = pr.commits.nodes[0].commit.statusCheckRollup;
-      await withRuns([pr], [], async () => { throw new Error("gh exited 1"); });
-      expect(pr.commits.nodes[0].commit.statusCheckRollup).toBe(before);
+    const fail = async (): Promise<string> => { throw new Error("gh exited 1"); };
+    const gate = { name: "Approval Gate", status: "COMPLETED", conclusion: "FAILURE" };
+    const push = { name: "build", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-12-28T21:35:00Z" };
+    const pull = { ...push, conclusion: "SUCCESS", startedAt: "2026-12-28T21:36:00Z" };
+    let error: typeof console.error;
+
+    beforeEach(() => {
+      error = console.error;
+      console.error = () => {};
+    });
+
+    afterEach(() => {
+      console.error = error;
+    });
+
+    test("keeps GitHub's rollup state", async () => {
+      await withRuns([pr], [], fail);
+      expect(pr.commits.nodes[0].commit.statusCheckRollup).toEqual({ state: "FAILURE" });
+    });
+
+    test("keeps the PR red when same-named runs can't be told apart", async () => {
+      pr.commits.nodes[0].commit.statusCheckRollup = { state: "FAILURE", contexts: { nodes: [gate, push, pull] } };
+      await withRuns([pr], ["Approval Gate"], fail);
+      expect(ciState(pr.commits.nodes[0].commit.statusCheckRollup, ["Approval Gate"])).toBe("FAILURE");
+    });
+
+    test("says so", async () => {
+      const said: string[] = [];
+      console.error = (m: string) => said.push(m);
+      await withRuns([pr], [], fail);
+      expect(said[0]).toContain("couldn't read check runs");
+    });
+  });
+
+  describe("with several PRs, of which one needs its runs", () => {
+    let green: any;
+
+    beforeEach(() => {
+      green = { commits: { nodes: [{ commit: { id: "C_2", statusCheckRollup: { state: "SUCCESS" } } }] } };
+    });
+
+    test("asks only for that commit", async () => {
+      await withRuns([green, pr], [], answer([{ id: "C_1", statusCheckRollup: fresh }]));
+      expect(asked[0]).toContain('nodes(ids:["C_1"])');
+    });
+
+    test("gives the rollup to the commit it belongs to", async () => {
+      await withRuns([green, pr], [], answer([{ id: "C_1", statusCheckRollup: fresh }]));
+      expect(green.commits.nodes[0].commit.statusCheckRollup).toEqual({ state: "SUCCESS" });
     });
   });
 

@@ -75,20 +75,22 @@ export function ciState(rollup: any, ignore: string[]): CiState {
 
 /**
  * Whether a commit's CI state needs each run's workflow and event. Only a red rollup can be stale, as GitHub's rollup
- * counts older runs too: without each check's result, any red one; with them, one where a counted check name is seen
- * twice, a rerun or two workflows' jobs of the same name, and one of those runs isn't green. When they all are, how
- * they are grouped can't change the state.
+ * counts older runs too. Without each check's result, every red rollup needs them. With them, a red rollup needs them
+ * when a counted check name is seen twice and one of its runs isn't green: if they all are, grouping can't change the
+ * state. A commit with more than 100 runs keeps GitHub's rollup state, so it needs nothing.
  */
 export function needsRuns(rollup: any, ignore: string[]): boolean {
   if (!rollup || !["FAILURE", "ERROR"].includes(rollup.state)) return false;
   if (!rollup.contexts) return true;
+  if (rollup.contexts.totalCount > rollup.contexts.nodes.length) return false;
   const runs = (rollup.contexts.nodes as any[]).filter((c) => c.context === undefined && !ignore.includes(c.name));
   return runs.some((c) => checkState(c) !== "SUCCESS" && runs.filter((r) => r.name === c.name).length > 1);
 }
 
 /**
- * Fills in each run's workflow and event on the head commits that need them, in one query. If that query fails, the
- * commits keep the rollup already read: a stale red is better than no PRs.
+ * Fills in each run's workflow and event on the head commits that need them, in one query, by replacing each such
+ * commit's statusCheckRollup in `prs`. If that query fails, those commits keep only GitHub's rollup state: a stale red
+ * is better than no PRs, and runs without their workflow can't be grouped safely.
  */
 export async function withRuns(prs: any[], ignore: string[], api: (query: string) => Promise<string>): Promise<void> {
   const heads = prs.map((n) => n.commits.nodes[0]?.commit).filter((c) => c?.id && needsRuns(c.statusCheckRollup, ignore));
@@ -97,7 +99,9 @@ export async function withRuns(prs: any[], ignore: string[], api: (query: string
   let found: any[];
   try {
     found = JSON.parse(await api(`query{nodes(ids:${ids}){... on Commit{id statusCheckRollup{state ${RUNS}}}}}`)).data.nodes;
-  } catch {
+  } catch (e) {
+    console.error(`work: couldn't read check runs, so CI shows GitHub's rollup: ${(e as Error).message}`);
+    for (const c of heads) c.statusCheckRollup = { state: c.statusCheckRollup.state };
     return;
   }
   const rollups = new Map(found.filter(Boolean).map((c) => [c.id, c.statusCheckRollup]));
