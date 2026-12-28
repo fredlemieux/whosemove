@@ -404,10 +404,11 @@ button.ge-wave { cursor: pointer; }
 .go-legend svg { display: block; overflow: visible; }
 /* a window wider than it is tall leaves margins either side of the chart: the key and the caption go there */
 @media (min-width: 1000px) and (min-aspect-ratio: 5/4) {
-  .go-legend { position: absolute; right: 16px; top: 14px; display: grid; gap: 7px; width: 178px; margin: 0; }
+  .go-legend { position: absolute; right: 16px; top: 14px; display: grid; gap: 7px; width: 178px; margin: 0; transition: opacity .2s; }
   .go-legend li { grid-template-columns: 26px 1fr; }
   .go-legend li:first-child { margin-bottom: 2px; }
   .ge-plate.paneled .go-legend { display: none; }
+  .go-scroll.zoomed ~ .go-legend { opacity: 0; } /* zoomed in, the chart needs the corner more than its key does */
   .go-caption { position: absolute; left: 16px; bottom: 12px; max-width: 190px; margin: 0; }
 }
 

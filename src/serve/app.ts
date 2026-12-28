@@ -61,6 +61,8 @@ export interface ServeDeps {
   tools?: { config: ToolsConfig; list(): ToolInfo[]; proxyOrigin?: string };
   /** Minutes without activity before a non-waiting agent folds into "quiet" (config serve.quietAfterMinutes). */
   quietAfterMinutes?: number;
+  /** Whether a factory's page offers the Orbit chart (config serve.orbit). */
+  orbit?: boolean;
   webDir: string;
   assetsDir: string;
   /** The page's files as read when the server started (see loadStatic), so page and API are always the same version. */
@@ -143,7 +145,7 @@ export function groupAgents(sessions: Session[], now = Date.now(), quietAfterMin
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "tools" | "quietAfterMinutes">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "tools" | "quietAfterMinutes" | "orbit">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   const quietAfterMinutes = deps.quietAfterMinutes ?? QUIET_AFTER_MINUTES;
@@ -151,6 +153,7 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
     snapshot,
     agents: groupAgents(snapshot.sessions, Date.now(), quietAfterMinutes),
     quietAfterMinutes,
+    orbit: deps.orbit ?? false,
     playbookKinds: deps.playbookKinds,
     can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr, refresh: !!deps.refreshNow },
     update: deps.update?.() ?? null,

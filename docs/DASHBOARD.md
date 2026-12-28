@@ -167,7 +167,7 @@ Opening a factory reads it straight away and shows the **god's-eye view**: the w
 | Click its **›** | opens the [ticket's view](#a-tickets-view) |
 | **Keys \| Titles** | switches the cards between keys alone and keys with titles (remembered on that device) |
 | **`/`** | searches by key or title; Enter jumps to the first match |
-| **God's-eye \| Orbit** | swaps the picture for [Orbit](#orbit), and nothing else: the tiles, the line, the selection and a ticket's view stay as they are (remembered on that device) |
+| **God's-eye \| Orbit** | there once `serve.orbit` is on: swaps the picture for [Orbit](#orbit), and nothing else: the tiles, the line, the selection and a ticket's view stay as they are (remembered on that device) |
 | A **bay** on the line, or a **wave's heading** | zooms to its tickets; Escape steps back out |
 
 **The line** under the picture has a bay for each station and one for tickets on hold.
@@ -187,6 +187,8 @@ A ticket's **›** opens its own view: its way down the line, what it needs and 
 </picture></p>
 
 ### Orbit
+
+Orbit is an Easter egg. It's off until `"serve": { "orbit": true }` is in the config, and then **God's-eye | Orbit** appears beside **Keys | Titles**.
 
 In **Orbit**, shipping is the sun. Wave 1 is the outermost ring and each later wave a ring closer in, so work falls inward as its blockers land. Each group has a sector of the chart, as wide as the group is crowded.
 
