@@ -611,7 +611,7 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .fact { text-align: left; }
   .fsum { grid-template-columns: minmax(0, 1fr); }
 }
-/* ── phone ── */
+/* ── phone (app.js's PHONE is this wide too: it gives the header its phone layout) ── */
 @media (max-width: 600px) {
   .col, .col.agents { padding: 14px 12px 6px; }
   .col.needs { padding-bottom: 24px; }

@@ -670,15 +670,19 @@ function renderMode() {
 // counters at zero; the counters on a row of their own; and, on a phone or when even that is too wide, the navigation
 // on a row of its own too, over the counters three to a row. style.css draws each from header[data-fit].
 const HEADER_FITS = ["full", "short", "tight", "rows", "stack"];
-const PHONE = matchMedia("(max-width: 600px)");
+const PHONE = matchMedia("(max-width: 600px)"); // style.css's phone block is this wide too
 function fitHeader() {
   const header = document.querySelector("header");
-  const overflows = () => header.lastElementChild.getBoundingClientRect().right > header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight) + 0.5;
+  const controls = header.querySelector(".conn"); // the last thing on the top row: a layout too wide pushes it past the edge
+  const edge = () => header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
   for (const fit of PHONE.matches ? ["stack"] : HEADER_FITS) {
     header.dataset.fit = fit;
-    if (!overflows()) break;
+    if (controls.getBoundingClientRect().right <= edge() + 0.5) break;
   }
 }
+// The window resized, or something in the controls came or went between renders (the screen-on sun, for one).
+const headerResized = new ResizeObserver(fitHeader);
+for (const part of ["header", ".conn"]) headerResized.observe(document.querySelector(part));
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -1053,7 +1057,6 @@ window.addEventListener("hashchange", applyRoute); // a link, a typed address, B
 WIDE.addEventListener("change", () => render()); // turned, or resized across where the picture stops fitting
 window.addEventListener("godseye", () => render()); // factory.js is a module: it can arrive after the first state
 $("refresh").onclick = refreshNow;
-window.addEventListener("resize", fitHeader);
 
 // ── theme: follows the system until this device picks one. applyTheme is in index.html, where it first runs before anything is drawn.
 const THEMES = ["system", "light", "dark"]; // the order the button steps through

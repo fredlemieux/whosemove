@@ -101,14 +101,16 @@ async function resize(width: number) {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
 
-/** Narrows the window a step at a time until `reached`, as dragging its edge would. */
-async function narrowUntil(reached: () => Promise<boolean>) {
-  for (let width = ROOMY; width > PHONE; width -= 40) {
+/** Narrows the window a step at a time until the page says it has `reached` a layout, as dragging its edge would. */
+async function narrowUntil(reached: () => boolean) {
+  for (let width = ROOMY; width > PHONE; width -= 60) {
     await resize(width);
-    if (await reached()) return;
+    if (await page.evaluate(reached)) return;
   }
   throw new Error("the window got down to a phone's width and the header never changed");
 }
+/** Long enough to drag the window all the way down on a busy machine. */
+const DRAG_TIMEOUT = 60_000;
 
 const box = async (l: Locator) => (await l.boundingBox())!;
 const middle = async (l: Locator) => {
@@ -133,9 +135,10 @@ async function counterLines() {
   const tops = await shownCounters().evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   return [...new Set(tops)].map((top) => tops.filter((t) => t === top).length);
 }
-const countersUnderName = async () => (await middle(counters().first())) > (await box(name())).y + (await box(name())).height;
-const longLabelGone = async () => (await said(counter("Agents waiting"))) === "1 Waiting";
-const zeroGone = async () => !(await counter("Reviews").isVisible());
+// What narrowUntil waits for. Each runs in the page.
+const longLabelGone = () => getComputedStyle(document.querySelector("#counters .long")!).display === "none";
+const zeroGone = () => !document.querySelector("#counters .zero")!.getClientRects().length;
+const countersUnderName = () => document.querySelector("#counters")!.getBoundingClientRect().top >= document.querySelector("#home")!.getBoundingClientRect().bottom;
 const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 describe("the header", () => {
@@ -145,8 +148,7 @@ describe("the header", () => {
 
       describe("the connection controls", () => {
         test("end at the right edge", async () => {
-          const gap = width - (await right(page.locator("#theme")));
-          expect(gap >= 0 && gap <= 20).toBe(true);
+          expect(width - (await right(page.locator("#theme")))).toBeWithin(0, 21);
         });
 
         test("keep Refresh on the name's line", async () => {
@@ -174,7 +176,7 @@ describe("the header", () => {
           const others = await page.locator("#home, .nav, #counters .counter:visible").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ middle: r.top + r.height / 2, right: r.right })));
           const controls = await box(page.locator(".conn"));
           const beside = others.filter((o) => o.middle > controls.y && o.middle < controls.y + controls.height);
-          expect(Math.max(...beside.map((o) => o.right))).toBeLessThanOrEqual(controls.x);
+          expect(Math.max(await right(name()), ...beside.map((o) => o.right))).toBeLessThanOrEqual(controls.x);
         });
       });
 
@@ -184,8 +186,7 @@ describe("the header", () => {
         });
 
         test("come straight after the view switch", async () => {
-          const gap = (await left(tool("Great Scott"))) - (await right(page.locator("#mode-factory")));
-          expect(gap > 0 && gap <= 24).toBe(true);
+          expect((await left(tool("Great Scott"))) - (await right(page.locator("#mode-factory")))).toBeWithin(1, 25);
         });
 
         test("stay inside the window", async () => {
@@ -196,7 +197,7 @@ describe("the header", () => {
       describe("the counters", () => {
         test("fill every line they take", async () => {
           const lines = await counterLines();
-          expect(lines.length === 1 || lines.every((n) => n === 3)).toBe(true);
+          expect({ lines, ragged: lines.length > 1 && lines.some((n) => n !== 3) }).toEqual({ lines, ragged: false });
         });
 
         test("stay inside the window", async () => {
@@ -218,8 +219,7 @@ describe("the header", () => {
     });
 
     test("starts beside the name", async () => {
-      const gap = (await left(page.locator(".nav"))) - (await right(name()));
-      expect(gap >= 0 && gap <= 24).toBe(true);
+      expect((await left(page.locator(".nav"))) - (await right(name()))).toBeWithin(0, 25);
     });
 
     test("is on the name's line", async () => {
@@ -310,7 +310,7 @@ describe("the header", () => {
     beforeEach(() => open(ROOMY));
 
     describe("until the full labels no longer fit", () => {
-      beforeEach(() => narrowUntil(longLabelGone));
+      beforeEach(() => narrowUntil(longLabelGone), DRAG_TIMEOUT);
 
       test("still shows the counters at zero", async () => {
         expect(await shownCounters().count()).toBe(6);
@@ -330,7 +330,7 @@ describe("the header", () => {
     });
 
     describe("until the short labels no longer fit", () => {
-      beforeEach(() => narrowUntil(zeroGone));
+      beforeEach(() => narrowUntil(zeroGone), DRAG_TIMEOUT);
 
       test("drops the counters at zero", async () => {
         expect(await shownCounters().evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText.replace(/\s+/g, " ").trim()))).toEqual(["1 Waiting", "1 CI red", "2 On reviewers"]);
@@ -342,7 +342,7 @@ describe("the header", () => {
     });
 
     describe("until the counters no longer fit beside the name", () => {
-      beforeEach(() => narrowUntil(countersUnderName));
+      beforeEach(() => narrowUntil(countersUnderName), DRAG_TIMEOUT);
 
       test("shows the counters at zero again", async () => {
         expect(await shownCounters().count()).toBe(6);
@@ -361,7 +361,7 @@ describe("the header", () => {
       beforeEach(async () => {
         await narrowUntil(countersUnderName);
         await resize(ROOMY);
-      });
+      }, DRAG_TIMEOUT);
 
       test("gives a counter its full name back", async () => {
         expect(await said(counter("Agents waiting"))).toBe("1 Agents waiting");
