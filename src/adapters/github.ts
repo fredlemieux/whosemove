@@ -3,10 +3,10 @@ import { run } from "./exec";
 import type { AdapterContext, AdapterOptions, CodeHost, MergeOutcome } from "./types";
 
 /** Each check's own result, read only to leave some out (ignoreChecks): it slows the search. */
-const CONTEXTS = `contexts(first:100){nodes{... on CheckRun{name status conclusion startedAt} ... on StatusContext{context state}}}`;
+const CONTEXTS = `contexts(first:100){totalCount nodes{... on CheckRun{name status conclusion startedAt} ... on StatusContext{context state}}}`;
 
 /** As CONTEXTS, with each run's workflow and event: it slows the query further, so it is asked only of commits that need it. */
-const RUNS = `contexts(first:100){nodes{... on CheckRun{name status conclusion startedAt checkSuite{workflowRun{event workflow{name}}}} ... on StatusContext{context state}}}`;
+const RUNS = `contexts(first:100){totalCount nodes{... on CheckRun{name status conclusion startedAt checkSuite{workflowRun{event workflow{name}}}} ... on StatusContext{context state}}}`;
 
 const prFields = (checks: boolean) => `
   number title url isDraft headRefName baseRefName updatedAt reviewDecision mergeStateStatus isInMergeQueue
@@ -67,39 +67,52 @@ export function ciState(rollup: any, ignore: string[]): CiState {
   if (!rollup) return null;
   const nodes = (rollup.contexts?.nodes ?? []) as any[];
   const counted = latestRuns(nodes).filter((c) => !ignore.includes(c.name ?? c.context));
-  if (counted.length === nodes.length) return rollup.state;
+  if (counted.length === nodes.length || rollup.contexts?.totalCount > nodes.length) return rollup.state; // all counted, or some unseen
   const states = counted.map(checkState);
   for (const s of ["ERROR", "FAILURE", "PENDING", "EXPECTED"] as const) if (states.includes(s)) return s;
   return "SUCCESS";
 }
 
 /**
- * Whether a commit's CI state needs each run's workflow and event: GitHub's rollup counts older runs, so a red rollup
- * may be stale, and a check name seen twice may be a rerun or two workflows' jobs of the same name.
+ * Whether a commit's CI state needs each run's workflow and event. Only a red rollup can be stale, as GitHub's rollup
+ * counts older runs too: without each check's result, any red one; with them, one where a counted check name is seen
+ * twice, a rerun or two workflows' jobs of the same name, and one of those runs isn't green. When they all are, how
+ * they are grouped can't change the state.
  */
-export function needsRuns(rollup: any): boolean {
-  if (!rollup) return false;
-  if (!rollup.contexts) return ["FAILURE", "ERROR"].includes(rollup.state);
-  const names = (rollup.contexts.nodes as any[]).filter((c) => c.context === undefined).map((c) => c.name);
-  return new Set(names).size < names.length;
+export function needsRuns(rollup: any, ignore: string[]): boolean {
+  if (!rollup || !["FAILURE", "ERROR"].includes(rollup.state)) return false;
+  if (!rollup.contexts) return true;
+  const runs = (rollup.contexts.nodes as any[]).filter((c) => c.context === undefined && !ignore.includes(c.name));
+  return runs.some((c) => checkState(c) !== "SUCCESS" && runs.filter((r) => r.name === c.name).length > 1);
 }
 
-/** Fills in each run's workflow and event on the head commits that need them, in one query. */
-async function withRuns(prs: any[], env?: AdapterContext["env"]): Promise<void> {
-  const heads = prs.map((n) => n.commits.nodes[0]?.commit).filter((c) => c?.id && needsRuns(c.statusCheckRollup));
+/**
+ * Fills in each run's workflow and event on the head commits that need them, in one query. If that query fails, the
+ * commits keep the rollup already read: a stale red is better than no PRs.
+ */
+export async function withRuns(prs: any[], ignore: string[], api: (query: string) => Promise<string>): Promise<void> {
+  const heads = prs.map((n) => n.commits.nodes[0]?.commit).filter((c) => c?.id && needsRuns(c.statusCheckRollup, ignore));
   if (!heads.length) return;
   const ids = JSON.stringify(heads.map((c) => c.id));
-  const out = await run(["gh", "api", "graphql", "-f", `query=query{nodes(ids:${ids}){... on Commit{id statusCheckRollup{state ${RUNS}}}}}`], { env, timeoutMs: 30_000 });
-  const rollups = new Map((JSON.parse(out).data.nodes as any[]).filter(Boolean).map((c) => [c.id, c.statusCheckRollup]));
+  let found: any[];
+  try {
+    found = JSON.parse(await api(`query{nodes(ids:${ids}){... on Commit{id statusCheckRollup{state ${RUNS}}}}}`)).data.nodes;
+  } catch {
+    return;
+  }
+  const rollups = new Map(found.filter(Boolean).map((c) => [c.id, c.statusCheckRollup]));
   for (const c of heads) if (rollups.has(c.id)) c.statusCheckRollup = rollups.get(c.id);
 }
+
+const graphql = (env?: AdapterContext["env"]) => (query: string) =>
+  run(["gh", "api", "graphql", "-f", `query=${query}`], { env, timeoutMs: 30_000 });
 
 async function search(q: string, ignore: string[], env?: AdapterContext["env"]): Promise<{ viewer?: string; prs: PullRequest[] }> {
   const out = await run(["gh", "api", "graphql", "-f", `q=${q}`, "-f", `query=${query(ignore.length > 0)}`], { env });
   const data = JSON.parse(out).data;
-  const nodes = data.search.nodes as any[];
-  await withRuns(nodes.filter((n) => n?.number), env);
-  return { viewer: data.viewer?.login, prs: nodes.filter((n) => n?.number).map((n) => toPr(n, ignore)) };
+  const prs = (data.search.nodes as any[]).filter((n) => n?.number);
+  await withRuns(prs, ignore, graphql(env));
+  return { viewer: data.viewer?.login, prs: prs.map((n) => toPr(n, ignore)) };
 }
 
 /**
@@ -160,7 +173,7 @@ async function latest(pr: PullRequest, ignore: string[], env?: AdapterContext["e
   ], { env, timeoutMs: 30_000 });
   const repo = JSON.parse(out).data.repository;
   const n = repo.pullRequest;
-  await withRuns([n], env);
+  await withRuns([n], ignore, graphql(env));
   return { pr: { ...toPr(n, ignore), mergeQueue: !!repo.mergeQueue }, head: n.commits.nodes[0]?.commit.oid ?? "", baseCi: repo.ref?.target?.statusCheckRollup?.state ?? null };
 }
 
