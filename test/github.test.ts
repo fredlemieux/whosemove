@@ -411,17 +411,21 @@ describe("withRuns", () => {
       expect(asked[0]).toContain('nodes(ids:["C_1"])');
     });
 
-    test("gives the rollup to the commit it belongs to", async () => {
+    test("leaves the other commits as they were", async () => {
+      const before = green.commits.nodes[0].commit.statusCheckRollup;
       await withRuns([green, pr], [], answer([{ id: "C_1", statusCheckRollup: fresh }]));
-      expect(green.commits.nodes[0].commit.statusCheckRollup).toEqual({ state: "SUCCESS" });
+      expect(green.commits.nodes[0].commit.statusCheckRollup).toBe(before);
     });
   });
 
   describe("when GitHub doesn't return the commit", () => {
-    test("keeps the rollup already read", async () => {
-      const before = pr.commits.nodes[0].commit.statusCheckRollup;
-      await withRuns([pr], [], answer([null]));
-      expect(pr.commits.nodes[0].commit.statusCheckRollup).toBe(before);
+    test("keeps the PR red when same-named runs can't be told apart", async () => {
+      const gate = { name: "Approval Gate", status: "COMPLETED", conclusion: "FAILURE" };
+      const push = { name: "build", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-12-28T21:35:00Z" };
+      const pull = { ...push, conclusion: "SUCCESS", startedAt: "2026-12-28T21:36:00Z" };
+      pr.commits.nodes[0].commit.statusCheckRollup = { state: "FAILURE", contexts: { nodes: [gate, push, pull] } };
+      await withRuns([pr], ["Approval Gate"], answer([null]));
+      expect(ciState(pr.commits.nodes[0].commit.statusCheckRollup, ["Approval Gate"])).toBe("FAILURE");
     });
   });
 

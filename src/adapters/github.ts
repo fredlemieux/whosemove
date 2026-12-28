@@ -89,8 +89,8 @@ export function needsRuns(rollup: any, ignore: string[]): boolean {
 
 /**
  * Fills in each run's workflow and event on the head commits that need them, in one query, by replacing each such
- * commit's statusCheckRollup in `prs`. If that query fails, those commits keep only GitHub's rollup state: a stale red
- * is better than no PRs, and runs without their workflow can't be grouped safely.
+ * commit's statusCheckRollup in `prs`. If that query fails, or leaves a commit out, those commits keep only GitHub's
+ * rollup state: a stale red is better than no PRs, and runs without their workflow can't be grouped safely.
  */
 export async function withRuns(prs: any[], ignore: string[], api: (query: string) => Promise<string>): Promise<void> {
   const heads = prs.map((n) => n.commits.nodes[0]?.commit).filter((c) => c?.id && needsRuns(c.statusCheckRollup, ignore));
@@ -105,7 +105,7 @@ export async function withRuns(prs: any[], ignore: string[], api: (query: string
     return;
   }
   const rollups = new Map(found.filter(Boolean).map((c) => [c.id, c.statusCheckRollup]));
-  for (const c of heads) if (rollups.has(c.id)) c.statusCheckRollup = rollups.get(c.id);
+  for (const c of heads) c.statusCheckRollup = rollups.get(c.id) ?? { state: c.statusCheckRollup.state };
 }
 
 const graphql = (env?: AdapterContext["env"]) => (query: string) =>
