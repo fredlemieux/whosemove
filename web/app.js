@@ -671,16 +671,18 @@ function renderMode() {
 // on a row of its own too, over the counters three to a row. style.css draws each from header[data-fit].
 const HEADER_FITS = ["full", "short", "tight", "rows", "stack"];
 const PHONE = matchMedia("(max-width: 600px)"); // style.css's phone block is this wide too
+const SUBPIXEL = 0.5; // a zoomed page measures in fractions of a px
 function fitHeader() {
   const header = document.querySelector("header");
   const controls = header.querySelector(".conn"); // the last thing on the top row: a layout too wide pushes it past the edge
   const edge = () => header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
+  // On a row of their own the counters push nothing: too wide, they run past their own end instead.
+  const spills = () => controls.getBoundingClientRect().right > edge() + SUBPIXEL || $("counters").scrollWidth > $("counters").clientWidth;
   for (const fit of PHONE.matches ? ["stack"] : HEADER_FITS) {
     header.dataset.fit = fit;
-    if (controls.getBoundingClientRect().right <= edge() + SUBPIXEL) break;
+    if (!spills()) break;
   }
 }
-const SUBPIXEL = 0.5; // a zoomed page measures in fractions of a px
 // Something in the controls came or went between renders (the screen-on sun, for one). On the next frame, since
 // fitting changes the size being watched.
 new ResizeObserver(() => requestAnimationFrame(fitHeader)).observe(document.querySelector(".conn"));

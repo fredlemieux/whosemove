@@ -62,12 +62,12 @@ afterEach(async () => {
   server = undefined;
 });
 
-/** Serves the dashboard with a factory, both tools and every header button, and opens it in a window this wide. */
-async function open(width: number) {
+/** Serves the dashboard and opens it in a window this wide: with a factory and both tools, or `bare` of them. */
+async function open(width: number, { bare = false } = {}) {
   const built = buildSnapshot({ worktrees: [], myPrs: PRS, reviewRequests: [], tickets: [], sessions: SESSIONS, keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000 });
   const snapshot: Snapshot = {
     schemaVersion: SCHEMA_VERSION, generatedAt: new Date(NOW).toISOString(), ...built, reviewRequests: [], sessions: SESSIONS,
-    features: [buildFeature(FACTORY, built.items, built.needs)], errors: [],
+    features: bare ? [] : [buildFeature(FACTORY, built.items, built.needs)], errors: [],
   };
   const adapter: SessionSource = { collect: async () => [] };
   const toolConfig = Object.fromEntries(TOOLS.map((t) => [t.id, { name: t.name, url: "", show: t.show }]));
@@ -82,10 +82,12 @@ async function open(width: number) {
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),
     refreshNow: async () => snapshot.generatedAt,
-    tools: {
-      config: toolConfig,
-      list: () => TOOLS.map((t) => ({ ...t, remote: false, up: true, links: { agent: false, worktree: false, ticket: false } })),
-    },
+    ...(!bare && {
+      tools: {
+        config: toolConfig,
+        list: () => TOOLS.map((t) => ({ ...t, remote: false, up: true, links: { agent: false, worktree: false, ticket: false } })),
+      },
+    }),
   };
   server = Bun.serve({
     port: 0,
@@ -98,6 +100,8 @@ async function open(width: number) {
   await page.goto(`http://127.0.0.1:${server.port}/#token=${TOKEN}`);
   await page.locator("#updated").filter({ hasText: /\d/ }).waitFor();
 }
+
+const NARROWING_STEP = 60;
 
 /** Makes the window this wide, and waits for the header to have settled into it. */
 async function resize(width: number) {
@@ -113,7 +117,6 @@ async function narrowUntil(reached: () => boolean) {
   }
   throw new Error("the window got down to a phone's width and the header never changed");
 }
-const NARROWING_STEP = 60;
 /** Long enough to drag the window all the way down on a busy machine. */
 const DRAG_TIMEOUT = 60_000;
 
@@ -257,6 +260,10 @@ describe("the header", () => {
         expect(await page.locator("#mode-moves").getAttribute("class")).not.toContain("on");
       });
 
+      test("says Factory isn't the view on show", async () => {
+        expect(await page.locator("#mode-factory").getAttribute("aria-pressed")).toBe("false");
+      });
+
       test("says Your moves isn't the view on show", async () => {
         expect(await page.locator("#mode-moves").getAttribute("aria-pressed")).toBe("false");
       });
@@ -288,6 +295,24 @@ describe("the header", () => {
 
     test("shows the counters at zero", async () => {
       expect(await shownCounters().count()).toBe(6);
+    });
+  });
+
+  // With nothing beside the name the top row has room long after the counters' own row has run out of it.
+  describe("with no factory and no tools, in a window just wider than a phone", () => {
+    const width = 620;
+    beforeEach(() => open(width, { bare: true }));
+
+    test("draws no navigation strip", async () => {
+      expect(await page.locator(".nav").isVisible()).toBe(false);
+    });
+
+    test("keeps the counters inside the window", async () => {
+      expect(await right(shownCounters().last())).toBeLessThanOrEqual(width);
+    });
+
+    test("doesn't overflow the page sideways", async () => {
+      expect(await overflow()).toBe(0);
     });
   });
 
