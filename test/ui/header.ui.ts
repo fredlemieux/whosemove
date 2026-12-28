@@ -62,11 +62,15 @@ afterEach(async () => {
   server = undefined;
 });
 
-/** Serves the dashboard and opens it in a window this wide: with a factory and both tools, or `bare` of them. */
-async function open(width: number, { bare = false } = {}) {
-  const built = buildSnapshot({ worktrees: [], myPrs: PRS, reviewRequests: [], tickets: [], sessions: SESSIONS, keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000 });
+/**
+ * Serves the dashboard and opens it in a window this wide: with a factory and both tools, or `bare` of them; with
+ * three counters counting something, or `quiet`, every one at zero.
+ */
+async function open(width: number, { bare = false, quiet = false } = {}) {
+  const sessions = quiet ? [] : SESSIONS;
+  const built = buildSnapshot({ worktrees: [], myPrs: quiet ? [] : PRS, reviewRequests: [], tickets: [], sessions, keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000 });
   const snapshot: Snapshot = {
-    schemaVersion: SCHEMA_VERSION, generatedAt: new Date(NOW).toISOString(), ...built, reviewRequests: [], sessions: SESSIONS,
+    schemaVersion: SCHEMA_VERSION, generatedAt: new Date(NOW).toISOString(), ...built, reviewRequests: [], sessions,
     features: bare ? [] : [buildFeature(FACTORY, built.items, built.needs)], errors: [],
   };
   const adapter: SessionSource = { collect: async () => [] };
@@ -260,10 +264,6 @@ describe("the header", () => {
         expect(await page.locator("#mode-moves").getAttribute("class")).not.toContain("on");
       });
 
-      test("says Factory isn't the view on show", async () => {
-        expect(await page.locator("#mode-factory").getAttribute("aria-pressed")).toBe("false");
-      });
-
       test("says Your moves isn't the view on show", async () => {
         expect(await page.locator("#mode-moves").getAttribute("aria-pressed")).toBe("false");
       });
@@ -274,6 +274,30 @@ describe("the header", () => {
         test("lights Your moves again", async () => {
           expect(await page.locator("#mode-moves").getAttribute("class")).toContain("on");
         });
+      });
+
+      describe("then the tool's tab tapped again", () => {
+        beforeEach(() => tool("Great Scott").click());
+
+        test("lights Your moves again", async () => {
+          expect(await page.locator("#mode-moves").getAttribute("class")).toContain("on");
+        });
+      });
+    });
+
+    describe("with a tool's tab on show, opened from Factory", () => {
+      beforeEach(async () => {
+        await page.locator("#mode-factory").click();
+        await tool("Great Scott").click();
+        await page.locator("#tool-view").waitFor();
+      });
+
+      test("stops lighting Factory", async () => {
+        expect(await page.locator("#mode-factory").getAttribute("class")).not.toContain("on");
+      });
+
+      test("says Factory isn't the view on show", async () => {
+        expect(await page.locator("#mode-factory").getAttribute("aria-pressed")).toBe("false");
       });
     });
   });
@@ -313,6 +337,15 @@ describe("the header", () => {
 
     test("doesn't overflow the page sideways", async () => {
       expect(await overflow()).toBe(0);
+    });
+  });
+
+  // Everything would fit on one line here with the counters at zero dropped: a phone keeps its own layout all the same.
+  describe("on a phone with nothing to count, no factory and no tools", () => {
+    beforeEach(() => open(PHONE, { bare: true, quiet: true }));
+
+    test("still shows every counter", async () => {
+      expect(await shownCounters().count()).toBe(6);
     });
   });
 
