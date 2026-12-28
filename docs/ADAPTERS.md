@@ -255,8 +255,8 @@ It only reads, through Shortcut's REST API with an [API token](https://app.short
 | group | its epic |
 | size | its estimate |
 
-- **Links** are its "blocks" relationships. A blocker outside the selection is shown as outside the feature.
-- **Archived stories** are left out, with their links.
+- **Links** are its "blocks" relationships, read from both stories, so one a story's own list leaves off still counts. A blocker outside the selection is shown as outside the feature. A story in no epic is only shown when it blocks one that is.
+- **Archived stories** are left out, with their links, and so are archived epics.
 - **It only feeds factories.** As the `tickets` port it refuses.
 - **Branches** must carry the key, as Shortcut's GitHub integration expects (`sc-123/add-login`). The default `keyPattern` only knows Jira-style keys, so add `sc-<id>` to yours: `"keyPattern": "^(?:[\\w-]+/)?([A-Z][A-Z0-9]+-\\d+|sc-\\d+)"`.
 
