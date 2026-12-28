@@ -222,7 +222,7 @@ The full list of safeguards is in the [dashboard guide](docs/DASHBOARD.md#securi
 
 ## Factories: a feature, laid out
 
-A **factory** is a feature whose tickets whosemove lays out in waves, showing who holds each next step. Point it at a Jira query (or any source, through a `command` adapter):
+A **factory** is a feature whose tickets whosemove lays out in waves, showing who holds each next step. Point it at a Jira query, a Shortcut objective, or any other source through a `command` adapter:
 
 ```json
 "features": [

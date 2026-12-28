@@ -82,7 +82,7 @@ describe("parseConfig serve.quietAfterMinutes", () => {
 describe("buildAdapter", () => {
   describe("with an unknown adapter", () => {
     test("lists the available ones", () => {
-      expect(() => buildAdapter("tickets", { adapter: "linear" })).toThrow("Available: jira, command, none");
+      expect(() => buildAdapter("tickets", { adapter: "linear" })).toThrow("Available: jira, shortcut, command, none");
     });
   });
 
