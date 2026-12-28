@@ -126,11 +126,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
 }
 
 /* ── header ── */
+/* Left to right: the name, where you can go (the views, then the tools), the counters, and at the right edge what the
+   page is connected to. app.js picks header[data-fit], the roomiest of the layouts below that the window has room for. */
 header {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 18px;
+  display: grid; grid-template: "brand nav counters conn" auto / auto auto 1fr auto; align-items: center; padding: 8px 18px;
   border-bottom: 1px solid var(--line); background: color-mix(in oklab, var(--bg) 80%, transparent);
 }
 .brand {
+  grid-area: brand; margin-right: 8px;
   display: flex; align-items: center; gap: 9px; min-height: var(--tap); padding: 0 10px 0 6px; margin-left: -6px;
   font-weight: 700; font-size: 15.5px; letter-spacing: -.01em; background: none;
   border: 1px solid transparent; border-radius: var(--radius); cursor: pointer;
@@ -139,7 +142,7 @@ header {
 .brand img { width: 28px; height: 28px; border-radius: 8px; }
 .brand.away { background: var(--card); border-color: var(--line-2); }
 
-.counters { display: flex; flex-wrap: wrap; gap: 2px; flex: 1; min-width: 0; }
+.counters { grid-area: counters; display: flex; gap: 2px; }
 .counter {
   --sc: var(--tone-you);
   display: inline-flex; align-items: center; gap: 7px; min-height: var(--tap); padding: 0 11px;
@@ -155,6 +158,7 @@ header {
   box-shadow: 0 0 8px color-mix(in oklab, var(--sc) var(--halo), transparent);
 }
 .counter b { font: 700 17px/1 var(--mono); letter-spacing: -.02em; color: var(--ink); }
+.counter .short { display: none; }
 .counter.zero { opacity: .45; }
 .counter.zero::before { box-shadow: none; }
 .counter:disabled { cursor: default; }
@@ -162,7 +166,7 @@ header {
 .counter.hot::before { animation: pulse 1.8s ease-in-out infinite; }
 .counter.active { color: var(--ink); background: var(--card-2); border-color: color-mix(in oklab, var(--sc) 65%, transparent); box-shadow: var(--shadow-low); }
 
-.conn { display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+.conn { grid-area: conn; justify-self: end; margin-left: 14px; display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
 .refresh, .update {
   display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px;
   border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--card);
@@ -192,8 +196,12 @@ header {
 :root[data-theme-choice="system"] .theme .i-system, :root[data-theme-choice="light"] .theme .i-light, :root[data-theme-choice="dark"] .theme .i-dark { display: inline; }
 .theme:active { color: var(--ink); background: var(--card-2); border-color: var(--line-2); }
 
-/* Your moves | Factory: only there when a factory is configured */
-.mode { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+/* Where you can go, in one strip beside the name: Your moves | Factory (only there when a factory is configured), then
+   the tools. A tool shown here is a tab like the views; one that opens on its own is a link with an arrow. */
+.nav { grid-area: nav; justify-self: start; margin-right: 12px; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+.nav:not(:has(> nav:not([hidden]))) { display: none; }
+.mode, .tools { display: flex; gap: 2px; }
+.mode:not([hidden]) + .tools { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--line); }
 .mode button {
   display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 0; border-radius: 7px; background: none;
   color: var(--ink-2); font-size: 12.5px; font-weight: 550; white-space: nowrap; cursor: pointer;
@@ -202,13 +210,37 @@ header {
 .mode button.on { color: var(--ink); background: var(--card-2); box-shadow: 0 0 0 1px var(--line-2), var(--shadow-low); }
 .mode i { font: 600 10.5px var(--mono); font-style: normal; padding: 0 5px; border-radius: 99px; color: var(--st-critical); background: color-mix(in oklab, var(--st-critical) 20%, transparent); }
 
-.tools { order: 4; display: flex; gap: 2px; padding-left: 12px; border-left: 1px solid var(--line); }
 .tool-tab {
-  min-height: 34px; padding: 0 10px; border: 0; border-radius: 7px; background: none;
+  min-height: 30px; padding: 0 11px; border: 0; border-radius: 7px; background: none;
   color: var(--ink-2); font-size: 12.5px; font-weight: 550; white-space: nowrap; cursor: pointer;
   transition: background .15s, color .15s;
 }
 .tool-tab.active { color: var(--ink); background: var(--card-2); box-shadow: 0 0 0 1px var(--line-2), var(--shadow-low); }
+.tool-tab.external { font-weight: 500; }
+
+/* Less room: shorter labels, and Refresh and the time of the read without their words. */
+header:not([data-fit="full"]) .counter .long:has(+ .short), header:not([data-fit="full"]) :is(.refresh b, .stamp-label) { display: none; }
+header:not([data-fit="full"]) .counter .short { display: inline; }
+header:not([data-fit="full"]) .refresh { padding: 0 10px; }
+header:is([data-fit="short"], [data-fit="tight"]) .counter { padding: 0 9px; }
+/* Less still: a counter at zero has nothing to open, so it goes (unless it's the one the lists are narrowed to). */
+header[data-fit="tight"] .counter.zero:not(.active) { display: none; }
+/* Narrower than that the counters get a row of their own, all six again, spread from edge to edge. */
+header[data-fit="rows"] { grid-template: "brand nav conn" auto "counters counters counters" auto / auto 1fr auto; row-gap: 4px; }
+header[data-fit="rows"] .counters { justify-content: space-between; margin: 0 -9px 0 -6px; }
+/* A phone: the name and the connection, then where you can go, then the counters three to a row. */
+header[data-fit="stack"] { grid-template: "brand conn" auto "nav nav" auto "counters counters" auto / minmax(0, 1fr) auto; padding: 6px 12px 8px; }
+/* A wider font than Apple's would push the buttons off the line: the name gives way instead. */
+header[data-fit="stack"] .brand { justify-self: start; max-width: 100%; }
+header[data-fit="stack"] .brand img { flex: none; }
+header[data-fit="stack"] .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header[data-fit="stack"] .conn { gap: 8px; margin-left: 10px; }
+header[data-fit="stack"] .theme { width: 28px; margin: 0 -4px; }
+header[data-fit="stack"] .nav { max-width: 100%; margin: 4px 0 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+header[data-fit="stack"] .counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 6px -4px 0; }
+header[data-fit="stack"] .counter { padding: 0 6px; gap: 5px; font-size: 11.5px; overflow: hidden; }
+header[data-fit="stack"] .counter span { overflow: hidden; text-overflow: ellipsis; }
+
 .tool-view { flex: 1; display: flex; min-height: 0; }
 .tool-view iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
 
@@ -565,11 +597,6 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   :root[data-theme="light"] :is(.row-chip.waiting, .row-chip.retarget, .row-chip.rerun, .row-chip.merge):not(.armed):hover { background: color-mix(in oklab, var(--cc) 15%, transparent); }
 }
 
-/* ── iPad portrait and narrower windows: the counters get their own line ── */
-@media (max-width: 1180px) {
-  .counters { order: 5; flex: 1 1 100%; margin: 0 -8px; }
-  .conn { margin-left: auto; }
-}
 /* ── one column ── */
 @media (max-width: 820px) {
   main { grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; -webkit-overflow-scrolling: touch; }
@@ -586,19 +613,6 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
 }
 /* ── phone ── */
 @media (max-width: 600px) {
-  header { gap: 4px 10px; padding: 6px 12px 8px; }
-  /* A wider font than Apple's would push the buttons onto a line of their own: the name gives way instead, down to a floor. */
-  .brand { flex: 1 1 0; min-width: 120px; max-width: max-content; }
-  .brand img { flex: none; }
-  .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 -4px; }
-  .counter { padding: 0 6px; gap: 5px; font-size: 11.5px; overflow: hidden; }
-  .counter span { overflow: hidden; text-overflow: ellipsis; }
-  .refresh { padding: 0 10px; }
-  .refresh b, .stamp-label { display: none; }
-  .conn { gap: 8px; }
-  .theme { width: 28px; margin: 0 -4px; }
-  .tools { order: 6; flex: 1 1 100%; padding: 6px 0 0; border-left: 0; border-top: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
   .col, .col.agents { padding: 14px 12px 6px; }
   .col.needs { padding-bottom: 24px; }
   .factory-view { padding: 14px 12px 24px; }

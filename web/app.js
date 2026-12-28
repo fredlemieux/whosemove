@@ -182,6 +182,7 @@ function showTool(id, src) {
   if (src && f.src !== src) f.src = src;
   toolView = id;
   showPanes();
+  renderMode();
   renderTools();
 }
 
@@ -189,6 +190,7 @@ function showTool(id, src) {
 function showDashboard() {
   toolView = null;
   showPanes();
+  renderMode();
   renderTools();
 }
 
@@ -224,11 +226,12 @@ function toolChips(link, target) {
 
 // ── rendering
 // `tone` is whose move or what state the number stands for: it picks the counter's colour. A `hot` counter glows
-// while its number isn't zero.
-function counter(label, n, { tone, onTap, hot = false }) {
+// while its number isn't zero. `short` is what a bar with less room calls it.
+function counter(label, n, { tone, onTap, hot = false, short }) {
   const active = filter?.label === label;
   const c = el("button", `counter tone-${tone}${hot && n ? " hot" : ""}${n ? "" : " zero"}${active ? " active" : ""}`);
-  c.append(el("b", null, String(n)), el("span", null, label));
+  c.append(el("b", null, String(n)), el("span", "long", label));
+  if (short) c.append(el("span", "short", short));
   c.disabled = !n && !active;
   c.onclick = () => {
     if (toolView || inFactory()) navigate("");
@@ -252,6 +255,7 @@ function renderCounters(snap) {
     counter("Agents waiting", waiting.length, {
       tone: "you",
       hot: true,
+      short: "Waiting",
       onTap: () => {
         const id = state.agents?.waiting[0];
         const first = (id && waiting.find((s) => sessionId(s) === id)) ?? waiting[0];
@@ -652,11 +656,28 @@ function renderMode() {
   const n = factories().length;
   $("mode").hidden = !n;
   $("mode-count").textContent = String(n);
-  const factory = inFactory();
-  $("mode-moves").classList.toggle("on", !factory);
+  // With a tool on show neither view is: the tool's own tab is the one lit.
+  const moves = !toolView && !inFactory();
+  const factory = !toolView && inFactory();
+  $("mode-moves").classList.toggle("on", moves);
   $("mode-factory").classList.toggle("on", factory);
-  $("mode-moves").setAttribute("aria-pressed", String(!factory));
+  $("mode-moves").setAttribute("aria-pressed", String(moves));
   $("mode-factory").setAttribute("aria-pressed", String(factory));
+}
+
+// ── the header's fit: one row while everything fits, the counters saying less as the window narrows
+// Each fit is tried in turn and the first with room is kept: the full labels; short ones; short ones without the
+// counters at zero; the counters on a row of their own; and, on a phone or when even that is too wide, the navigation
+// on a row of its own too, over the counters three to a row. style.css draws each from header[data-fit].
+const HEADER_FITS = ["full", "short", "tight", "rows", "stack"];
+const PHONE = matchMedia("(max-width: 600px)");
+function fitHeader() {
+  const header = document.querySelector("header");
+  const overflows = () => header.lastElementChild.getBoundingClientRect().right > header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight) + 0.5;
+  for (const fit of PHONE.matches ? ["stack"] : HEADER_FITS) {
+    header.dataset.fit = fit;
+    if (!overflows()) break;
+  }
 }
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -887,6 +908,7 @@ function render() {
   renderTools();
   showReadAt(snap.generatedAt);
   $("refresh").hidden = !state.can?.refresh;
+  fitHeader();
   renderFactory(); // once the header is final: a ticket's address scrolls the board against its height
   if (openSession) updateInboxHeader();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
@@ -1031,6 +1053,7 @@ window.addEventListener("hashchange", applyRoute); // a link, a typed address, B
 WIDE.addEventListener("change", () => render()); // turned, or resized across where the picture stops fitting
 window.addEventListener("godseye", () => render()); // factory.js is a module: it can arrive after the first state
 $("refresh").onclick = refreshNow;
+window.addEventListener("resize", fitHeader);
 
 // ── theme: follows the system until this device picks one. applyTheme is in index.html, where it first runs before anything is drawn.
 const THEMES = ["system", "light", "dark"]; // the order the button steps through
