@@ -10,6 +10,7 @@ const WORKFLOWS = [
   {
     id: 1, name: "Delivery",
     states: [
+      { id: 9, name: "Someday", type: "backlog" },
       { id: 10, name: "Backlog", type: "unstarted" },
       { id: 11, name: "Building", type: "started" },
       { id: 12, name: "Ready to Ship", type: "started" },
@@ -56,6 +57,10 @@ describe("workflowStates", () => {
   test("reads a done state as done", () => {
     expect(states.get(13)?.category).toBe("done");
   });
+
+  test("reads a backlog state as new", () => {
+    expect(states.get(9)?.category).toBe("new");
+  });
 });
 
 describe("mapStories", () => {
@@ -93,6 +98,20 @@ describe("mapStories", () => {
 
     test("has no size without an estimate", () => {
       expect(ticket("sc-102")?.size).toBeUndefined();
+    });
+  });
+
+  describe("a story in no epic", () => {
+    test("has no group", () => {
+      const lone = mapStories([story(150, { epic_id: null })], { states: workflowStates(WORKFLOWS), epics: EPICS });
+      expect(lone.tickets[0]?.group).toBeUndefined();
+    });
+  });
+
+  describe("a story in a workflow state that wasn't read", () => {
+    test("has an empty status", () => {
+      const odd = mapStories([story(151, { workflow_state_id: 999 })], { states: workflowStates(WORKFLOWS), epics: EPICS });
+      expect(odd.tickets[0]?.status).toBe("");
     });
   });
 
@@ -141,6 +160,21 @@ describe("mapStories", () => {
   });
 });
 
+describe("mapStories with more links on a story than its own list carries", () => {
+  // Shortcut can return a story with only its first 10 links; each link is also listed on the story at its other end.
+  const BLOCKED = Array.from({ length: 12 }, (_, i) => 511 + i);
+  let graph: Omit<FeatureGraph, "name">;
+  beforeEach(() => {
+    const hub = story(501, { story_links: BLOCKED.slice(0, 10).map((id) => blocks(501, id)) });
+    const blocked = BLOCKED.map((id) => story(id, { story_links: [blocks(501, id)] }));
+    graph = mapStories([hub, ...blocked], { states: workflowStates(WORKFLOWS), epics: EPICS });
+  });
+
+  test("takes the links its list left off from the stories at their other end", () => {
+    expect([...new Set(graph.links.filter((l) => l.blocker === "sc-501").map((l) => l.blocked))].sort()).toEqual(BLOCKED.map((id) => `sc-${id}`).sort());
+  });
+});
+
 describe("mapStories with an archived outside blocker", () => {
   let graph: Omit<FeatureGraph, "name">;
   beforeEach(() => {
@@ -182,7 +216,9 @@ describe("shortcut adapter reading a feature", () => {
       requests.push({ url, method: init?.method ?? "GET", token: new Headers(init?.headers).get("Shortcut-Token") });
       const path = url.pathname.replace("/api/v3/", "");
       if (path === "workflows") return workflowsStatus === 200 ? Response.json(WORKFLOWS) : new Response("Unauthorized", { status: workflowsStatus });
-      if (path === "objectives/7/epics") return Response.json([{ id: 21, name: "Plumbing" }, { id: 22, name: "Wiring" }]);
+      if (path === "objectives/7/epics") return Response.json([{ id: 21, name: "Plumbing" }, { id: 22, name: "Wiring" }, { id: 23, name: "Old", archived: true }]);
+      if (path === "objectives/8/epics") return Response.json([{ id: 22 }]);
+      if (path === "epics/23/stories") return Response.json([story(301, { epic_id: 23 })]);
       if (path === "epics/21") return Response.json({ id: 21, name: "Plumbing" });
       if (path === "epics/22") return Response.json({ id: 22, name: "Wiring" });
       if (path === "epics/21/stories") return Response.json(STORIES.filter((s) => s.epic_id === 21));
@@ -215,6 +251,14 @@ describe("shortcut adapter reading a feature", () => {
 
     test("groups by the names the objective gave", () => {
       expect(graph.tickets.find((t) => t.key === "sc-101")?.group).toBe("Plumbing");
+    });
+
+    test("leaves out an archived epic's stories", () => {
+      expect(graph.tickets.some((t) => t.key === "sc-301")).toBe(false);
+    });
+
+    test("doesn't read an archived epic's stories", () => {
+      expect(paths()).not.toContain("/api/v3/epics/23/stories");
     });
 
     test("reads a blocker outside the epics on its own", () => {
@@ -264,13 +308,26 @@ describe("shortcut adapter reading a feature", () => {
   describe("when Shortcut refuses the token", () => {
     test("rejects with Shortcut's status", async () => {
       workflowsStatus = 401;
-      await expect(read()).rejects.toThrow("Shortcut 401");
+      await expect(read()).rejects.toThrow("Shortcut 401 reading workflows");
     });
   });
 
   describe("without an objective or epics", () => {
     test("rejects, saying what it needs", async () => {
       await expect(read({})).rejects.toThrow('needs an "objective" id or a list of "epics" ids');
+    });
+  });
+
+  describe("with an epic that has no name", () => {
+    test("groups its stories under Epic <id>", async () => {
+      const graph = await read({ objective: 8 });
+      expect(graph.tickets.find((t) => t.key === "sc-102")?.group).toBe("Epic 22");
+    });
+  });
+
+  describe("with an epic id that isn't a number", () => {
+    test("rejects, saying what it needs", async () => {
+      await expect(read({ epics: ["22"] })).rejects.toThrow('needs an "objective" id or a list of "epics" ids');
     });
   });
 

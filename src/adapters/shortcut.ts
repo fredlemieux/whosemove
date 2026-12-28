@@ -95,7 +95,7 @@ export function mapStories(
 /** Reads one REST path. whosemove only ever reads Shortcut: this is the only way it calls it, and it only GETs. */
 async function get(token: string, path: string): Promise<any> {
   const res = await fetch(`${API}/${path}`, { method: "GET", headers: { "Shortcut-Token": token, Accept: "application/json" } });
-  if (!res.ok) throw new Error(`Shortcut ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw new Error(`Shortcut ${res.status} reading ${path}: ${(await res.text()).slice(0, 200)}`);
   return res.json();
 }
 
@@ -112,12 +112,15 @@ function selection(opts: AdapterOptions): Selection {
   throw new Error(`a shortcut factory needs an "objective" id or a list of "epics" ids`);
 }
 
-/** The selected epics' names by id: an objective's come with its epic list; listed epics are read one by one. */
+/**
+ * The selected epics' names by id, archived epics left out: an objective's come with its epic list; listed epics are
+ * read one by one.
+ */
 async function epicNames(token: string, picked: Selection): Promise<Map<number, string>> {
-  const epics: { id: number; name?: string }[] = "objective" in picked
+  const epics: { id: number; name?: string; archived?: boolean }[] = "objective" in picked
     ? await get(token, `objectives/${picked.objective}/epics`)
     : await mapAtMost(picked.epics, READS_AT_ONCE, (id) => get(token, `epics/${id}`));
-  return new Map(epics.map((e) => [e.id, e.name ?? `Epic ${e.id}`]));
+  return new Map(epics.filter((e) => !e.archived).map((e) => [e.id, e.name ?? `Epic ${e.id}`]));
 }
 
 /** Every story of the selected epics, with the workflow states and epic names to map them. */
