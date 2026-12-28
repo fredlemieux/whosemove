@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { ciState, decisionOf, mergeAsync, rerunFailed, retarget, toPr } from "../src/adapters/github";
+import { ciState, decisionOf, mergeAsync, needsRuns, rerunFailed, retarget, toPr } from "../src/adapters/github";
 import type { PullRequest } from "../src/types";
 
 const pr = { repo: "acme/app", number: 7 } as PullRequest;
@@ -183,6 +183,14 @@ describe("ciState", () => {
     test("is GitHub's rollup state", () => {
       expect(ciState(rollup("FAILURE", gate, passed), [])).toBe("FAILURE");
     });
+
+    describe("when a check failed and its rerun passed", () => {
+      test("is green", () => {
+        const stale = { ...passed, conclusion: "FAILURE", startedAt: "2026-12-28T21:35:42Z" };
+        const rerun = { ...passed, startedAt: "2026-12-28T21:49:03Z" };
+        expect(ciState(rollup("FAILURE", stale, rerun), [])).toBe("SUCCESS");
+      });
+    });
   });
 
   describe("when only an ignored check fails and the rest passed", () => {
@@ -215,9 +223,79 @@ describe("ciState", () => {
     });
   });
 
+  describe("when a counted check failed and its rerun passed", () => {
+    const stale = { ...passed, name: "PR rules", conclusion: "FAILURE", startedAt: "2026-12-28T21:35:42Z" };
+    const rerun = { ...passed, name: "PR rules", startedAt: "2026-12-28T21:49:03Z" };
+
+    test("is green", () => {
+      expect(ciState(rollup("FAILURE", gate, stale, rerun, passed), ignore)).toBe("SUCCESS");
+    });
+
+    test("is green whichever order GitHub lists the runs in", () => {
+      expect(ciState(rollup("FAILURE", gate, rerun, stale, passed), ignore)).toBe("SUCCESS");
+    });
+  });
+
+  describe("when a counted check passed and its rerun failed", () => {
+    test("is failing", () => {
+      const old = { ...passed, startedAt: "2026-12-28T21:35:42Z" };
+      const rerun = { ...passed, conclusion: "FAILURE", startedAt: "2026-12-28T21:49:03Z" };
+      expect(ciState(rollup("FAILURE", gate, old, rerun), ignore)).toBe("FAILURE");
+    });
+  });
+
+  describe("when a counted check failed and its rerun is queued", () => {
+    test("is running", () => {
+      const failed = { ...passed, conclusion: "FAILURE", startedAt: "2026-12-28T21:35:42Z" };
+      const queued = { name: "build", status: "QUEUED", conclusion: null, startedAt: null };
+      expect(ciState(rollup("PENDING", gate, failed, queued), ignore)).toBe("PENDING");
+    });
+  });
+
+  describe("when two workflows each have a check of the same name", () => {
+    const suite = (workflow: string) => ({ workflowRun: { event: "pull_request", workflow: { name: workflow } } });
+
+    test("is failing when the earlier one failed and the later one passed", () => {
+      const ci = { ...passed, conclusion: "FAILURE", startedAt: "2026-12-28T21:35:00Z", checkSuite: suite("CI") };
+      const release = { ...passed, startedAt: "2026-12-28T21:36:00Z", checkSuite: suite("Release") };
+      expect(ciState(rollup("FAILURE", gate, ci, release), ignore)).toBe("FAILURE");
+    });
+  });
+
   describe("with no CI at all", () => {
     test("is none", () => {
       expect(ciState(null, ignore)).toBeNull();
+    });
+  });
+});
+
+describe("needsRuns", () => {
+  const build = { name: "build", status: "COMPLETED", conclusion: "SUCCESS" };
+  const lint = { name: "lint", status: "COMPLETED", conclusion: "SUCCESS" };
+
+  describe("without each check's result", () => {
+    test("is needed when the rollup is red", () => {
+      expect(needsRuns({ state: "FAILURE" })).toBe(true);
+    });
+
+    test("isn't needed when the rollup is green", () => {
+      expect(needsRuns({ state: "SUCCESS" })).toBe(false);
+    });
+  });
+
+  describe("with each check's result", () => {
+    test("is needed when a check name appears twice", () => {
+      expect(needsRuns({ state: "FAILURE", contexts: { nodes: [build, { ...build, conclusion: "FAILURE" }] } })).toBe(true);
+    });
+
+    test("isn't needed when every check name appears once", () => {
+      expect(needsRuns({ state: "FAILURE", contexts: { nodes: [build, lint] } })).toBe(false);
+    });
+  });
+
+  describe("with no CI at all", () => {
+    test("isn't needed", () => {
+      expect(needsRuns(null)).toBe(false);
     });
   });
 });
