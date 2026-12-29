@@ -10,6 +10,7 @@ import { wirePinch } from "./pinch.js";
 
 const CARDS_KEY = "whosemove.cards"; // "keys" or "titles", remembered on this device
 const PICTURE_KEY = "whosemove.picture"; // "gods-eye" or "orbit", remembered on this device
+const LINE_KEY = "whosemove.line"; // "folded" or "open", remembered on this device
 const DOUBLE_TAP_MS = 300;
 const PANEL = 320; // the room the region panel takes on the stage's right
 const STAGE_FLOOR = 280; // the stage gives way to a short window no further than this: then the page scrolls instead
@@ -37,6 +38,14 @@ function readTitles() {
     return localStorage.getItem(CARDS_KEY) !== "keys";
   } catch {
     return true;
+  }
+}
+
+function readFolded() {
+  try {
+    return localStorage.getItem(LINE_KEY) === "folded";
+  } catch {
+    return false;
   }
 }
 
@@ -494,14 +503,36 @@ function bay(region, name, cards, { gate = false, hold = false } = {}) {
   return add(b, head, toks, h("small", null, foot));
 }
 
+// Its heading folds it to one row of counts, so the picture can have the room. The heading and the bays' box stay
+// put while their insides are redrawn, so a heading folded from the keyboard keeps the focus.
 function drawLine() {
-  const { view } = S;
+  const { view, lineHead, bays } = S;
+  const regions = [
+    { name: "Hold", region: { type: "hold" }, kind: { hold: true } },
+    ...view.stations.map((s) => ({ name: s.name, region: { type: "station", id: s.name }, kind: { gate: !!s.gate } })),
+  ].map((r) => ({ ...r, cards: members(r.region) }));
+  const counts = regions.map((r) => `${r.name} ${r.cards.length}`).join(" · ");
   const upstream = view.counts.blocked;
-  const head = add(h("div", "ge-linehead", "The line"), h("em", null, `a ticket joins once everything it waits on is done · ${upstream} still upstream, in the picture above`));
-  const bays = h("div", "ge-bays");
-  add(bays, bay({ type: "hold" }, "Hold", members({ type: "hold" }), { hold: true }));
-  for (const s of view.stations) add(bays, bay({ type: "station", id: s.name }, s.name, members({ type: "station", id: s.name }), { gate: !!s.gate }));
-  S.line.replaceChildren(head, bays);
+  lineHead.replaceChildren(h("span", "ge-linename", "The line", { id: "ge-linename" }), h("span", "ge-linesum", counts, { id: "ge-linesum" }),
+    h("em", null, `a ticket joins once everything it waits on is done · ${upstream} still upstream, in the picture above`));
+  bays.replaceChildren(...regions.map((r) => bay(r.region, r.name, r.cards, r.kind)));
+  showFold();
+}
+
+function showFold() {
+  const { line, lineHead, bays, folded } = S;
+  line.classList.toggle("folded", folded);
+  lineHead.setAttribute("aria-expanded", String(!folded));
+  bays.hidden = folded;
+}
+
+/** Folds the line or opens it again. The stage gets or gives back the room, and its resize fits the picture to it. */
+function setFolded(folded) {
+  S.folded = folded;
+  try {
+    localStorage.setItem(LINE_KEY, folded ? "folded" : "open");
+  } catch { /* private browsing: the choice lasts as long as the page */ }
+  showFold();
 }
 
 function drawLegend() {
@@ -616,6 +647,34 @@ function prRow(pr) {
   return add(row, h("b", null, `#${pr.number}`), h("span", null, pr.title), h("span", "ge-out", "↗"), checks);
 }
 
+const agentRow = (s, i) => add(h("button", `ge-row ge-agent s-${s.waiting ? "needs-you" : "building"}`, null, { type: "button", "data-agent": i }),
+  h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, s.waiting ? "waiting on you" : "at work"));
+
+/**
+ * A PR's or an agent's row, with a chip beside it for each running tool that has a page for it (`link`: "worktree" or
+ * "agent"). `at` is the PR's place in the ticket's PRs, or the agent's in its agents. No tool for it leaves the row alone.
+ */
+function linked(row, link, at) {
+  const tools = S.host.linkTools[link];
+  if (!tools.length) return row;
+  const chips = tools.map((t) => h("button", "row-chip tool", `${t.name} ${t.show === "tab" ? "›" : "↗"}`, {
+    type: "button", "data-link": link, "data-link-tool": t.id, "data-at": at, "aria-label": `Open in ${t.name}`,
+  }));
+  return add(h("div", "ge-linked"), row, add(h("div", "ge-chips"), ...chips));
+}
+
+/** Opens a tool's page for the PR's worktree, or for the agent, a chip stands for. */
+function openLinked(chip) {
+  const { link, linkTool, at } = chip.dataset;
+  const c = card(S.ticket);
+  // The tool can have gone since this chip was drawn: the next update takes the chip away.
+  const tool = S.host.linkTools[link].find((t) => t.id === linkTool);
+  if (!tool) return S.host.toast("That tool isn't running any more", true);
+  if (link === "agent") return S.host.openTool(tool, S.host.agentTarget(c.sessions[Number(at)]));
+  const pr = c.prs[Number(at)];
+  S.host.openTool(tool, { pr: pr.number, repo: pr.repo });
+}
+
 function stationRail(c) {
   const { stations } = S.view;
   const at = c.state === "done" ? stations.length : stations.findIndex((s) => s.name === c.station);
@@ -648,8 +707,7 @@ function drawTicket() {
   const label = host.labels.LINE_LABEL[c.state];
   const t1 = add(h("div", "ge-t1"), keyChip(c.key, c.url), h("span", `ge-pill s-${c.state}`, c.station && c.state !== "held" ? `${label} · ${c.station}` : label), c.critical && h("span", "ge-pill critical", "critical path"));
   const facts = [c.group, `wave ${c.wave}`, c.size !== undefined && `${c.size} pt`, c.status && `its tracker says “${c.status}”`].filter(Boolean).join(" · ");
-  const whose = add(h("div", "ge-whose"), h("span", null, "Whose move"), h("b", null, who(c)), h("small", null, c.move?.why ?? "it's done"),
-    add(h("div"), h("button", "ge-btn primary", `Open ${goLabel(c)} ↗`, { type: "button", "data-go": c.key })));
+  const whose = add(h("div", "ge-whose"), h("span", null, "Whose move"), h("b", null, who(c)), h("small", null, c.move?.why ?? "it's done"));
   const head = add(h("div", `ge-thead s-${c.state}`), add(h("div"), t1, h("h3", null, c.title), h("p", null, facts)), whose);
 
   const { rail, where } = stationRail(c);
@@ -665,10 +723,11 @@ function drawTicket() {
   const frees = add(h("section", "ge-panel ge-frees"), eyebrow(`Unblocks · ${c.blocks.length} direct, ${c.frees} downstream`, "down"), rows(c.blocks, "Nothing waits on it."));
 
   const work = add(h("section", "ge-panel ge-work"), eyebrow("PRs and agents"));
-  add(work, c.prs.length ? add(h("div", "ge-prs"), ...c.prs.map(prRow)) : h("p", "ge-none", "No PR yet."));
+  // A PR's worktree, when there is one here, and an agent with a session id each open in any tool that has a page for them.
+  const worktree = host.withWorktree.includes(c.key);
+  add(work, c.prs.length ? add(h("div", "ge-prs"), ...c.prs.map((pr, i) => (worktree ? linked(prRow(pr), "worktree", i) : prRow(pr)))) : h("p", "ge-none", "No PR yet."));
   add(work, c.sessions.length
-    ? add(h("div", "ge-rows"), ...c.sessions.map((s, i) =>
-      add(h("button", `ge-row ge-agent s-${s.waiting ? "needs-you" : "building"}`, null, { type: "button", "data-agent": i }), h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, s.waiting ? "waiting on you" : "at work"))))
+    ? add(h("div", "ge-rows"), ...c.sessions.map((s, i) => (host.agentTarget(s) ? linked(agentRow(s, i), "agent", i) : agentRow(s, i))))
     : h("p", "ge-none", "No agent on it."));
 
   const doors = host.tools.map((tool) => add(
@@ -800,6 +859,8 @@ function onClick(e) {
     e.preventDefault();
     return setRegion(null);
   }
+  if (at('[data-act="line"]')) return setFolded(!S.folded);
+  if ((x = at("[data-link]"))) return openLinked(x);
   if ((x = at("[data-cards]"))) return setTitles(x.dataset.cards === "titles");
   if ((x = at("[data-picture]"))) return setPicture(x.dataset.picture);
   if (at('[data-act="drift"]')) return S.orbit.toggleDrift();
@@ -932,7 +993,11 @@ function mount(container, name) {
     watch: [sizer],
   });
   const plate = add(h("div", "ge-plate"), stage, orbit.stage, nav.el, panel, dock);
-  const line = h("div", "ge-line");
+  const lineHead = h("button", "ge-linehead", null, {
+    type: "button", "data-act": "line", "aria-controls": "ge-bays", "aria-labelledby": "ge-linename", "aria-describedby": "ge-linesum",
+  });
+  const bays = h("div", "ge-bays", null, { id: "ge-bays" });
+  const line = add(h("div", "ge-line"), lineHead, bays);
   const legend = h("div", "ge-legend");
   const ticketView = h("div", "ge-ticket", null, { hidden: "" });
 
@@ -941,9 +1006,9 @@ function mount(container, name) {
   close(); // the stage it watched has just been replaced
   const resizing = new ResizeObserver(() => S && S.stage === stage && !plate.hidden && fit());
   S = {
-    container, name, head, back, crumb, reading, toolbar, find, findCount, cardsSwitch, pictureSwitch, orbit, notes, hud, plate, stage, sizer, world, decor, svg, edgeLayer, nav, panel, dock, line, legend, ticketView,
+    container, name, head, back, crumb, reading, toolbar, find, findCount, cardsSwitch, pictureSwitch, orbit, notes, hud, plate, stage, sizer, world, decor, svg, edgeLayer, nav, panel, dock, line, lineHead, bays, legend, ticketView,
     main: [hud, plate, line, legend], resizing,
-    nodes: new Map(), edges: new Map(), titles: readTitles(), asTitles: readTitles(), insisted: false, picture: readPicture(), sel: null, hover: null, region: null, ticket: null, scale: 1, zoom: null, fitWidth: 0, laid: null, drawn: "", camera: null,
+    nodes: new Map(), edges: new Map(), titles: readTitles(), asTitles: readTitles(), folded: readFolded(), insisted: false, picture: readPicture(), sel: null, hover: null, region: null, ticket: null, scale: 1, zoom: null, fitWidth: 0, laid: null, drawn: "", camera: null,
   };
   resizing.observe(stage);
   wirePan(stage);
@@ -973,7 +1038,9 @@ function drawStage() {
 
 /**
  * Shows factory `view` in `container`. `host` is what the app lends: where the address points (`ticket`), whether
- * Orbit is offered (`orbit`), whether the factory is being read, its read error, the tools with a ticket page, the app's labels, and its actions.
+ * Orbit is offered (`orbit`), whether the factory is being read, its read error, the tools with a ticket page (`tools`),
+ * the tools with a page for an agent or a PR's worktree (`linkTools`), the tickets with a worktree here (`withWorktree`),
+ * what a tool is asked for to show an agent (`agentTarget`, nothing when it can't), the app's labels, and its actions.
  * Called on every update: it draws from scratch only when the factory changes.
  */
 function render(container, view, host) {
@@ -999,7 +1066,7 @@ function render(container, view, host) {
 
   drawCrumb();
   drawNotes();
-  const drawn = JSON.stringify([view, host.tools, S.titles, inOrbit()]);
+  const drawn = JSON.stringify([view, host.tools, host.linkTools, host.withWorktree, S.titles, inOrbit()]);
   if (drawn !== S.drawn) {
     // God's-eye is as big as its layout; the orbit chart is always one size.
     const extent = () => (inOrbit() || !S.laid ? "" : [S.laid.width, S.laid.height].join());

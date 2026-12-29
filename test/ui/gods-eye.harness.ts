@@ -6,8 +6,8 @@ import type { SessionSource } from "../../src/adapters/types";
 import { buildSnapshot } from "../../src/engine";
 import { buildFeature } from "../../src/features";
 import { handle, type ServeDeps, state } from "../../src/serve/app";
-import type { ToolConfig } from "../../src/serve/tools";
-import { type FeatureGraph, type FeatureTicket, type PullRequest, SCHEMA_VERSION, type Session, type Snapshot, type Station } from "../../src/types";
+import { type ToolConfig, toolInfo } from "../../src/serve/tools";
+import { type FeatureGraph, type FeatureTicket, type PullRequest, SCHEMA_VERSION, type Session, type Snapshot, type Station, type Worktree } from "../../src/types";
 
 const ROOT = join(import.meta.dir, "../..");
 const TOKEN = "ui-test-token";
@@ -20,12 +20,12 @@ export const IPAD_UPRIGHT = { width: 820, height: 1180 };
 export const PHONE = { width: 390, height: 844 };
 export const PHONE_SIDE = { width: 844, height: 390 };
 /** Where the stub tool lives: nothing is loaded from it, the page only asks to open it. */
-const TOOL_URL = "http://127.0.0.1:4777";
+export const TOOL_URL = "http://127.0.0.1:4777";
 
 const ticket = (n: number, group: string, size: number | undefined, over: Partial<FeatureTicket> = {}): FeatureTicket => ({
   key: `CHK-${n}`, title: `Ticket CHK-${n}`, status: "To Do", statusCategory: "new", url: `https://tracker.test/browse/CHK-${n}`, group, ...(size !== undefined && { size }), ...over,
 });
-const pr = (number: number, branch: string, over: Partial<PullRequest> = {}): PullRequest => ({
+export const pr = (number: number, branch: string, over: Partial<PullRequest> = {}): PullRequest => ({
   repo: "acme/app", number, title: `PR ${number}`, url: `https://code.test/acme/app/pull/${number}`, branch, base: "main", defaultBranch: "main",
   draft: false, reviewDecision: "REVIEW_REQUIRED", ci: "SUCCESS", mergeState: "CLEAN", updatedAt: "2026-11-30T00:00:00Z", author: "me",
   reviews: [], lastCommitAt: "2026-11-29T00:00:00Z", requestedReviewers: ["rev"], ...over,
@@ -109,22 +109,36 @@ interface Opening {
   motion?: boolean;
   /** A tool named Great Scott: with a page for a factory's ticket, without one, or shown as a tab in the dashboard. */
   tool?: "ticket" | "plain" | "tab";
+  /** More tools, each with a page for an agent or a PR's worktree as its config's links say: running unless `up` is false. */
+  linkTools?: LinkTool[];
+  /** The work whosemove sees, in place of the neutral factory's: PRs #12 and #15, one agent on CHK-2, and no worktrees. */
+  work?: { prs?: PullRequest[]; sessions?: Session[]; worktrees?: Worktree[] };
+}
+
+export interface LinkTool {
+  id: string;
+  name: string;
+  links: { agent?: string; worktree?: string };
+  up?: boolean;
 }
 
 /** Serves the dashboard with one factory and opens it at `hash`, ready once it has rendered. */
-export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DESKTOP, touch = false, cards, picture, orbit = true, motion = false, tool }: Opening = {}) {
+export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DESKTOP, touch = false, cards, picture, orbit = true, motion = false, tool, linkTools = [], work = {} }: Opening = {}) {
+  const sessions = work.sessions ?? SESSIONS;
   const { items, needs, myPrs } = buildSnapshot({
-    worktrees: [], myPrs: PRS, reviewRequests: [], tickets: [], sessions: SESSIONS, keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000,
+    worktrees: work.worktrees ?? [], myPrs: work.prs ?? PRS, reviewRequests: [], tickets: [], sessions, keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000,
   });
   snapshot = {
-    schemaVersion: SCHEMA_VERSION, generatedAt: new Date(NOW).toISOString(), items, reviewRequests: [], needs, myPrs, sessions: SESSIONS,
+    schemaVersion: SCHEMA_VERSION, generatedAt: new Date(NOW).toISOString(), items, reviewRequests: [], needs, myPrs, sessions,
     features: [buildFeature(graph, items, needs, STATIONS)], errors: [],
   };
   openedOnMac = [];
   focused = [];
   const config: Record<string, ToolConfig> = {
-    "great-scott": { name: "Great Scott", url: TOOL_URL, show: tool === "tab" ? "tab" : "button", ...(tool === "ticket" && { links: { ticket: "/#run={feature}&ticket={key}" } }) },
+    ...(tool && { "great-scott": { name: "Great Scott", url: TOOL_URL, show: tool === "tab" ? "tab" : "button", ...(tool === "ticket" && { links: { ticket: "/#run={feature}&ticket={key}" } }) } }),
+    ...Object.fromEntries(linkTools.map((t) => [t.id, { name: t.name, url: TOOL_URL, show: "button" as const, links: t.links }])),
   };
+  const up = Object.fromEntries([...(tool ? [["great-scott", true]] : []), ...linkTools.map((t) => [t.id, t.up ?? true])]);
   const adapter: SessionSource = { collect: async () => [], focus: async (ref) => void focused.push(ref) };
   const deps: ServeDeps = {
     token: TOKEN,
@@ -138,12 +152,7 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
     assetsDir: join(ROOT, "assets"),
     refreshNow: async () => snapshot.generatedAt,
     orbit,
-    ...(tool && {
-      tools: {
-        config,
-        list: () => [{ id: "great-scott", name: "Great Scott", show: tool === "tab" ? "tab" as const : "button" as const, remote: false, up: true, links: { agent: false, worktree: false, ticket: tool === "ticket" } }],
-      },
-    }),
+    ...(Object.keys(config).length && { tools: { config, list: () => toolInfo(config, up) } }),
   };
   server = Bun.serve({
     port: 0,

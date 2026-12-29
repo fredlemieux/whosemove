@@ -301,8 +301,20 @@ a.ge-key { padding-block: var(--key-pad, 1px); margin-block: calc(1px - var(--ke
 
 /* ── the line: a bay per station, tickets as tokens ── */
 .ge-line { padding: 2px 2px 0; }
-.ge-linehead { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 8px; font-size: 10px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
+.ge-linehead {
+  display: flex; align-items: baseline; gap: 10px; width: 100%; min-width: 0; margin: 0 0 8px; padding: 2px; border: 0; border-radius: 6px; background: none;
+  font: inherit; font-size: 10px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); text-align: left; cursor: pointer;
+}
+.ge-linehead:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Its fold mark: pointing down while the bays are out, to the right once they're folded away. */
+.ge-linename { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.ge-linename::before { content: "▾"; content: "▾" / ""; display: inline-block; font-size: 11px; transition: transform .2s var(--ease); }
+.ge-line.folded .ge-linename::before { transform: rotate(-90deg); }
 .ge-linehead em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.ge-linesum { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11.5px var(--mono); letter-spacing: 0; text-transform: none; color: var(--ink-2); }
+.ge-line.folded .ge-linehead { margin-bottom: 0; }
+.ge-line.folded .ge-linesum { display: block; }
+.ge-line.folded .ge-linehead em { display: none; }
 .ge-bays { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .ge-bay {
   position: relative; flex: 1 1 120px; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 86px; padding: 8px 10px 9px; border: 1px solid var(--line-2);
@@ -355,7 +367,6 @@ a.ge-key { padding-block: var(--key-pad, 1px); margin-block: calc(1px - var(--ke
 .ge-whose > span { display: block; font-size: 10px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
 .ge-whose > b { display: block; font-size: 17px; letter-spacing: -.01em; color: color-mix(in oklab, var(--sc) 80%, var(--ink)); }
 .ge-whose > small { font-size: 12px; color: var(--ink-2); }
-.ge-whose .ge-btn { margin-top: 8px; }
 .ge-panel { min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in oklab, var(--card) 80%, transparent); }
 .ge-where { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .ge-rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 14px 0 4px; }
@@ -391,6 +402,10 @@ a.ge-key { padding-block: var(--key-pad, 1px); margin-block: calc(1px - var(--ke
 .ge-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; }
 .ge-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
 .ge-check::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sc); }
+/* A PR's or an agent's row, with a chip for each tool that has a page for it at its right. */
+.ge-linked { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.ge-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.ge-chips .row-chip { font-family: inherit; cursor: pointer; }
 .ge-handoff { border-color: color-mix(in oklab, var(--hl-down) 45%, var(--line)); background: color-mix(in oklab, var(--hl-down) 6%, var(--card)); }
 .ge-handoff .ge-eye { color: var(--hl-down); }
 .ge-handoff p { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-2); }
@@ -409,6 +424,8 @@ a.ge-key { padding-block: var(--key-pad, 1px); margin-block: calc(1px - var(--ke
   a.ge-keylink:hover { text-decoration: underline; }
   .ge-x:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); }
   .ge-row:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); }
+  .ge-linehead:hover { color: var(--ink-2); }
+  .ge-chips .row-chip:hover { color: var(--ink); border-color: var(--ink-3); }
   .ge-btn:hover { border-color: var(--ink-3); transform: translateY(-1px); }
   .ge-bay:hover { border-color: var(--ink-3); transform: translateY(-2px); }
   .ge-tok:hover { transform: scale(1.08); }
