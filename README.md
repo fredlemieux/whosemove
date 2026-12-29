@@ -83,7 +83,7 @@ work update
 
 This fast-forwards your clone to the latest version and reinstalls dependencies if they changed. It refuses, and changes nothing, if the clone is on another branch, has uncommitted edits or has local commits that aren't on GitHub.
 
-- **You're told when there's a new version.** Once a day `work next` and `work board` check in the background (never waiting on the network) and show a dim `⬆ update available` line. `work serve` checks when it starts and then daily, and the dashboard shows **⬆ Update** in its header.
+- **You're told when there's a new version.** Once a day `work next` and `work board` check in the background (never waiting on the network) and show a dim `⬆ update available` line. `work serve` checks when it starts, then daily and whenever you press **Refresh**, and the dashboard shows **⬆ Update** in its header.
 - **A running server keeps its version.** After you update, the header says **⬆ Restart work serve** (within five minutes). Press it and the server restarts in place, with the same arguments, port and pairing; the page reconnects by itself. A server restarted this way has no terminal: it writes to `~/.cache/work/serve.log`, and `work serve stop` stops it.
 - **⬆ Update installs it for you.** When a newer version is published the header says **⬆ Update**: press it and the server does what `work update` does, then restarts into the new version. If the install can't be updated (uncommitted changes, another branch, no network) it says why and carries on as it was.
 - **What's new.** `work update` lists what the new version brings under "New" and "Fixed", and after a restart into a new version the dashboard shows the same list once per device.
@@ -363,7 +363,7 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 | `sessions.apps` | every app (`["conductor"]`) | desktop apps whose agents open in the app, see [Session apps](docs/ADAPTERS.md#session-apps) |
 | `tools` | `{}` | other local web apps, see [Tools](docs/ADAPTERS.md#tools-other-local-apps-one-tap-away) |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see the [agents guide](docs/AGENTS.md) |
-| `updateCheck` | `true` | daily background check for a new version |
+| `updateCheck` | `true` | daily background check for a new version (`work serve` also checks on **Refresh**) |
 | `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60, "quietAfterMinutes": 60, "orbit": false }` | `work serve`, see below |
 | `requiredApprovals` | `1` | approvals after which a review asked of you becomes optional; a number or `{ "owner/name": 2, "*": 1 }` |
 

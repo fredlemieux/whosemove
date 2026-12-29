@@ -752,6 +752,50 @@ describe("work serve API", () => {
       });
     });
 
+    describe("pressed on a server that checks for new versions", () => {
+      beforeEach(() => {
+        deps.checkVersion = async () => void calls.push(["check version"]);
+      });
+
+      test("asks GitHub for a new version", async () => {
+        await req("POST", "/api/refresh", {});
+        expect(calls).toContainEqual(["check version"]);
+      });
+
+      describe("for one factory (opening it, not a press)", () => {
+        beforeEach(() => {
+          deps.snapshot = () => ({ ...snap([]), features: [buildFeature({ name: "Checkout v2", tickets: [], links: [] }, [], [])] });
+        });
+
+        test("doesn't ask GitHub", async () => {
+          await req("POST", "/api/refresh", { feature: "Checkout v2" });
+          expect(calls).toEqual([["refresh"]]);
+        });
+      });
+
+      describe("while GitHub doesn't answer", () => {
+        beforeEach(() => {
+          deps.checkVersion = () => new Promise(() => {});
+        });
+
+        test("refreshes without waiting for it", async () => {
+          expect((await (await req("POST", "/api/refresh", {})).json()).generatedAt).toBe("2026-12-01T12:05:00.000Z");
+        });
+      });
+
+      describe("when the version check fails", () => {
+        beforeEach(() => {
+          deps.checkVersion = async () => {
+            throw new Error("Could not resolve host: github.com");
+          };
+        });
+
+        test("still refreshes", async () => {
+          expect((await (await req("POST", "/api/refresh", {})).json()).ok).toBe(true);
+        });
+      });
+    });
+
     describe("on a server that can't refresh on demand", () => {
       beforeEach(() => {
         deps.refreshNow = undefined;
