@@ -75,7 +75,11 @@ describe("A pinch on the picture, on an upright iPad", () => {
   });
 
   describe("fingers brought together, when the whole factory already fits", () => {
-    beforeEach(async () => pinch(await middle("CHK-2"), 300, 60));
+    beforeEach(async () => {
+      await open({ viewport: IPAD_UPRIGHT, touch: true, cards: "keys" }); // on Keys a factory opens whole, whatever height the window leaves
+      start = await scale();
+      await pinch(await middle("CHK-2"), 300, 60);
+    });
 
     test("goes no further out than where it started", async () => {
       expect(await scale()).toBe(start);
