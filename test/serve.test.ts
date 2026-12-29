@@ -147,6 +147,22 @@ describe("work serve API", () => {
       });
     });
 
+    describe("on a server whose replacement won't start", () => {
+      beforeEach(() => {
+        deps.restart = () => {
+          throw new Error("couldn't start bun again");
+        };
+      });
+
+      test("says why", async () => {
+        expect(await (await req("POST", "/api/restart")).json()).toEqual({ ok: false, error: "couldn't start bun again" });
+      });
+
+      test("answers that the server failed", async () => {
+        expect((await req("POST", "/api/restart")).status).toBe(500);
+      });
+    });
+
     describe("on a server that can't", () => {
       test("says so", async () => {
         expect((await req("POST", "/api/restart")).status).toBe(501);

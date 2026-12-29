@@ -172,7 +172,7 @@ describe("a running work serve", () => {
       let said: string;
 
       beforeEach(async () => {
-        const stop = work(["serve", "stop", "--port", String(port)]);
+        const stop = work(["serve", "--port", String(port), "stop"]); // the flag first: the word is found wherever it is
         said = await new Response(stop.stdout).text();
         await stop.exited;
       }, TIMEOUT);

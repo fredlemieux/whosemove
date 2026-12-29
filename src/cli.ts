@@ -77,7 +77,8 @@ async function main() {
       };
       const port = flag("--port");
       if (port !== undefined && !Number.isInteger(Number(port))) throw new Error(`--port takes a number, not "${port}"`);
-      const what = rest[0]?.startsWith("-") ? undefined : rest[0];
+      // The word that isn't a flag or a flag's value, wherever it was typed: `work serve --port 7781 stop` stops too.
+      const what = rest.find((a, i) => !a.startsWith("-") && !["--host", "--port"].includes(rest[i - 1] ?? ""));
       if (what === "stop" || what === "restart") {
         const on = port ? Number(port) : loadConfig().serve.port;
         const r = what === "stop" ? await stopServer(on) : await restartServer(on, loadOrCreateToken());

@@ -205,6 +205,8 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const updateChecksOff = !cfg.updateCheck || !!process.env.WORK_NO_UPDATE_CHECK;
   const startedHead = await headCommit();
   const whatsNew = await servedChanges(noteServed(startedHead));
+  let restarting = false;
+  let updating: Promise<boolean> | undefined;
   let update: ServeUpdate | null = null;
 
   // Other local web apps: which answer, and (for remote ones) a pass-through on a port and origin of its own.
@@ -304,18 +306,25 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     // The same program and arguments, so the same port, host and token; the page reconnects once the copy answers.
     // The copy is started first and waits for this server to go: were it not to start, this one carries on serving.
     restart: () => {
+      if (restarting) return; // a second device pressed it too: one copy is enough
       const pid = startReplacement();
+      restarting = true;
       console.log(`work serve: restarting as pid ${pid}, which writes to its log; stop it with: work serve stop`);
       setTimeout(() => {
         for (const l of listeners) l.stop(true);
         process.exit(0); // on the way out Tailscale's serve is stopped, for the copy to start its own
       }, RESTART_AFTER_MS);
     },
-    updateNow: async () => {
-      const { updated } = await runUpdate();
-      if (!updated) void checkVersion(false); // nothing new after all: the button goes
-      return updated;
-    },
+    // One at a time: a second device pressing Update waits for the first one's.
+    updateNow: () => (updating ??= (async () => {
+      try {
+        const { updated } = await runUpdate();
+        if (!updated) void checkVersion(false); // nothing new after all: the button goes
+        return updated;
+      } finally {
+        updating = undefined;
+      }
+    })()),
     whatsNew,
     boot: `${process.pid}-${Date.now()}`,
     tools,

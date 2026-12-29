@@ -252,6 +252,15 @@ describe("stopServer", () => {
       });
     });
 
+    describe("whose start time was never read", () => {
+      beforeEach(() => noteRunning(PORT, { ...NOTE, started: "" }, dir));
+
+      test("leaves the process alone", async () => {
+        await stop({ started: () => "" });
+        expect(signalled).toEqual([]);
+      });
+    });
+
     describe("that doesn't stop", () => {
       test("says it is still running", async () => {
         expect(await stop({ wait: async () => false })).toEqual({ ok: false, reason: `work serve (pid ${PID}) was asked to stop and is still running` });

@@ -107,7 +107,8 @@ export type Outcome = { ok: true; pid: number } | { ok: false; reason: string };
 function notedServer(port: number, dir: string, isAlive: typeof alive, started: typeof startOf): Running | { reason: string } {
   const noted = running(port, dir, isAlive);
   if (!noted) return { reason: existsSync(notePath(port, dir)) ? `the work serve noted on port ${port} is no longer running` : `no work serve is noted on port ${port}` };
-  if (started(noted.pid) !== noted.started) return { reason: `process ${noted.pid} isn't that work serve any more: leaving it alone` };
+  // A start time that can't be read proves nothing, so it counts as a different process.
+  if (!noted.started || started(noted.pid) !== noted.started) return { reason: `process ${noted.pid} isn't that work serve any more: leaving it alone` };
   return noted;
 }
 
