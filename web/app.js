@@ -887,6 +887,7 @@ function render() {
   renderTools();
   showReadAt(snap.generatedAt);
   $("refresh").hidden = !state.can?.refresh;
+  renderRefresh();
   renderFactory(); // once the header is final: a ticket's address scrolls the board against its height
   if (openSession) updateInboxHeader();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
@@ -897,11 +898,61 @@ function showReadAt(iso) {
   $("updated").textContent = new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+// ── Refresh: drains toward the next timed read, and spins while a read it stands for is running.
+const DRAIN_MIN_MS = 20_000; // under this the drain would just flicker
+const DRAIN_JITTER_MS = 1_000; // the same read seen again a little later over the network: left running (a restart lands in the same place, this only saves the reflow)
+let pressed = false; // Refresh now asked for and not yet answered
+let clockAt = 0; // when the clock arrived: its dueInMs counts from then
+let drain = null; // the read the drain runs toward, so a render doesn't restart it
+
+function receiveState(s) {
+  state = s;
+  clockAt = Date.now();
+}
+
+function setClock(clock) {
+  state.clock = clock;
+  clockAt = Date.now();
+  renderRefresh();
+}
+
+// The open factory's clock, else the ports': whichever the next timed read on screen comes from.
+function shownClock() {
+  const c = state?.clock;
+  if (!c) return null;
+  const name = inFactory() && route.factory ? route.factory : null;
+  if (!name) return { factory: null, clock: c.ports, reading: c.reading.ports };
+  return { factory: name, clock: c.features[name], reading: c.reading.features.includes(name) };
+}
+
+function renderRefresh() {
+  const b = $("refresh");
+  const shown = shownClock();
+  const busy = pressed || !!shown?.reading;
+  b.disabled = busy;
+  b.classList.toggle("busy", busy);
+  b.setAttribute("aria-busy", String(busy));
+  const clock = shown?.clock;
+  if (busy || !clock || clock.dueInMs === null || clock.intervalMs < DRAIN_MIN_MS) {
+    b.classList.remove("draining");
+    drain = null;
+    return;
+  }
+  const dueAt = clockAt + clock.dueInMs;
+  const { factory } = shown;
+  if (drain && drain.factory === factory && Math.abs(drain.dueAt - dueAt) < DRAIN_JITTER_MS) return;
+  drain = { factory, dueAt };
+  b.style.setProperty("--drain-ms", `${clock.intervalMs}ms`);
+  b.style.setProperty("--drain-delay", `${Math.min(0, dueAt - Date.now() - clock.intervalMs)}ms`); // already part drained
+  b.classList.remove("draining");
+  void b.offsetWidth; // restarts the animation
+  b.classList.add("draining");
+}
+
 // Reads every source again now, rather than at the next timed read.
 async function refreshNow() {
-  const b = $("refresh");
-  b.disabled = true;
-  b.classList.add("busy");
+  pressed = true;
+  renderRefresh();
   try {
     const r = await api("/api/refresh", {});
     if (r.ok) {
@@ -912,8 +963,8 @@ async function refreshNow() {
   } catch {
     toast("Couldn't reach the server", true);
   } finally {
-    b.disabled = false;
-    b.classList.remove("busy");
+    pressed = false;
+    renderRefresh();
   }
 }
 
@@ -1010,9 +1061,15 @@ function connect() {
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === "state") {
-      state = msg;
+      receiveState(msg);
       readOpened();
       render();
+    }
+    // A read started or ended. One that changed nothing pushes no state, so its time comes with the clock.
+    if (msg.type === "clock" && state) {
+      state.snapshot.generatedAt = msg.generatedAt;
+      showReadAt(msg.generatedAt);
+      setClock(msg.clock);
     }
   };
   ws.onclose = () => {
@@ -1064,7 +1121,7 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", showTheme
 showTheme();
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && ((state = s), render()));
+  if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && (receiveState(s), render()));
 });
 
 // ── keep the screen on while the dashboard is open (needs HTTPS: work serve --host tailscale-https).

@@ -12,6 +12,14 @@ export interface ReadSchedule {
   looked(): void;
   /** A read this schedule covers was queued: restarts the interval, counted from now. */
   queued(): void;
+  /** When its next timed read is due, for the dashboard to show. */
+  clock(): Clock;
+}
+
+/** One clock's next timed read: in how long (none before its first read), and how long its interval is. */
+export interface Clock {
+  intervalMs: number;
+  dueInMs: number | null;
 }
 
 export interface ScheduleOptions {
@@ -38,6 +46,7 @@ export function readSchedule(o: ScheduleOptions): ReadSchedule {
     queued: () => {
       readAt = o.now();
     },
+    clock: () => ({ intervalMs: o.intervalMs, dueInMs: readAt === -Infinity ? null : Math.max(0, readAt + o.intervalMs - o.now()) }),
   };
 }
 
@@ -47,6 +56,13 @@ export interface ReadSchedules<R> {
   looked(): void;
   /** Reads `scope` now, and restarts the clock of everything it covers: the ports' when it reads every port, and each feature's it reads. */
   read(scope: ReadScope): R;
+  /** The ports' clock and each feature's. */
+  clocks(): Clocks;
+}
+
+export interface Clocks {
+  ports: Clock;
+  features: Record<string, Clock>;
 }
 
 export interface SchedulesOptions<R> {
@@ -79,5 +95,48 @@ export function readSchedules<R>(o: SchedulesOptions<R>): ReadSchedules<R> {
     tick: () => all.forEach((s) => s.tick()),
     looked: () => all.forEach((s) => s.looked()),
     read,
+    clocks: () => ({ ports: ports.clock(), features: Object.fromEntries([...features].map(([name, s]) => [name, s.clock()])) }),
+  };
+}
+
+/** The timed reads, for the Refresh button: the ports' clock, each feature's, and which of them is being read right now. */
+export interface ReadClock extends Clocks {
+  reading: { ports: boolean; features: string[] };
+}
+
+/** Every clock, with what the reads queued or running cover: the ports when one reads every port, and each feature one reads. */
+export function readClock(clocks: Clocks, reading: readonly ReadScope[]): ReadClock {
+  const names = Object.keys(clocks.features);
+  return {
+    ...clocks,
+    reading: {
+      ports: reading.some(readsEveryPort),
+      features: names.filter((name) => reading.some((scope) => featuresIn(scope, names).includes(name))),
+    },
+  };
+}
+
+/** The reads the Refresh button stands for, from when they're queued until they end, whether they worked or not. */
+export interface ReadsInFlight {
+  /** Notes `read` until it settles, and calls `changed` as it's noted and as it ends. A read of no feature and not every port isn't noted. */
+  track<T>(scope: ReadScope, read: Promise<T>): Promise<T>;
+  /** Every clock, with what the noted reads cover. */
+  clock(clocks: Clocks): ReadClock;
+}
+
+export function readsInFlight(features: readonly string[], changed: () => void): ReadsInFlight {
+  const reading: ReadScope[] = [];
+  const shown = (scope: ReadScope) => readsEveryPort(scope) || featuresIn(scope, features).length > 0;
+  return {
+    track: (scope, read) => {
+      if (!shown(scope)) return read;
+      reading.push(scope);
+      changed();
+      return read.finally(() => {
+        reading.splice(reading.indexOf(scope), 1);
+        changed();
+      });
+    },
+    clock: (clocks) => readClock(clocks, reading),
   };
 }
