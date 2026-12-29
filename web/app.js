@@ -89,6 +89,9 @@ async function go(target, session = false, fresh = false) {
 }
 
 const sessionId = (s) => s.surfaceId ?? (s.workspaceRef || s.hookSessionId || "");
+/** What a tool is asked for to show an agent: only an agent with its own session id has a page in one. */
+const agentTarget = (s) => (s.hookSessionId ? { agent: sessionId(s) } : undefined);
+const hasWorktree = (itemKey) => !!state.snapshot.items.find((i) => i.key === itemKey)?.worktrees.length;
 
 async function openPr(number) {
   toast("Opening…");
@@ -314,8 +317,9 @@ function agentTile(s, quiet = false) {
   t.append(top);
   if (s.question) t.append(el("div", "q", s.question));
   else t.append(el("div", "sub", [s.itemKey, s.cwd.replace(/^\/Users\/[^/]+/, "~")].filter(Boolean).join(" · ")));
-  if (s.hookSessionId) {
-    const chips = toolChips("agent", { agent: sessionId(s) });
+  const target = agentTarget(s);
+  if (target) {
+    const chips = toolChips("agent", target);
     if (chips.length) t.append(el("div", "tool-chips")), t.lastChild.append(...chips);
   }
   t.onclick = () => openAgent(s);
@@ -661,7 +665,7 @@ function renderPrs(snap) {
       };
       t.append(start);
     }
-    if (snap.items.find((i) => i.key === p.itemKey)?.worktrees.length) t.append(...toolChips("worktree", { pr: p.pr.number, repo: p.pr.repo }));
+    if (hasWorktree(p.itemKey)) t.append(...toolChips("worktree", { pr: p.pr.number, repo: p.pr.repo }));
     if (failing && state.can?.rerun) t.append(rerunChip(p.pr));
     if (p.pr.belowMerged && state.can?.retarget) t.append(retargetChip(p.pr));
     if (p.ready && state.can?.merge) t.append(mergeChip(p.pr));
@@ -953,6 +957,9 @@ function factoryPage(name, f) {
   return parts;
 }
 
+// A tool as God's-eye is lent it: what it needs to draw a button for it.
+const lentTools = (link) => upTools(link).map(({ id, name, show }) => ({ id, name, show }));
+
 // God's-eye (web/factory.js) is the picture of a factory wherever it fits; the wave board is for a phone.
 const WIDE = matchMedia("(min-width: 700px) and (min-height: 500px)");
 const godsEye = () => (WIDE.matches ? window.godsEye : undefined);
@@ -971,7 +978,8 @@ function renderFactory() {
   if (eye) {
     // It keeps what it has drawn and changes only what this update changed, so it is handed the view, not rebuilt.
     return eye.render(view, f, {
-      ticket: route.ticket, orbit: !!state?.orbit, reading: reading.has(f.name), error: readErrors.get(f.name), tools: upTools("ticket").map(({ id, name, show }) => ({ id, name, show })),
+      ticket: route.ticket, orbit: !!state?.orbit, reading: reading.has(f.name), error: readErrors.get(f.name), tools: lentTools("ticket"),
+      linkTools: { agent: lentTools("agent"), worktree: lentTools("worktree") }, withWorktree: f.cards.filter((c) => hasWorktree(c.key)).map((c) => c.key), agentTarget,
       labels: { LINE_STATES, LINE_LABEL, MOVE_WHO }, factoryHash, navigate, openPr, openAgent, openTool, toast,
     });
   }
