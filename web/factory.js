@@ -394,6 +394,7 @@ function applyLight() {
     tok.classList.toggle("down", down.has(k));
   }
   holdDrift();
+  S.orbit.relit();
 }
 
 /** The orbit's rings stand still while a ticket is lit, so it can't drift out from under the pointer, and while the chart isn't on show. */
@@ -717,7 +718,6 @@ function drawCards() {
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", String(on));
   }
-  S.orbit.svg.classList.toggle("by-key", !S.titles);
   S.pictureSwitch.hidden = !orbitOffered();
   for (const b of S.pictureSwitch.querySelectorAll("button")) {
     const on = (b.dataset.picture === "orbit") === inOrbit();
@@ -762,6 +762,7 @@ function search(text) {
   const { root, nodes } = picture();
   root.classList.toggle("searching", !!q);
   for (const [k, el] of nodes) el.classList.toggle("hit", keys.has(k));
+  S.orbit.relit();
   S.findCount.textContent = q ? (hits.length ? `${hits.length} · ↵` : "none") : "";
   return hits;
 }

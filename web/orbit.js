@@ -6,7 +6,7 @@
 // there's room for more names, then titles, then each ticket's status and whose move it is.
 // All data is inserted with textContent: titles come from other people's tickets.
 import { createNavigator, mark } from "./navigator.js";
-import { arc, bearing, link, ORBIT, orbit as chart, polar, roman, spiral, wedge, where } from "./orbit-layout.js";
+import { arc, bearing, fitNames, link, NAME, nameTall, ORBIT, orbit as chart, polar, roman, spiral, wedge, where } from "./orbit-layout.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const HALF = ORBIT.size / 2;
@@ -15,11 +15,12 @@ const STATIONED = new Set(["building", "in-review", "needs-you"]);
 const ZOOM_MAX = 3; // a pinch goes in at least as far as this, and out to the whole chart
 // What a planet's name says comes from how big the chart is on screen, in pixels to one of the chart's units.
 const DETAIL = { titlesFrom: 0.7, moreFrom: 1.7, most: 3.2 }; // titles whatever Keys says, then everything; a pinch stops at `most`
-/** A name's lines, in pixels on screen whatever the zoom: how far apart, and how wide a character of each is. */
-const LINE = { key: 15, title: 14, extra: 13, keyChar: 7.3, titleChar: 5.9, extraChar: 5.5, gap: 3 };
+const CHAR = { key: 7.3, title: 5.9, extra: 5.5 }; // how wide a character of each of a name's lines is on screen
 const TITLE_MOST = { titles: 22, more: 40 }; // a title is cut to this many characters: a chart has no room for a sentence
 const BODY_LEAST = 4.5; // a planet is never smaller than this on screen, in pixels
-const NUMERAL = { r: 10, apart: 23 }; // a ring's numeral on screen, and how far apart two must be to both be written
+const DISC = { slower: 0.3, most: 3 }; // a disc grows with the zoom, but this much slower than the chart, and no more than `most` times
+const SUN = { least: 19, most: 1.7 }; // the sun is never smaller than `least` on screen, nor grown more than `most` times for it
+const NUMERAL = { r: 10, drawn: 13, apart: 23 }; // a ring's numeral on screen and as drawn, and how far apart two must be to both be written
 const NAME_CHAR = 7.4; // how wide a character of a sector's name is on screen
 const RECHECK_FRAMES = 24; // how often a drifting chart looks again at which names have room
 /** Which names are written first when two would collide: the ones that need someone, then the work in hand. */
@@ -45,7 +46,6 @@ function keyLabel(key, y, short = false) {
   return add(s("text", "go-key", { y, "text-anchor": "middle" }), !short && s("tspan", null, null, project), key.slice(project.length));
 }
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text);
-const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 /** The same faint stars every time: a chart doesn't twinkle. */
 function stars() {
@@ -127,7 +127,7 @@ export function createOrbit() {
   let ms = 0; // how long the rings have drifted
   let last = 0;
   let frame = 0;
-  let frames = 0;
+  let ticks = 0;
   let paused = false;
   let held = false;
   let inView = true; // until the page says otherwise
@@ -163,7 +163,7 @@ export function createOrbit() {
     if (last) ms += Math.min(now - last, 100); // a tab that was away doesn't leap ahead
     last = now;
     place();
-    if (++frames % RECHECK_FRAMES === 0) relabel(); // a name that had room can drift into another's
+    if (++ticks % RECHECK_FRAMES === 0) relabel(); // a name that had room can drift into another's
     frame = requestAnimationFrame(tick);
   }
 
@@ -191,7 +191,7 @@ export function createOrbit() {
   // ── the zoom: the whole chart in its frame at 1, and closer in, where there's room to say more
   let zoom = 1;
   let framedWidth = 0;
-  let host = null; // what the last draw was given: the labels, whether Titles is on, and who a move is with
+  let shown = null; // what the last draw was asked to show: whether Titles is on
   const about = new Map(); // by key: what a planet's name needs to be set again at another zoom
   /** How many pixels one of the chart's units is on screen. */
   const unit = (z = zoom) => (Math.min(scroller.clientWidth, scroller.clientHeight) * z) / ORBIT.size;
@@ -217,75 +217,79 @@ export function createOrbit() {
     Object.assign(svg.style, { width: `${scroller.clientWidth + grown}px`, height: `${scroller.clientHeight + grown}px` });
   }
 
-  /** The lines a planet's name can have at this zoom, fullest first: its key, then its title, then the rest. */
-  function linesAt(detail, lit) {
-    if (detail === "more") return [3, 2, 1];
-    return detail === "titles" || host.titles || lit ? [2, 1] : [1];
-  }
-
   /**
    * Sets everything whose size on screen doesn't follow the zoom: each planet's disc and name, the rings' numerals,
    * the sectors' names and the sun. A name is written only where it has room, the tickets that need someone first.
    */
   function relabel() {
     const u = unit();
-    if (!laid || !host || !u) return;
+    if (!laid || !shown || !u) return;
     const detail = u >= DETAIL.moreFrom ? "more" : u >= DETAIL.titlesFrom ? "titles" : "keys";
     svg.dataset.detail = detail;
     svg.style.setProperty("--unit", (1 / u).toFixed(4));
-    const grown = zoom ** -0.3; // a disc grows with the zoom, but slower than the chart does
+    writeNames(sizeBodies(u), detail);
+    fitNumerals(u);
+    fitSectorNames(u);
+    const sun = ground.querySelector(".go-sun");
+    if (sun) sun.setAttribute("transform", `scale(${n2(Math.max(zoom ** -DISC.slower, Math.min(SUN.most, SUN.least / (laid.sun * u))))})`);
+  }
 
-    const taken = []; // boxes on screen, in pixels from the chart's centre: every disc, then each name as it's written
-    const places = [];
+  /** Sizes each disc, and says where each name could go: what `fitNames` asks for, in pixels from the chart's centre. */
+  function sizeBodies(u) {
+    const titleMost = TITLE_MOST[svg.dataset.detail === "more" ? "more" : "titles"];
+    const bodies = [];
     for (const [key, a] of about) {
-      const disc = Math.min(3, Math.max(grown, (BODY_LEAST * zoom ** 0.7) / (a.r * u)));
+      const disc = Math.min(DISC.most, Math.max(zoom ** -DISC.slower, (BODY_LEAST * zoom ** (1 - DISC.slower)) / (a.r * u)));
       const p = where(laid, key, ms);
       const reach = a.reach * disc * u;
       a.disc.setAttribute("transform", `scale(${n2(disc)})`);
       a.label.setAttribute("transform", `translate(0 ${n2((a.below ? 1 : -1) * a.reach * disc)}) scale(${(1 / u).toFixed(4)})`);
       const box = { x0: p.x * u - reach, x1: p.x * u + reach, y0: p.y * u - reach, y1: p.y * u + reach };
-      taken.push(box);
-      places.push({ key, a, x: p.x * u, edge: a.below ? box.y1 : box.y0, box });
+      const marked = (...classes) => classes.some((cls) => a.g.classList.contains(cls));
+      bodies.push({
+        key, box, x: p.x * u, edge: a.below ? box.y1 : box.y0, below: a.below, rank: a.rank, r: a.r,
+        widths: [a.keyWide, Math.min(a.title.length, titleMost) * CHAR.title, Math.max(0, ...a.extra.map((line) => line.length)) * CHAR.extra],
+        heights: [NAME.key, NAME.title, NAME.extra * a.extra.length],
+        lit: marked("me", "selected") ? "name" : marked("hit") ? "key" : undefined,
+      });
     }
-    const lit = (a) => ["me", "selected", "hit"].some((cls) => a.g.classList.contains(cls));
-    places.sort((p, q) => lit(q.a) - lit(p.a) || p.a.rank - q.a.rank || q.a.r - p.a.r);
-    for (const { a, x, edge, box } of places) {
-      const titleMost = TITLE_MOST[detail === "more" ? "more" : "titles"];
-      const widths = [a.keyWide, Math.min(a.title.length, titleMost) * LINE.titleChar, Math.max(0, ...a.extra.map((line) => line.length)) * LINE.extraChar];
-      const heights = [LINE.key, LINE.title, LINE.extra * a.extra.length];
-      const boxFor = (lines) => {
-        const wide = Math.max(...widths.slice(0, lines)) / 2 + 2;
-        const tall = heights.slice(0, lines).reduce((sum, v) => sum + v, LINE.gap);
-        return { x0: x - wide, x1: x + wide, y0: a.below ? edge : edge - tall, y1: a.below ? edge + tall : edge };
-      };
-      const free = (b) => taken.every((t) => t === box || !overlap(t, b));
-      const tries = linesAt(detail, lit(a)).filter((lines) => lines < 3 || a.extra.length);
-      const roomFor = tries.find((n) => free(boxFor(n)));
-      const lines = roomFor ?? (lit(a) ? tries[0] : 0);
-      if (lines) taken.push(boxFor(lines));
-      const tall = heights.slice(0, lines).reduce((sum, v) => sum + v, LINE.gap);
+    return bodies;
+  }
+
+  function writeNames(bodies, detail) {
+    const titleMost = TITLE_MOST[detail === "more" ? "more" : "titles"];
+    const fitted = fitNames(bodies, detail, shown.titles);
+    for (const { key, heights } of bodies) {
+      const a = about.get(key);
+      const { lines, squeezed } = fitted.get(key);
+      const tall = nameTall(heights, lines);
       a.cover.setAttribute("y", a.below ? 0 : -tall);
       a.cover.setAttribute("height", tall);
       a.label.dataset.lines = String(lines);
-      // A lit planet says its name with or without room: then only the letters answer, not the planets under its box.
-      a.label.toggleAttribute("data-squeezed", !roomFor);
+      // A name written without room answers on its letters only, not over the planets under its box.
+      a.label.toggleAttribute("data-squeezed", squeezed);
       if (a.titleEl && a.titleEl.dataset.most !== String(titleMost)) {
         a.titleEl.dataset.most = String(titleMost);
         a.titleEl.textContent = cut(a.title, titleMost);
       }
     }
+  }
 
-    // A ring's numeral keeps its size, so far out only every few rings can have one.
+  /** A ring's numeral keeps its size, so far out only every few rings can have one. */
+  function fitNumerals(u) {
     const rings = laid.rings;
     const apart = rings.length > 1 ? Math.abs(rings[0].r - rings[1].r) * u : Infinity;
     const every = Math.max(1, Math.ceil(NUMERAL.apart / apart));
     for (const numeral of ground.querySelectorAll(".go-wave")) {
       const wave = Number(numeral.dataset.wave);
       const ring = rings[wave - 1];
-      numeral.setAttribute("transform", `translate(0 ${-ring.r}) scale(${(NUMERAL.r / (13 * u)).toFixed(4)})`);
+      numeral.setAttribute("transform", `translate(0 ${-ring.r}) scale(${(NUMERAL.r / (NUMERAL.drawn * u)).toFixed(4)})`);
       numeral.toggleAttribute("hidden", (wave - 1) % every !== 0 && !numeral.classList.contains("on"));
     }
-    // A sector's name is cut to the arc it has, and says how many tickets only where that fits too.
+  }
+
+  /** A sector's name is cut to the arc it has, and says how many tickets only where that fits too. */
+  function fitSectorNames(u) {
     for (const along of ground.querySelectorAll(".go-name textPath")) {
       const fits = Math.floor((Number(along.dataset.arc) * u) / NAME_CHAR);
       const name = along.dataset.name;
@@ -294,8 +298,6 @@ export function createOrbit() {
       along.firstChild.textContent = cut(name, Math.max(2, fits));
       along.lastChild.textContent = withCount ? count : "";
     }
-    const sun = ground.querySelector(".go-sun");
-    if (sun) sun.setAttribute("transform", `scale(${n2(Math.max(grown, Math.min(1.7, 19 / (laid.sun * u))))})`);
   }
 
   /** Where the chart's middle is on screen. */
@@ -428,11 +430,11 @@ export function createOrbit() {
    */
   function nameOf(t, { below, short, title, extra = [], open = false, url }) {
     // Each line's baseline: the key nearest the planet, then the title, then the rest, going away from it.
-    const keyY = below ? LINE.key - 2 : -(LINE.gap + 2);
-    const titleY = keyY + (below ? LINE.title : -LINE.key);
-    const extraY = (i) => titleY + (below ? LINE.extra * (i + 1) : -LINE.title - LINE.extra * i);
-    const keyWide = (short ? t.key.length - projectOf(t.key).length : t.key.length) * LINE.keyChar;
-    const tall = LINE.key + (title ? LINE.title : 0) + LINE.extra * extra.length + LINE.gap;
+    const keyY = below ? NAME.key - 2 : -(NAME.gap + 2);
+    const titleY = keyY + (below ? NAME.title : -NAME.key);
+    const extraY = (i) => titleY + (below ? NAME.extra * (i + 1) : -NAME.title - NAME.extra * i);
+    const keyWide = (short ? t.key.length - projectOf(t.key).length : t.key.length) * CHAR.key;
+    const tall = NAME.key + (title ? NAME.title : 0) + NAME.extra * extra.length + NAME.gap;
     const label = s("g", "go-label");
     // Its name and its › are part of it, so the pointer can cross from the planet to the › without letting go.
     const cover = s("rect", "go-hit", { x: n2(-keyWide / 2 - 4), y: below ? 0 : -tall, width: n2(keyWide + (open ? 34 : 8)), height: tall });
@@ -567,7 +569,7 @@ export function createOrbit() {
    * zoomed to, `titles` whether Titles is on, `who` names whose move a ticket is and `url` passes only a web address.
    */
   function draw(view, { heavy, region, labels, titles, who, url }) {
-    host = { titles };
+    shown = { titles };
     laid = chart(view);
     svg.setAttribute("aria-label", `${view.name} as an orbit chart: shipping at the centre, wave 1 on the outer ring`);
     drawGround(view, region);
@@ -594,9 +596,10 @@ export function createOrbit() {
     /** Stops the rings while a ticket is under the pointer or selected, so it can't drift out from under it. */
     hold(on) {
       held = !!on;
-      relabel(); // what's lit has just changed, and a lit planet says more
       sync();
     },
+    /** What's lit, selected or found has changed: a lit planet says more, and one that's found says its key. */
+    relit: relabel,
     toggleDrift() {
       paused = !paused;
       sync();

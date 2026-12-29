@@ -127,7 +127,7 @@ describe("A big factory in the god's-eye picture, on a laptop that remembers Tit
         await page.mouse.up();
       });
 
-      test("pans the picture back to its start", async () => {
+      test("pans the picture back toward its start", async () => {
         expect((await panned(stage())).left).toBeLessThan(before.left);
       });
     });
@@ -227,6 +227,20 @@ describe("A big factory on the orbit chart, on a laptop set to Keys", () => {
 
   test("writes the keys of some planets all the same", async () => {
     expect((await written("key")).length).toBeGreaterThan(0);
+  });
+
+  describe("once a ticket whose key had no room is searched for", () => {
+    let unnamed: string;
+    const keyTall = (key: string) => page.locator(`.go-planet[data-key="${key}"] .go-key`).evaluate((el) => el.getBoundingClientRect().height);
+
+    beforeEach(async () => {
+      unnamed = (await page.locator('.go-planet:has(.go-label[data-lines="0"])').first().getAttribute("data-key"))!;
+      await page.locator("#ge-q").fill(unnamed);
+    });
+
+    test("writes that planet's key", async () => {
+      expect(await keyTall(unnamed)).toBeGreaterThan(0);
+    });
   });
 
   test("writes no titles", async () => {
