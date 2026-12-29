@@ -237,6 +237,8 @@ header[data-fit="stack"] .brand span { overflow: hidden; text-overflow: ellipsis
 header[data-fit="stack"] .conn { gap: 8px; margin-left: 10px; }
 header[data-fit="stack"] .theme { width: 28px; margin: 0 -4px; }
 header[data-fit="stack"] .nav { max-width: 100%; margin: 4px 0 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+/* The strip scrolls sideways when a wide font or more tools make it longer than the screen; its buttons draw in first. */
+header[data-fit="stack"] :is(.mode button, .tool-tab) { padding: 0 8px; }
 header[data-fit="stack"] .counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 6px -4px 0; }
 header[data-fit="stack"] .counter { padding: 0 6px; gap: 5px; font-size: 11.5px; overflow: hidden; }
 header[data-fit="stack"] .counter span { overflow: hidden; text-overflow: ellipsis; }

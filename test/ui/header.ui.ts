@@ -201,8 +201,8 @@ describe("the header", () => {
           expect((await left(tool("Great Scott"))) - (await right(page.locator("#mode-factory")))).toBeWithin(1, NEXT_TO);
         });
 
-        test("stay inside the window", async () => {
-          expect(await right(page.locator("#tools"))).toBeLessThanOrEqual(width);
+        test("are in a strip that stays inside the window", async () => {
+          expect(await right(page.locator(".nav"))).toBeLessThanOrEqual(width);
         });
       });
 
