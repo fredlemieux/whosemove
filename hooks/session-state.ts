@@ -32,7 +32,7 @@ try {
           sessionId: input.session_id,
           ...next,
           cwd,
-          project: transcriptProject(input.transcript_path),
+          project: transcriptProject(input.transcript_path) ?? prev?.project,
           branch: prev?.cwd === cwd ? prev.branch : branchOf(cwd),
           workspaceId: process.env.CMUX_WORKSPACE_ID,
           surfaceId: process.env.CMUX_SURFACE_ID,
