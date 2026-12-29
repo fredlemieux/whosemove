@@ -6,7 +6,7 @@ import { isAppUrl } from "../adapters/apps";
 import type { Wired } from "../collect";
 import type { MergeOutcome } from "../adapters/types";
 import type { PullRequest, Session, Snapshot } from "../types";
-import type { ServeUpdate } from "../update";
+import type { Changes, ServeUpdate } from "../update";
 import { agentLink, prWorktree, proxiedPath, ticketLink, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
 
 /** Keys the dashboard may press in an agent's terminal. Nothing that quits apps or switches windows. */
@@ -26,6 +26,7 @@ const STATIC: Record<string, { file: string; type: string; dir: "web" | "assets"
   "/factory.css": { file: "factory.css", type: "text/css; charset=utf-8", dir: "web" },
   "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json", dir: "web" },
   "/icon-256.png": { file: "icon-256.png", type: "image/png", dir: "assets" },
+  "/favicon.ico": { file: "icon-256.png", type: "image/png", dir: "assets" }, // a browser asks for this whatever the page says
   "/icon-512.png": { file: "icon-512.png", type: "image/png", dir: "assets" },
 };
 
@@ -57,6 +58,17 @@ export interface ServeDeps {
   looked?(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
   update?(): ServeUpdate | null;
+  /**
+   * Restarts this server in place, once the reply is on its way; throws when no replacement could be started.
+   * Absent, the dashboard only says how to by hand.
+   */
+  restart?(): void;
+  /** Installs the newest version, as `work update` does; resolves to whether there was one, and rejects with why not. */
+  updateNow?(): Promise<boolean>;
+  /** What changed in the version this server serves since the one before it, for the dashboard to show once. */
+  whatsNew?: ({ version: string } & Changes) | null;
+  /** Different for every start of the server: a page that sees it change is talking to a new server. */
+  boot?: string;
   /** Other local web apps (config "tools"): which are up, and where the pass-through for remote ones answers. */
   tools?: { config: ToolsConfig; list(): ToolInfo[]; proxyOrigin?: string };
   /** Minutes without activity before a non-waiting agent folds into "quiet" (config serve.quietAfterMinutes). */
@@ -145,7 +157,7 @@ export function groupAgents(sessions: Session[], now = Date.now(), quietAfterMin
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "tools" | "quietAfterMinutes" | "orbit">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "restart" | "updateNow" | "whatsNew" | "boot" | "tools" | "quietAfterMinutes" | "orbit">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   const quietAfterMinutes = deps.quietAfterMinutes ?? QUIET_AFTER_MINUTES;
@@ -155,8 +167,10 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
     quietAfterMinutes,
     orbit: deps.orbit ?? false,
     playbookKinds: deps.playbookKinds,
-    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr, refresh: !!deps.refreshNow },
+    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr, refresh: !!deps.refreshNow, restart: !!deps.restart, update: !!deps.updateNow && !!deps.restart },
     update: deps.update?.() ?? null,
+    whatsNew: deps.whatsNew ?? null,
+    boot: deps.boot ?? "",
     tools: deps.tools?.list() ?? [],
   };
 }
@@ -229,6 +243,24 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         if (!read) return fail(501, "this sessions adapter can't read sessions");
         const lines = Math.min(Math.max(Number(url.searchParams.get("lines")) || 60, 5), 300);
         return json({ ok: true, text: await read(s.workspaceRef, deps.sessions.ctx, s.surfaceId, lines) });
+      }
+
+      case "POST /api/restart":
+        if (!deps.restart) return fail(501, "this server can't restart itself");
+        deps.restart();
+        return json({ ok: true });
+
+      // What `work update` does, then a restart into the new version. Nothing new is no failure, and no restart.
+      case "POST /api/update": {
+        if (!deps.updateNow || !deps.restart) return fail(501, "this server can't update itself");
+        let updated: boolean;
+        try {
+          updated = await deps.updateNow();
+        } catch (e) {
+          return fail(409, (e as Error).message);
+        }
+        if (updated) deps.restart();
+        return json({ ok: true, updated });
       }
 
       case "POST /api/send": {

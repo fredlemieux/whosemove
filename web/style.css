@@ -176,7 +176,7 @@ header {
 .refresh span { display: inline-block; font-size: 15px; line-height: 1; }
 .refresh b { font-weight: inherit; }
 .refresh.busy span { animation: spin .7s linear infinite; }
-.refresh:disabled { cursor: progress; }
+.refresh:disabled, .update:disabled { cursor: progress; }
 .update { border-color: color-mix(in oklab, var(--ink) 45%, transparent); background: color-mix(in oklab, var(--ink) 9%, transparent); }
 .awake { font-size: 13px; }
 .awake:empty { display: none; }
@@ -567,6 +567,27 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   box-shadow: var(--shadow-high), 0 0 0 1px color-mix(in oklab, var(--ink) 20%, transparent);
   animation: toast-in .3s var(--ease) both;
 }
+/* What changed in the version just started: shown once, in the corner, until dismissed. */
+.whats-new {
+  position: fixed; right: calc(env(safe-area-inset-right) + 18px); bottom: calc(env(safe-area-inset-bottom) + 18px); z-index: 25;
+  width: min(360px, calc(100vw - 36px)); max-height: min(60vh, 420px); overflow-y: auto; padding: 14px 16px 16px;
+  border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow-high);
+  animation: sheet-in .3s var(--ease) both;
+}
+.whats-new-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.whats-new h2 { margin: 0; font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); text-transform: none; }
+.whats-new h3 { margin: 10px 0 4px; font: 600 10.5px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.whats-new ul { margin: 0; padding: 0; list-style: none; }
+.whats-new li { position: relative; padding: 3px 0 3px 14px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.whats-new li::before { content: ""; position: absolute; left: 0; top: .72em; width: 5px; height: 5px; border-radius: 50%; background: var(--tone-ready); }
+.whats-new .fixed li::before { background: var(--tone-them); }
+.whats-new li span { color: var(--ink-3); font: 500 11.5px var(--mono); white-space: nowrap; }
+.whats-new-close {
+  position: relative; width: 28px; height: 28px; margin: -4px -6px -4px 0; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: none; color: var(--ink-3); font-size: 13px; cursor: pointer;
+}
+.whats-new-close::before { content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: var(--tap); height: var(--tap); }
+
 .toast.bad { background: color-mix(in oklab, var(--tone-failing) 22%, var(--card)); color: color-mix(in oklab, var(--tone-failing) 18%, var(--ink)); box-shadow: var(--shadow-high), 0 0 0 1px color-mix(in oklab, var(--tone-failing) 70%, transparent); }
 
 /* ── a mouse gets hover; a finger gets :active ── */
@@ -575,6 +596,7 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .counter:not(:disabled):not(.active):not(.hot):hover { background: var(--card); color: var(--ink); }
   .refresh:hover, .update:hover { border-color: var(--ink-3); background: var(--card-2); }
   .theme:hover { color: var(--ink); background: var(--card); border-color: var(--line-2); }
+  .whats-new-close:hover { color: var(--ink); background: var(--card-2); border-color: var(--line-2); }
   .tool-tab:not(.active):hover { color: var(--ink); background: var(--card); }
   .mode button:not(.on):hover { color: var(--ink); }
   .frow:hover { transform: translateY(-2px); border-color: var(--line-2); box-shadow: var(--shadow-low); }

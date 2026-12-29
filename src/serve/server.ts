@@ -13,8 +13,9 @@ import type { Config } from "../config";
 import { SESSIONS_DIR } from "../session-state";
 import type { PullRequest, Snapshot } from "../types";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
-import { checkForUpdate, headCommit, readUpdateState, type ServeUpdate, serveUpdate, serveUpdateLine, shouldCheck } from "../update";
+import { checkForUpdate, headCommit, noteServed, readUpdateState, runUpdate, type ServeUpdate, servedChanges, serveUpdate, serveUpdateLine, shouldCheck } from "../update";
 import { handle, loadStatic, state, tokenOk, type ServeDeps } from "./app";
+import { forget, noteRunning, predecessorGone, startReplacement } from "./lifecycle";
 import { readSchedules } from "./refresh";
 
 export const TOKEN_PATH = process.env.WORK_SERVE_TOKEN_FILE ?? join(homedir(), ".config/work/serve-token");
@@ -26,6 +27,8 @@ const DUE_POLL_MS = 5_000;
 /** How often to look for a new version (a network fetch only once a day). */
 const VERSION_POLL_MS = 5 * 60_000;
 
+/** Long enough for the reply to a restart to reach the page before the server that sent it goes. */
+const RESTART_AFTER_MS = 200;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
 const WHITE = "\x1b[47m  \x1b[0m";
 const BLACK = "\x1b[40m  \x1b[0m";
@@ -116,7 +119,6 @@ async function startTailscaleHttps(port: number, httpsPort = 443): Promise<strin
     child.kill();
   };
   process.on("exit", stop);
-  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => process.exit(0));
   // Pass on what Tailscale says: when HTTPS isn't enabled it prints a link to enable it, then waits and starts by itself.
   let said = "";
   for (const stream of [child.stdout, child.stderr]) {
@@ -130,6 +132,23 @@ async function startTailscaleHttps(port: number, httpsPort = 443): Promise<strin
   const early = await Promise.race([child.exited, new Promise((r) => setTimeout(() => r("running"), 2_500))]);
   if (early !== "running") throw new Error(`tailscale serve stopped (exit ${early}). ${said.trim()}\n${HTTPS_HELP}`);
   return httpsPort === 443 ? `https://${name}` : `https://${name}:${httpsPort}`;
+}
+
+/**
+ * A replacement can ask before Tailscale has finished letting go of the server it replaces, and it has no terminal to
+ * say so in: it asks again rather than stopping.
+ */
+const TAKEOVER_TRIES = 5;
+const TAKEOVER_TRY_EVERY_MS = 1_000;
+async function startTailscaleHttpsOnceFree(replacing: boolean, port: number, httpsPort?: number): Promise<string> {
+  for (let tries = replacing ? TAKEOVER_TRIES : 1; ; tries--) {
+    try {
+      return await startTailscaleHttps(port, httpsPort);
+    } catch (e) {
+      if (tries <= 1) throw e;
+      await new Promise((r) => setTimeout(r, TAKEOVER_TRY_EVERY_MS));
+    }
+  }
 }
 
 /** The HTTPS port the pass-through for remote tools gets on the tailnet: its own origin, apart from the dashboard's. */
@@ -169,6 +188,11 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const host = viaHttps ? "127.0.0.1" : await resolveHost(mode);
   const port = opts.port ?? cfg.serve.port;
   const token = loadOrCreateToken();
+  // A replacement takes the port, and Tailscale's, only once the server it replaces has let go.
+  const replacing = await predecessorGone();
+  // Stopping by signal runs what stopping should: Tailscale's serve goes, and so does this server's note.
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => process.exit(0));
+  const listeners: { stop(closeActiveConnections?: boolean): unknown }[] = [];
   const sessions = wire("sessions", cfg.sessions);
   // A code host that won't wire shows up as a collection error; here it just means no merge button.
   const codeHost = (() => { try { return wire("codeHost", cfg.codeHost); } catch { return undefined; } })();
@@ -180,6 +204,9 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
 
   const updateChecksOff = !cfg.updateCheck || !!process.env.WORK_NO_UPDATE_CHECK;
   const startedHead = await headCommit();
+  const whatsNew = await servedChanges(noteServed(startedHead));
+  let restarting = false;
+  let updating: Promise<boolean> | undefined;
   let update: ServeUpdate | null = null;
 
   // Other local web apps: which answer, and (for remote ones) a pass-through on a port and origin of its own.
@@ -187,7 +214,8 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const tools: NonNullable<ServeDeps["tools"]> = { config: cfg.tools, list: () => toolInfo(cfg.tools, toolsUp) };
   if (Object.values(cfg.tools).some((t) => t.remote)) {
     const proxy = Bun.serve({ hostname: host, port: port + 1, fetch: (req) => proxyTool(req, cfg.tools, token) });
-    tools.proxyOrigin = viaHttps ? await startTailscaleHttps(proxy.port ?? port + 1, TOOLS_HTTPS_PORT) : `http://${host}:${proxy.port}`;
+    listeners.push(proxy);
+    tools.proxyOrigin = viaHttps ? await startTailscaleHttpsOnceFree(replacing, proxy.port ?? port + 1, TOOLS_HTTPS_PORT) : `http://${host}:${proxy.port}`;
   }
 
   // The features aren't read as the server starts: the first dashboard to look reads them (see readSchedules).
@@ -275,6 +303,30 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
       },
     }),
     update: () => update,
+    // The same program and arguments, so the same port, host and token; the page reconnects once the copy answers.
+    // The copy is started first and waits for this server to go: were it not to start, this one carries on serving.
+    restart: () => {
+      if (restarting) return; // a second device pressed it too: one copy is enough
+      const pid = startReplacement();
+      restarting = true;
+      console.log(`work serve: restarting as pid ${pid}, which writes to its log; stop it with: work serve stop`);
+      setTimeout(() => {
+        for (const l of listeners) l.stop(true);
+        process.exit(0); // on the way out Tailscale's serve is stopped, for the copy to start its own
+      }, RESTART_AFTER_MS);
+    },
+    // One at a time: a second device pressing Update waits for the first one's.
+    updateNow: () => (updating ??= (async () => {
+      try {
+        const { updated } = await runUpdate();
+        if (!updated) void checkVersion(false); // nothing new after all: the button goes
+        return updated;
+      } finally {
+        updating = undefined;
+      }
+    })()),
+    whatsNew,
+    boot: `${process.pid}-${Date.now()}`,
     tools,
   };
 
@@ -333,6 +385,12 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     },
   });
 
+  listeners.push(server);
+  const local = `http://${host}:${server.port}`;
+  const noted = server.port ?? port;
+  noteRunning(noted, { pid: process.pid, url: local });
+  process.on("exit", () => forget(noted, process.pid));
+
   setInterval(() => schedules.tick(), DUE_POLL_MS);
   setInterval(() => refresh(only("sessions")), SESSIONS_POLL_MS);
   setInterval(() => checkVersion(false), VERSION_POLL_MS);
@@ -344,8 +402,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     pending = setTimeout(() => refresh(only("sessions")), 300);
   });
 
-  const local = `http://${host}:${server.port}`;
-  const origin = viaHttps ? await startTailscaleHttps(server.port ?? port) : local;
+  const origin = viaHttps ? await startTailscaleHttpsOnceFree(replacing, server.port ?? port) : local;
   const url = `${origin}/#token=${token}`;
   console.log(`work serve: listening on ${local}${viaHttps ? `, on your tailnet at ${origin}` : ""}`);
   const shownHost = new URL(origin).hostname;
@@ -360,7 +417,8 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   // Can take ~30 s when Tailscale can't reach Let's Encrypt, so it reports when ready instead of holding up the start.
   if (viaHttps) void readCert(shownHost).then((c) => console.log(certNote(c)));
   void checkVersion(true);
-  if (process.platform === "darwin") {
+  // The clipboard is for whoever just typed `work serve`: a server with no terminal, or one replacing another, leaves it alone.
+  if (process.platform === "darwin" && process.stdout.isTTY && !replacing) {
     try {
       const p = Bun.spawn(["pbcopy"], { stdin: new TextEncoder().encode(url) });
       if ((await p.exited) !== 0) throw new Error("pbcopy failed");

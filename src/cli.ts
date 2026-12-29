@@ -1,10 +1,11 @@
 #!/usr/bin/env bun
 import { runGo } from "./actions";
-import { serve } from "./serve/server";
+import { restartServer, stopServer } from "./serve/lifecycle";
+import { loadOrCreateToken, serve } from "./serve/server";
 import { EVERYTHING, snapshot } from "./collect";
 import { loadConfig } from "./config";
 import { renderBoard, renderNext } from "./render";
-import { checkForUpdate, checkInBackground, noticeLine, readUpdateState, runUpdate, shouldCheck, writeUpdateState } from "./update";
+import { checkForUpdate, checkInBackground, noticeLine, readUpdateState, runUpdate, changeLines, shouldCheck, writeUpdateState } from "./update";
 
 const USAGE = `work - what needs you, across tickets, PRs and sessions
 
@@ -18,6 +19,8 @@ const USAGE = `work - what needs you, across tickets, PRs and sessions
        [--new]                    start a fresh session even if one is running for this item
   work status --json [--refresh]  the snapshot other tools read
   work serve [--host H] [--port P] live dashboard for a tablet: tap to go, answer waiting agents
+  work serve stop [--port P]      stop a running work serve, whether or not its terminal is still open
+  work serve restart [--port P]   restart one in place: same arguments, port and pairing
                                   --host tailscale-https: your tailnet over HTTPS (recommended)
                                   first time: see "Set up a tablet" in the README
   work update                     update this install to the latest version`;
@@ -44,8 +47,8 @@ function updateNotice(cfg: { updateCheck: boolean }): string {
 async function update() {
   const r = await runUpdate();
   if (!r.updated) return console.log("work is up to date.");
-  console.log(`Updated work (${r.commits.length} new commit${r.commits.length === 1 ? "" : "s"}${r.installedDeps ? ", dependencies reinstalled" : ""}):`);
-  for (const c of r.commits) console.log(`  ${c}`);
+  console.log(`Updated work (${r.commits.length} new commit${r.commits.length === 1 ? "" : "s"}${r.installedDeps ? ", dependencies reinstalled" : ""}).`);
+  for (const line of changeLines(r.changes)) console.log(line);
 }
 
 async function main() {
@@ -73,6 +76,17 @@ async function main() {
         return i >= 0 ? rest[i + 1] : undefined;
       };
       const port = flag("--port");
+      if (port !== undefined && !Number.isInteger(Number(port))) throw new Error(`--port takes a number, not "${port}"`);
+      // The word that isn't a flag or a flag's value, wherever it was typed: `work serve --port 7781 stop` stops too.
+      const what = rest.find((a, i) => !a.startsWith("-") && !["--host", "--port"].includes(rest[i - 1] ?? ""));
+      if (what === "stop" || what === "restart") {
+        const on = port ? Number(port) : loadConfig().serve.port;
+        const r = what === "stop" ? await stopServer(on) : await restartServer(on, loadOrCreateToken());
+        if (!r.ok) throw new Error(r.reason);
+        console.log(`${what === "stop" ? "Stopped" : "Restarted"} work serve (pid ${r.pid}).`);
+        break;
+      }
+      if (what !== undefined) throw new Error(`work serve ${what}: no such command. Try work serve, work serve stop or work serve restart.`);
       await serve(loadConfig(), { host: flag("--host"), port: port ? Number(port) : undefined });
       break;
     }

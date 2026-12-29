@@ -912,6 +912,7 @@ function render() {
   renderMode();
   showPanes();
   renderUpdate(state.update);
+  renderWhatsNew(state.whatsNew);
   renderTools();
   showReadAt(snap.generatedAt);
   $("refresh").hidden = !state.can?.refresh;
@@ -947,15 +948,73 @@ async function refreshNow() {
 }
 
 // A newer version: install it, or (already installed) restart the server, which serves the version it started with.
+// Pressing it does the work on the server: installs the update, then restarts into it. A server that can't says how to by hand.
+let changing = null; // what the server was asked to do and hasn't finished: "Updating…" or "Restarting…"
+const RESTART_PATIENCE_MS = 90_000;
 function renderUpdate(u) {
   const b = $("update");
   b.hidden = !u;
   if (!u) return;
   const n = u.behind === 1 ? "1 new commit" : `${u.behind} new commits`;
-  b.textContent = u.kind === "restart" ? "⬆ Restart work serve" : "⬆ Update";
-  b.onclick = () => toast(u.kind === "restart"
-    ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
-    : `${n}: on your Mac, run work update, then restart work serve`);
+  b.disabled = !!changing;
+  b.textContent = changing ?? (u.kind === "restart" ? "⬆ Restart work serve" : "⬆ Update");
+  b.onclick = () => {
+    if (u.kind === "restart" && state.can?.restart) changeServer("Restarting…", "/api/restart");
+    else if (u.kind === "update" && state.can?.update) changeServer("Updating…", "/api/update");
+    else toast(u.kind === "restart"
+      ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
+      : `${n}: on your Mac, run work update, then restart work serve`);
+  };
+}
+
+// Asks the server to restart, or to update and then restart. It goes away for a moment; the connection comes back by
+// itself, and a state from a server started since loads that server's page (see connect).
+async function changeServer(saying, path) {
+  const say = (what) => {
+    changing = what;
+    renderUpdate(state.update);
+  };
+  say(saying);
+  const r = await api(path, {}).catch(() => ({ ok: false, error: "Couldn't reach the server" }));
+  if (!r.ok) {
+    say(null);
+    return toast(r.error ?? "That didn't work", true);
+  }
+  if (r.updated === false) {
+    say(null);
+    return toast("Already up to date");
+  }
+  say("Restarting…");
+  setTimeout(() => {
+    say(null);
+    toast("The server hasn't come back: on your Mac, see ~/.cache/work/serve.log", true);
+  }, RESTART_PATIENCE_MS);
+}
+
+// ── what's new: what changed in the version the server now serves, shown once per version on this device
+const SEEN_KEY = "work-whats-new";
+let seenVersion = null; // for a browser that won't keep it
+function renderWhatsNew(w) {
+  let seen = seenVersion;
+  try { seen = localStorage.getItem(SEEN_KEY) ?? seen; } catch {}
+  $("whats-new").hidden = !w || seen === w.version;
+  if ($("whats-new").hidden) return;
+  const group = (title, cls, changes) => {
+    if (!changes.length) return [];
+    const list = el("ul", cls);
+    for (const c of changes) {
+      const item = el("li", null, c.text);
+      if (c.pr) item.append(" ", el("span", null, `#${c.pr}`));
+      list.append(item);
+    }
+    return [el("h3", null, title), list];
+  };
+  $("whats-new-list").replaceChildren(...group("New", "added", w.added), ...group("Fixed", "fixed", w.fixed));
+  $("whats-new-close").onclick = () => {
+    seenVersion = w.version;
+    try { localStorage.setItem(SEEN_KEY, w.version); } catch {}
+    $("whats-new").hidden = true;
+  };
 }
 
 // ── agent inbox
@@ -1029,6 +1088,7 @@ function showPair() {
 }
 
 let backoff = 500;
+let boot = null; // which start of the server this page came from
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
@@ -1039,6 +1099,9 @@ function connect() {
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === "state") {
+      // A server started since this page loaded may serve a newer page: every device open on it takes that one.
+      if (boot && msg.boot && msg.boot !== boot) return location.reload();
+      boot = msg.boot || boot;
       state = msg;
       readOpened();
       render();
@@ -1047,7 +1110,7 @@ function connect() {
   ws.onclose = () => {
     $("dot").classList.remove("on");
     setTimeout(connect, backoff);
-    backoff = Math.min(backoff * 2, 10_000);
+    backoff = Math.min(backoff * 2, changing ? 1_000 : 10_000); // a restart is back within seconds: keep asking
   };
 }
 
