@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  endsWithQuestion, type HookInput, lastAssistantText, nextState, readStates, removeState, writeState,
+  type ApiError, clockAt, endsWithQuestion, type HookInput, lastApiError, lastAssistantText, mayEndOnLimit, nextState, readStates,
+  removeState, resetClock, type SessionState, writeState,
 } from "../src/session-state";
 
 const input = (over: Partial<HookInput>): HookInput => ({ hook_event_name: "Stop", session_id: "s1", cwd: "/wt", ...over });
@@ -180,6 +181,238 @@ describe("nextState after a tool finishes", () => {
   describe("when the question menu closes", () => {
     test("marks it working", () => {
       expect(nextState(finished("AskUserQuestion"), undefined, { state: "asking" })?.state).toBe("working");
+    });
+  });
+});
+
+// Made-up limit messages in the shape Claude Code writes them.
+const WEEKLY = "You've hit your weekly limit · resets 10pm (Europe/Lisbon)";
+const SESSION = "You've hit your session limit · resets 3:30am (America/Chicago)";
+
+describe("A usage limit, from the hook", () => {
+  let failure: HookInput;
+
+  beforeEach(() => {
+    failure = input({ hook_event_name: "StopFailure", error: "rate_limit", last_assistant_message: WEEKLY });
+  });
+
+  describe("when the turn fails on a rate limit", () => {
+    test("pauses the agent", () => {
+      expect(nextState(failure, undefined, { state: "working" })?.state).toBe("paused");
+    });
+
+    test("says when the limit resets", () => {
+      expect(nextState(failure, undefined, { state: "working" })?.resets).toBe("22:00");
+    });
+  });
+
+  describe("when its message gives no reset time", () => {
+    beforeEach(() => {
+      failure.last_assistant_message = "API Error: Rate limit reached";
+    });
+
+    test("pauses the agent with no reset time", () => {
+      expect(nextState(failure, undefined, { state: "working" })).toEqual({ state: "paused" });
+    });
+
+    test("takes the reset time from the transcript's error instead", () => {
+      const apiError: ApiError = { error: "rate_limit", text: SESSION };
+      expect(nextState(failure, undefined, { state: "working" }, apiError)?.resets).toBe("03:30");
+    });
+  });
+
+  describe("when the turn fails on an ordinary error", () => {
+    test("leaves the state as it was, for a server error", () => {
+      expect(nextState({ ...failure, error: "server_error", last_assistant_message: "API Error: 500" }, undefined, { state: "working" })).toBeNull();
+    });
+
+    test("leaves the state as it was, for a failed sign-in", () => {
+      expect(nextState({ ...failure, error: "authentication_failed", last_assistant_message: "Please run /login" }, undefined, { state: "working" })).toBeNull();
+    });
+  });
+});
+
+describe("A usage limit, from the transcript's tail", () => {
+  let limit: ApiError;
+
+  beforeEach(() => {
+    limit = { error: "rate_limit", text: WEEKLY };
+  });
+
+  describe("when a Stop follows a turn that ended on a limit", () => {
+    test("pauses the agent rather than finishing it", () => {
+      expect(nextState(input({ hook_event_name: "Stop" }), WEEKLY, { state: "working" }, limit)?.state).toBe("paused");
+    });
+
+    test("says when the limit resets", () => {
+      expect(nextState(input({ hook_event_name: "Stop" }), WEEKLY, { state: "working" }, limit)?.resets).toBe("22:00");
+    });
+  });
+
+  describe("when a StopFailure doesn't name its error", () => {
+    test("pauses the agent on the transcript's rate limit", () => {
+      expect(nextState(input({ hook_event_name: "StopFailure" }), undefined, { state: "working" }, limit)?.state).toBe("paused");
+    });
+  });
+
+  describe("when the transcript ends on an ordinary error", () => {
+    test("finishes the agent on Stop", () => {
+      expect(nextState(input({ hook_event_name: "Stop" }), "API Error: 500", { state: "working" }, { error: "server_error", text: "API Error: 500" })?.state).toBe("finished");
+    });
+  });
+
+  describe("when a reply only talks about a limit", () => {
+    test("finishes the agent on Stop", () => {
+      expect(nextState(input({ hook_event_name: "Stop" }), `Logged the bug: "${WEEKLY}" showed as at work.`, { state: "working" })?.state).toBe("finished");
+    });
+  });
+});
+
+describe("Looking in the transcript for a limit", () => {
+  describe("after a StopFailure", () => {
+    test("looks", () => {
+      expect(mayEndOnLimit(input({ hook_event_name: "StopFailure", transcript_path: "/t.jsonl" }), undefined)).toBe(true);
+    });
+  });
+
+  describe("after a Stop whose message speaks of a limit", () => {
+    test("looks", () => {
+      expect(mayEndOnLimit(input({ hook_event_name: "Stop", transcript_path: "/t.jsonl" }), WEEKLY)).toBe(true);
+    });
+  });
+
+  describe("after an ordinary Stop", () => {
+    test("doesn't look", () => {
+      expect(mayEndOnLimit(input({ hook_event_name: "Stop", transcript_path: "/t.jsonl" }), "All tests pass.")).toBe(false);
+    });
+  });
+});
+
+describe("lastApiError", () => {
+  let dir: string;
+  let file: string;
+  const reply = { type: "assistant", message: { content: [{ type: "text", text: "Done." }] } };
+  const limitEntry = {
+    type: "assistant", isApiErrorMessage: true, error: "rate_limit",
+    apiErrorParams: { rate_limit_info: { rateLimitType: "seven_day", resetsAt: 1_798_668_000 } },
+    message: { model: "<synthetic>", content: [{ type: "text", text: WEEKLY }] },
+  };
+  const write = (...entries: object[]) => writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n"));
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "work-transcript-"));
+    file = join(dir, "t.jsonl");
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  describe("when the transcript ends on a rate limit", () => {
+    beforeEach(() => write(reply, { type: "user", message: { content: "go on" } }, limitEntry));
+
+    test("reads its kind and text", () => {
+      expect(lastApiError(file)).toMatchObject({ error: "rate_limit", text: WEEKLY });
+    });
+
+    test("reads when it resets", () => {
+      expect(lastApiError(file)?.resetsAt).toBe(1_798_668_000);
+    });
+  });
+
+  describe("when a reply came after the error", () => {
+    beforeEach(() => write(limitEntry, { type: "user", message: { content: "go on" } }, reply));
+
+    test("finds none", () => {
+      expect(lastApiError(file)).toBeUndefined();
+    });
+  });
+
+  describe("when a retry was logged but the turn went on", () => {
+    beforeEach(() => write(reply, { type: "system", subtype: "api_error", level: "error", retryAttempt: 1 }));
+
+    test("finds none", () => {
+      expect(lastApiError(file)).toBeUndefined();
+    });
+  });
+});
+
+describe("resetClock", () => {
+  describe("with an hour and am or pm", () => {
+    test("reads it on a 24-hour clock", () => {
+      expect(resetClock(WEEKLY)).toBe("22:00");
+    });
+  });
+
+  describe("with hours and minutes", () => {
+    test("keeps the minutes", () => {
+      expect(resetClock(SESSION)).toBe("03:30");
+    });
+  });
+
+  describe("at midnight", () => {
+    test("reads 12am as 00:00", () => {
+      expect(resetClock("You've hit your session limit · resets 12am (UTC)")).toBe("00:00");
+    });
+  });
+
+  describe("with a date before the time", () => {
+    test("reads the time", () => {
+      expect(resetClock("You've hit your weekly limit · resets Jan 2, 9pm (UTC)")).toBe("21:00");
+    });
+  });
+
+  describe("with no time it can read", () => {
+    test("gives none", () => {
+      expect(resetClock("You've hit your weekly limit · resets soon")).toBeUndefined();
+    });
+  });
+
+  describe("with an hour no clock has", () => {
+    test("gives none", () => {
+      expect(resetClock("resets 13pm")).toBeUndefined();
+    });
+  });
+});
+
+describe("clockAt", () => {
+  test("reads unix seconds on a 24-hour clock", () => {
+    expect(clockAt(Date.parse("2026-12-30T22:00:00Z") / 1000, "UTC")).toBe("22:00");
+  });
+});
+
+describe("A paused agent, once it resumes", () => {
+  let paused: Pick<SessionState, "state">;
+
+  beforeEach(() => {
+    paused = { state: "paused" };
+  });
+
+  describe("when a new prompt arrives", () => {
+    test("is working", () => {
+      expect(nextState(input({ hook_event_name: "UserPromptSubmit" }), undefined, paused)?.state).toBe("working");
+    });
+
+    test("drops the reset time", () => {
+      expect(nextState(input({ hook_event_name: "UserPromptSubmit" }), undefined, paused)).toEqual({ state: "working" });
+    });
+  });
+
+  describe("when a tool finishes", () => {
+    test("is working", () => {
+      expect(nextState(input({ hook_event_name: "PostToolUse", tool_name: "Bash" }), undefined, paused)?.state).toBe("working");
+    });
+  });
+
+  describe("when Claude Code carries on by itself at the reset", () => {
+    test("is working", () => {
+      expect(nextState(input({ hook_event_name: "Notification", notification_type: "quota_auto_resume_fired" }), undefined, paused)?.state).toBe("working");
+    });
+  });
+
+  describe("when an idle notification arrives", () => {
+    test("stays paused", () => {
+      expect(nextState(input({ hook_event_name: "Notification", notification_type: "idle_prompt" }), undefined, paused)).toBeNull();
     });
   });
 });

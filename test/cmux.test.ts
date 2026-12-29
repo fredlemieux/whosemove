@@ -132,6 +132,28 @@ describe("mergeSessions", () => {
   });
 });
 
+describe("mergeSessions with an agent paused on a usage limit", () => {
+  let merged: ReturnType<typeof mergeSessions>;
+
+  beforeEach(() => {
+    // cmux flags the workspace as needing input, as it does when a turn ends.
+    const cmux = [{ workspaceRef: "workspace:1", workspaceId: "ws-1", title: "DEV-1 tab", cwd: "/home", waiting: true, source: "cmux" as const }];
+    merged = mergeSessions(cmux, [{ sessionId: "s", state: "paused", resets: "22:00", cwd: "/wt/DEV-1", workspaceId: "ws-1", updatedAt: "2026-11-30T11:00:00Z" }]);
+  });
+
+  test("is not waiting on you, whatever cmux says", () => {
+    expect(merged[0]?.waiting).toBe(false);
+  });
+
+  test("passes on the paused state", () => {
+    expect(merged[0]?.state).toBe("paused");
+  });
+
+  test("passes on when the limit resets", () => {
+    expect(merged[0]?.resets).toBe("22:00");
+  });
+});
+
 describe("parseCreatedRef", () => {
   test("reads the ref from cmux's OK line", () => {
     expect(parseCreatedRef("OK workspace:33\n")).toBe("workspace:33");

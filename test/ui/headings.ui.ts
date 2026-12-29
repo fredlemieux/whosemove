@@ -29,6 +29,7 @@ const agent = (name: string, over: Partial<Session> = {}): Session => ({
 });
 const waitingAgent = (name: string) => agent(name, { waiting: true, state: "asking", question: "Which one?" });
 const finishedAgent = (name: string, over: Partial<Session> = {}) => agent(name, { state: "finished", ...over });
+const pausedAgent = (name: string, over: Partial<Session> = {}) => agent(name, { state: "paused", resets: "22:00", ...over });
 
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve> | undefined;
@@ -140,6 +141,14 @@ describe("the Agents heading", () => {
     });
   });
 
+  describe("with an agent paused on a usage limit", () => {
+    beforeEach(() => open({ sessions: [agent("one"), pausedAgent("two")] }));
+
+    test("counts it as paused, not working", async () => {
+      expect(await note("agents-h")).toBe("1 working · 1 paused");
+    });
+  });
+
   describe("with an agent that has finished its turn", () => {
     beforeEach(() => open({ sessions: [agent("one"), finishedAgent("two")] }));
 
@@ -244,6 +253,41 @@ describe("an agent tile's state", () => {
 
     test("is the one class waiting", async () => {
       expect(await classes(agentTile("one"))).toEqual(["tile", "waiting"]);
+    });
+  });
+
+  describe("for an agent paused on a usage limit", () => {
+    beforeEach(() => open({ sessions: [pausedAgent("one")] }));
+
+    test("is the one class paused", async () => {
+      expect(await classes(agentTile("one"))).toEqual(["tile", "paused"]);
+    });
+
+    test("says PAUSED", async () => {
+      expect(await page.locator(`${agentTile("one")} .badge`).textContent()).toBe("PAUSED");
+    });
+
+    test("says when the limit resets", async () => {
+      expect(await page.locator(`${agentTile("one")} .pause`).textContent()).toBe("paused · usage limit, resets 22:00");
+    });
+  });
+
+  describe("for an agent paused with no reset time", () => {
+    beforeEach(() => open({ sessions: [pausedAgent("one", { resets: undefined })] }));
+
+    test("says only that it's paused on a usage limit", async () => {
+      expect(await page.locator(`${agentTile("one")} .pause`).textContent()).toBe("paused · usage limit");
+    });
+  });
+
+  describe("for a paused agent in the Quiet fold", () => {
+    beforeEach(async () => {
+      await open({ sessions: [pausedAgent("one", { updatedAt: minutesAgo(600) })] });
+      await page.locator("#agents .fold").click();
+    });
+
+    test("is still the one class paused", async () => {
+      expect(await classes(agentTile("one"))).toEqual(["tile", "paused"]);
     });
   });
 

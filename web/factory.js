@@ -142,7 +142,7 @@ function extraLines(c) {
   if (c.move) lines.push(`${who(c)}: ${c.move.why}`);
   const pr = c.prs[0];
   const agent = c.sessions[0];
-  const work = [pr && [`PR #${pr.number}`, CI_WORDS[pr.ci]].filter(Boolean).join(" "), agent && (agent.waiting ? "agent waiting on you" : "agent at work")].filter(Boolean);
+  const work = [pr && [`PR #${pr.number}`, CI_WORDS[pr.ci]].filter(Boolean).join(" "), agent && `agent ${agentWords(agent)}`].filter(Boolean);
   if (work.length) lines.push(work.join(" · "));
   return lines.filter(Boolean);
 }
@@ -647,8 +647,12 @@ function prRow(pr) {
   return add(row, h("b", null, `#${pr.number}`), h("span", null, pr.title), h("span", "ge-out", "↗"), checks);
 }
 
-const agentRow = (s, i) => add(h("button", `ge-row ge-agent s-${s.waiting ? "needs-you" : "building"}`, null, { type: "button", "data-agent": i }),
-  h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, s.waiting ? "waiting on you" : "at work"));
+/** What an agent is doing, in words: waiting on you, paused on a usage limit (until when, if known), or at work. */
+const agentWords = (s) => (s.waiting ? "waiting on you" : s.state === "paused" ? S.host.pausedWords(s) : "at work");
+const agentTone = (s) => (s.waiting ? "needs-you" : s.state === "paused" ? "paused" : "building");
+
+const agentRow = (s, i) => add(h("button", `ge-row ge-agent s-${agentTone(s)}`, null, { type: "button", "data-agent": i }),
+  h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, agentWords(s), { title: agentWords(s) }));
 
 /**
  * A PR's or an agent's row, with a chip beside it for each running tool that has a page for it (`link`: "worktree" or
@@ -1040,7 +1044,8 @@ function drawStage() {
  * Shows factory `view` in `container`. `host` is what the app lends: where the address points (`ticket`), whether
  * Orbit is offered (`orbit`), whether the factory is being read, its read error, the tools with a ticket page (`tools`),
  * the tools with a page for an agent or a PR's worktree (`linkTools`), the tickets with a worktree here (`withWorktree`),
- * what a tool is asked for to show an agent (`agentTarget`, nothing when it can't), the app's labels, and its actions.
+ * what a tool is asked for to show an agent (`agentTarget`, nothing when it can't), how a paused agent is put in words
+ * (`pausedWords`), the app's labels, and its actions.
  * Called on every update: it draws from scratch only when the factory changes.
  */
 function render(container, view, host) {

@@ -565,7 +565,7 @@ describe("The theme", () => {
     beforeEach(() => open("light"));
 
     // Each state shows as a rail, a dot and a badge on a card: 3:1 is what WCAG asks of such marks.
-    for (const token of ["--st-needs", "--st-review", "--st-building", "--st-ready", "--st-blocked", "--st-held", "--st-done", "--st-critical", "--hl-up", "--hl-down"]) {
+    for (const token of ["--st-needs", "--st-review", "--st-building", "--st-ready", "--st-blocked", "--st-held", "--st-done", "--st-critical", "--st-paused", "--hl-up", "--hl-down"]) {
       test(`${token} stands out from a card, at 3:1 or more`, async () => {
         expect(await contrast(`var(${token})`, "var(--card)")).toBeGreaterThanOrEqual(3);
       });
@@ -573,7 +573,7 @@ describe("The theme", () => {
 
     // The states written as text: a badge, a chip or a pill is its colour on a tint of the same colour.
     // --st-blocked isn't one (quiet badges are written in --ink-2), and nothing is written in --st-ready or the highlights.
-    for (const token of ["--st-needs", "--st-review", "--st-building", "--st-held", "--st-done", "--st-critical"]) {
+    for (const token of ["--st-needs", "--st-review", "--st-building", "--st-held", "--st-done", "--st-critical", "--st-paused"]) {
       for (const surface of ["--card", "--bg"]) {
         test(`${token} reads as text on its own tint over ${surface}, at 4.5:1 or more`, async () => {
           expect(await contrast(`var(${token})`, tint(token, surface))).toBeGreaterThanOrEqual(4.5);

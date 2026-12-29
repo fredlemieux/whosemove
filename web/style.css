@@ -25,6 +25,7 @@
   --st-held: #ff6b6b;
   --st-done: #4ade80;
   --st-critical: #fbbf24;
+  --st-paused: #9fb0d8; /* dusk blue: resting, not stuck */
 
   /* highlights: what a thing needs, and what it frees */
   --hl-up: #60a5fa;
@@ -38,6 +39,7 @@
   --tone-ready: var(--st-done); /* approved and green: ready to merge */
   --tone-done: var(--st-done); /* finished, or as good as */
   --tone-quiet: var(--st-blocked); /* nothing happening */
+  --tone-paused: var(--st-paused); /* an agent paused on a usage limit: it carries on by itself */
   --focus: var(--hl-up);
 
   --glow: #121a2b; /* the soft light behind the page */
@@ -87,6 +89,7 @@
   --st-held: #a31f17;
   --st-done: #22632a;
   --st-critical: #705200;
+  --st-paused: #3f5287;
 
   --hl-up: #1f5fbf;
   --hl-down: #6b42c2;
@@ -322,6 +325,10 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
 .tile.waiting .when { color: var(--sc); }
 .tile.working .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--sc); animation: pulse 1.8s ease-in-out infinite; }
 .tile.done { --sc: var(--tone-done); }
+.tile.paused { --sc: var(--tone-paused); }
+/* Two bars, as a pause button draws it. */
+.tile.paused .badge::before { content: ""; width: 5px; height: 7px; border: solid var(--sc); border-width: 0 2px; }
+.tile .pause { font-size: 13px; color: var(--sc); }
 .tile.quiet, .tile.archived { --sc: var(--tone-quiet); }
 /* The quiet colour is too dark to read as text, so these badges are written in the dim ink. */
 .tile.quiet .badge, .tile.archived .badge { color: var(--ink-2); }
@@ -358,9 +365,10 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
 /* More than one agent on an item: worth noticing before you pick. */
 .chip.several, .row-chip.several { color: var(--ink); border-color: var(--ink-3); }
 .row-chip.waiting, .row-chip.retarget { --cc: var(--tone-you); }
+.row-chip.paused { --cc: var(--tone-paused); }
 .row-chip.rerun { --cc: var(--tone-failing); }
 .row-chip.merge { --cc: var(--tone-ready); }
-.row-chip.waiting, .row-chip.retarget, .row-chip.rerun, .row-chip.merge {
+.row-chip.waiting, .row-chip.paused, .row-chip.retarget, .row-chip.rerun, .row-chip.merge {
   color: var(--cc); border-color: color-mix(in oklab, var(--cc) 45%, transparent); background: color-mix(in oklab, var(--cc) 11%, transparent);
 }
 .row-chip.rerun.busy { opacity: .6; }
@@ -437,6 +445,7 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
 .s-ready { --sc: var(--st-ready); }
 .s-held { --sc: var(--st-held); }
 .s-blocked { --sc: var(--st-blocked); }
+.s-paused { --sc: var(--st-paused); } /* an agent's, not a ticket's: a ticket's agent can pause on a usage limit */
 
 .factory-view {
   flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 18px 18px 28px;
@@ -649,7 +658,7 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .compact > .tile:hover { transform: none; background-color: var(--card-2); }
   .fold:hover { color: var(--ink-2); border-color: var(--ink-3); }
   .chip:hover, .row-chip:not([data-phase]):hover { color: var(--ink); border-color: var(--ink-3); background: var(--card-2); }
-  .row-chip.waiting:hover, .row-chip.retarget:not([data-phase]):hover, .row-chip.rerun:hover, .row-chip.merge:not([data-phase]):hover {
+  .row-chip.waiting:hover, .row-chip.paused:hover, .row-chip.retarget:not([data-phase]):hover, .row-chip.rerun:hover, .row-chip.merge:not([data-phase]):hover {
     color: var(--cc); border-color: var(--cc); background: color-mix(in oklab, var(--cc) 20%, transparent);
   }
   .chip.armed:hover, .row-chip.armed:hover { color: var(--on-fill); background: var(--cc); border-color: var(--cc); }

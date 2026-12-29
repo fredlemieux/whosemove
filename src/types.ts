@@ -98,8 +98,13 @@ export interface Session {
   itemKey?: string;
   /** Which adapter reported it, e.g. "hook", "cmux", "command". */
   source: string;
-  /** From the session-state hook: what the agent is doing ("finished" = ended its turn, your prompt is next). */
-  state?: "working" | "asking" | "blocked" | "finished";
+  /**
+   * From the session-state hook: what the agent is doing ("finished" = ended its turn, your prompt is next; "paused" =
+   * stopped on a usage or rate limit, and carries on once it resets).
+   */
+  state?: "working" | "asking" | "blocked" | "paused" | "finished";
+  /** From the session-state hook, while paused: when the limit resets ("22:00"), when it could be told. */
+  resets?: string;
   /** From the session-state hook: when that state began (ISO). */
   updatedAt?: string;
   /** From the session-state hook: the agent's own session id, which tells apart agents outside cmux (no tab, no workspace). */

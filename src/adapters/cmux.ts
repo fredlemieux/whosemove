@@ -115,6 +115,7 @@ export function mergeSessions(cmux: Session[], hook: SessionState[], tabs: Map<s
     question: h.question ?? (h.state === "blocked" ? "needs permission" : undefined),
     source: "hook",
     state: h.state,
+    ...(h.resets && { resets: h.resets }),
     updatedAt: h.updatedAt,
     hookSessionId: h.sessionId,
   }));
