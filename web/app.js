@@ -460,58 +460,144 @@ function rerunChip(pr) {
   return chip;
 }
 
-// Merging can't be undone, so it takes a second tap, like starting a new agent.
-// Two taps, like merge: it changes the PR on the code host.
-function retargetChip(pr) {
-  const label = `↪ Retarget to ${pr.defaultBranch}`;
-  const chip = el("span", "row-chip retarget", label);
+// ── Two-tap actions on a PR: merge and retarget. Each changes the PR on the code host, so it takes a second tap,
+// like starting a new agent. The code host can take a minute to answer, and a state push rebuilds the row meanwhile,
+// so what an action is doing is kept here, by action and PR, and a rebuilt chip picks it up.
+const CHECK_MS = 700; // the "got it" check, before the wait shows
+const FAILED_MS = 4000; // how long a failure stays on the chip before it offers the action again
+const ENDED_MS = 120_000; // how long any other ending stays if its row is still there, so a chip is never a dead end
+const GIVE_UP_MS = 150_000; // past the server's own wait for the code host
+const actions = new Map(); // "merge:acme/shop#12" → { chip, idle, phase, label, hint }
+const WAITING = ["working", "pending"];
+const RING = '<circle class="ring" cx="8" cy="8" r="6.2"/>';
+const TICK = '<path class="tick" pathLength="1" d="M5 8.3l2.1 2.1L11.1 6"/>';
+const ARC = '<circle class="arc" pathLength="1" cx="8" cy="8" r="6.2"/>';
+const RAYS = `<g class="rays">${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<path pathLength="1" d="M8 -1.2v-2" transform="rotate(${a} 8 8)"/>`).join("")}</g>`;
+const MARKS = {
+  check: RING + TICK,
+  working: RING + ARC,
+  pending: RING + ARC,
+  done: `<circle class="ring full" pathLength="1" cx="8" cy="8" r="6.2"/>${TICK}${RAYS}`,
+  queued: '<path class="bar" d="M3.5 4.5h9"/><path class="bar" d="M3.5 8h9"/><path class="bar" d="M3.5 11.5h5"/>',
+  failed: `${RING}<path class="cross" pathLength="1" d="M5.8 5.8l4.4 4.4"/><path class="cross" pathLength="1" d="M10.2 5.8l-4.4 4.4"/>`,
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function mark(phase) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "mark");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = MARKS[phase];
+  return svg;
+}
+
+// `drawn` is for a chip a state push rebuilt: its mark is already there, so it doesn't draw itself again.
+function paint(chip, a, drawn = false) {
+  chip.dataset.phase = a.phase;
+  chip.classList.remove("armed");
+  chip.classList.toggle("drawn", drawn);
+  chip.setAttribute("aria-disabled", "true");
+  chip.title = a.hint ?? "";
+  const dots = el("span", "dots");
+  dots.append(el("i"), el("i"), el("i"));
+  chip.replaceChildren(mark(a.phase), el("span", "chip-label", a.label), ...(WAITING.includes(a.phase) ? [dots] : []));
+}
+
+function advance(key, to) {
+  const a = actions.get(key);
+  Object.assign(a, { hint: undefined }, to);
+  paint(a.chip, a);
+}
+
+// Back to the button, to try again.
+function release(key) {
+  const a = actions.get(key);
+  if (!a) return;
+  actions.delete(key);
+  delete a.chip.dataset.phase;
+  a.chip.classList.remove("drawn");
+  a.chip.removeAttribute("aria-disabled");
+  a.chip.title = "";
+  a.chip.textContent = a.idle;
+}
+
+/**
+ * Sends a confirmed action and shows it on its chip: a check that draws itself, the wait, then how it ended.
+ * `say.ended(r)` is how a reply that went well ends: its phase and label, the chip's hint, and what the toast says.
+ * Every ending lets go of the chip in time: a failure soon, to try again, the others in case the row never leaves.
+ */
+async function perform(key, chip, say, send) {
+  actions.set(key, { chip, idle: say.idle, phase: "check", label: say.doing });
+  paint(chip, actions.get(key));
+  let answered = false;
+  let givingUp;
+  const gaveUp = new Promise((r) => (givingUp = setTimeout(() => r({ ok: false, error: "The server didn't answer in time" }), GIVE_UP_MS)));
+  const answer = Promise.race([send(), gaveUp])
+    .catch(() => ({ ok: false, error: "Couldn't reach the server" }))
+    .finally(() => {
+      answered = true;
+      clearTimeout(givingUp);
+    });
+  await sleep(CHECK_MS);
+  if (!answered) advance(key, { phase: "working" });
+  const r = await answer;
+  const why = r.error ?? say.failed;
+  const end = r.ok ? say.ended(r) : { phase: "failed", label: say.failed, hint: why, toast: why };
+  advance(key, end);
+  toast(end.toast, end.phase === "failed");
+  setTimeout(() => release(key), end.phase === "failed" ? FAILED_MS : ENDED_MS);
+}
+
+function twoTapChip(key, kind, say, send) {
+  const chip = el("span", `row-chip ${kind}`, say.idle);
+  const under = actions.get(key);
+  if (under) {
+    under.chip = chip;
+    paint(chip, under, true);
+  }
   let armed;
-  chip.onclick = async (e) => {
+  chip.onclick = (e) => {
     e.stopPropagation();
+    if (actions.has(key)) return;
     if (!armed) {
-      chip.textContent = "Tap again to retarget";
+      chip.textContent = say.armed;
       chip.classList.add("armed");
       armed = setTimeout(() => {
         armed = undefined;
-        chip.textContent = label;
+        chip.textContent = say.idle;
         chip.classList.remove("armed");
       }, 3000);
       return;
     }
     clearTimeout(armed);
     armed = undefined;
-    toast(`Retargeting #${pr.number}…`);
-    const r = await api("/api/retarget", { pr: pr.number, repo: pr.repo });
-    toast(r.ok ? `#${pr.number} now merges into ${r.base}` : r.error ?? "Couldn't retarget it", !r.ok);
-    chip.textContent = r.ok ? `Into ${r.base}` : label;
-    chip.classList.remove("armed");
+    perform(key, chip, say, send);
   };
   return chip;
 }
 
-function mergeChip(pr) {
-  const chip = el("span", "row-chip merge", "Squash & merge");
-  let armed;
-  chip.onclick = async (e) => {
-    e.stopPropagation();
-    if (!armed) {
-      chip.textContent = "Tap again to merge";
-      chip.classList.add("armed");
-      armed = setTimeout(() => {
-        armed = undefined;
-        chip.textContent = "Squash & merge";
-        chip.classList.remove("armed");
-      }, 3000);
-      return;
-    }
-    clearTimeout(armed);
-    armed = undefined;
-    toast(`Merging #${pr.number}…`);
-    const r = await api("/api/merge", { pr: pr.number, repo: pr.repo });
-    const done = { merged: `Merged #${pr.number}`, queued: `#${pr.number} joined the merge queue`, pending: `GitHub is still merging #${pr.number}` };
-    toast(r.ok ? done[r.outcome] ?? `Merged #${pr.number}` : r.error ?? "Couldn't merge it", !r.ok);
+const prKey = (pr) => `${pr.repo}#${pr.number}`;
+
+function retargetChip(pr) {
+  const say = {
+    idle: `↪ Retarget to ${pr.defaultBranch}`,
+    armed: "Tap again to retarget",
+    doing: "Retargeting",
+    failed: "Couldn't retarget",
+    ended: (r) => ({ phase: "done", label: `Into ${r.base}`, toast: `#${pr.number} now merges into ${r.base}` }),
   };
-  return chip;
+  return twoTapChip(`retarget:${prKey(pr)}`, "retarget", say, () => api("/api/retarget", { pr: pr.number, repo: pr.repo }));
+}
+
+function mergeChip(pr) {
+  const ends = {
+    merged: { phase: "done", label: "Merged", toast: `Merged #${pr.number}` },
+    queued: { phase: "queued", label: "Queued", toast: `#${pr.number} joined the merge queue` },
+    pending: { phase: "pending", label: "Still merging", hint: `GitHub is still merging #${pr.number}: this row goes when it lands`, toast: `GitHub is still merging #${pr.number}` },
+  };
+  const say = { idle: "Squash & merge", armed: "Tap again to merge", doing: "Merging", failed: "Couldn't merge", ended: (r) => ends[r.outcome] ?? ends.merged };
+  return twoTapChip(`merge:${prKey(pr)}`, "merge", say, () => api("/api/merge", { pr: pr.number, repo: pr.repo }));
 }
 
 function renderNeeds(snap) {
