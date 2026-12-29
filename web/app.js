@@ -527,21 +527,19 @@ async function perform(key, chip, say, send) {
   actions.set(key, { chip, idle: say.idle, phase: "check", label: say.doing });
   paint(chip, actions.get(key));
   let answered = false;
-  const gaveUp = sleep(GIVE_UP_MS).then(() => ({ ok: false, error: "The server didn't answer in time" }));
+  let givingUp;
+  const gaveUp = new Promise((r) => (givingUp = setTimeout(() => r({ ok: false, error: "The server didn't answer in time" }), GIVE_UP_MS)));
   const answer = Promise.race([send(), gaveUp])
-    .then((reply) => reply ?? { ok: false })
     .catch(() => ({ ok: false, error: "Couldn't reach the server" }))
-    .finally(() => (answered = true));
+    .finally(() => {
+      answered = true;
+      clearTimeout(givingUp);
+    });
   await sleep(CHECK_MS);
   if (!answered) advance(key, { phase: "working" });
   const r = await answer;
-  const failed = (why) => ({ phase: "failed", label: say.failed, hint: why, toast: why });
-  let end;
-  try {
-    end = r.ok ? say.ended(r) : failed(r.error ?? say.failed);
-  } catch {
-    end = failed(say.failed);
-  }
+  const why = r.error ?? say.failed;
+  const end = r.ok ? say.ended(r) : { phase: "failed", label: say.failed, hint: why, toast: why };
   advance(key, end);
   toast(end.toast, end.phase === "failed");
   setTimeout(() => release(key), end.phase === "failed" ? FAILED_MS : ENDED_MS);

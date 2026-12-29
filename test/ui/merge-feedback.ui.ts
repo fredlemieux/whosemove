@@ -1,5 +1,6 @@
 // What a confirmed merge shows on its chip, in a real browser: the dashboard served by the real routes, with the page's
-// call to /api/merge held until the test answers it, and the page's clock moved by the test. Run with `bun run test:ui`.
+// call to /api/merge held until the test answers it, and the page's clock stopped, so nothing timed happens until the test
+// moves it. Run with `bun run test:ui`.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { type Browser, type BrowserContext, chromium, type Locator, type Page, type Route } from "playwright";
@@ -11,6 +12,7 @@ import { type PullRequest, SCHEMA_VERSION, type Snapshot } from "../../src/types
 const ROOT = join(import.meta.dir, "../..");
 const TOKEN = "ui-test-token";
 const NOW = Date.parse("2026-12-01T12:00:00Z");
+// The page's own timings, as web/app.js has them: CHECK_MS, FAILED_MS, ENDED_MS and GIVE_UP_MS.
 /** How long the page shows the check before the wait. */
 const CHECK = 700;
 /** Past how long the page leaves a failure on the chip. */
@@ -51,7 +53,7 @@ afterEach(async () => {
   server = undefined;
 });
 
-/** Serves the dashboard with one PR and opens it, holding every call to `route`. */
+/** Serves the dashboard with one PR and opens it with its clock stopped, holding every call to `route`. */
 async function open({ prs = [pr()], route = "/api/merge", reducedMotion = false }: { prs?: PullRequest[]; route?: string; reducedMotion?: boolean } = {}) {
   const { items, needs, myPrs } = buildSnapshot({
     worktrees: [], myPrs: prs, reviewRequests: [], tickets: [], sessions: [], keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000,
@@ -93,6 +95,7 @@ async function open({ prs = [pr()], route = "/api/merge", reducedMotion = false 
   await page.route(`**${route}`, (r) => void held.push(r));
   await page.goto(`http://127.0.0.1:${server.port}/#token=${TOKEN}`);
   await page.locator("#prs .tile").first().waitFor();
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
 }
 
 /** Each state the chip has shown since the page began noting them. */
@@ -109,8 +112,6 @@ async function notePhases() {
     }).observe(document.querySelector("#prs")!, { subtree: true, attributes: true, attributeFilter: ["data-phase"] });
   });
 }
-/** Stops the page's clock, so nothing timed happens until the test moves it. */
-const stopTheClock = async () => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
 const chip = (): Locator => page.locator("#prs .row-chip.merge, #prs .row-chip.retarget");
 const phase = () => chip().getAttribute("data-phase");
 const label = () => chip().locator(".chip-label").textContent();
@@ -129,7 +130,14 @@ async function confirmAndWait() {
   await page.clock.runFor(CHECK);
   await inPhase("working");
 }
-const answer = (body: object, status = 200) => held[0]!.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+/** Answers the held call, and returns once the page has taken the answer in. */
+async function answer(body: object, status = 200) {
+  const reply = page.waitForResponse((r) => r.request() === held[0]!.request());
+  await held[0]!.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  await (await reply).finished();
+  // One more round trip from the page: by the time it is back, what the page does with the answer has run.
+  await page.evaluate(() => fetch("/manifest.webmanifest").then((r) => r.text()));
+}
 /** Sends the state again and waits until the page has rebuilt the row from it. */
 async function rebuildRow() {
   await chip().evaluate((e) => ((e as HTMLElement).dataset.before = "push"));
@@ -141,7 +149,6 @@ describe("Merging from a row: what the chip shows", () => {
   describe("on the confirming tap", () => {
     beforeEach(async () => {
       await open();
-      await stopTheClock();
       await confirm();
     });
 
@@ -258,8 +265,8 @@ describe("Merging from a row: what the chip shows", () => {
         document.body.append(probe);
         return getComputedStyle(probe).color;
       });
-      await page.waitForTimeout(300); // the chip eases from its tint to the fill
-      expect(await chip().evaluate((e) => getComputedStyle(e).backgroundColor)).toBe(done);
+      // The chip eases from its tint to the fill: read it once it has finished.
+      expect(await chip().evaluate(async (e) => (await Promise.all(e.getAnimations().map((a) => a.finished)), getComputedStyle(e).backgroundColor))).toBe(done);
     });
 
     test("says so in a toast", async () => {
@@ -412,7 +419,6 @@ describe("Merging from a row: what the chip shows", () => {
     beforeEach(async () => {
       await open();
       await notePhases();
-      await stopTheClock();
       await confirm();
       await answer({ ok: true, outcome: "merged" });
       await page.clock.runFor(CHECK);
