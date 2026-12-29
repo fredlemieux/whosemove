@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { runGo } from "./actions";
-import { serve } from "./serve/server";
+import { restartServer, stopServer } from "./serve/lifecycle";
+import { loadOrCreateToken, serve } from "./serve/server";
 import { EVERYTHING, snapshot } from "./collect";
 import { loadConfig } from "./config";
 import { renderBoard, renderNext } from "./render";
@@ -18,6 +19,8 @@ const USAGE = `work - what needs you, across tickets, PRs and sessions
        [--new]                    start a fresh session even if one is running for this item
   work status --json [--refresh]  the snapshot other tools read
   work serve [--host H] [--port P] live dashboard for a tablet: tap to go, answer waiting agents
+  work serve stop [--port P]      stop a running work serve, whether or not its terminal is still open
+  work serve restart [--port P]   restart one in place: same arguments, port and pairing
                                   --host tailscale-https: your tailnet over HTTPS (recommended)
                                   first time: see "Set up a tablet" in the README
   work update                     update this install to the latest version`;
@@ -73,6 +76,13 @@ async function main() {
         return i >= 0 ? rest[i + 1] : undefined;
       };
       const port = flag("--port");
+      if (rest[0] === "stop" || rest[0] === "restart") {
+        const on = port ? Number(port) : loadConfig().serve.port;
+        const r = rest[0] === "stop" ? await stopServer(on) : await restartServer(on, loadOrCreateToken());
+        if (!r.ok) throw new Error(r.reason);
+        console.log(rest[0] === "stop" ? `Stopped work serve (pid ${r.pid}).` : `Restarted work serve (pid ${r.pid}).`);
+        break;
+      }
       await serve(loadConfig(), { host: flag("--host"), port: port ? Number(port) : undefined });
       break;
     }

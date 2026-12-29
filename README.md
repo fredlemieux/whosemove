@@ -84,7 +84,7 @@ work update
 This fast-forwards your clone to the latest version and reinstalls dependencies if they changed. It refuses, and changes nothing, if the clone is on another branch, has uncommitted edits or has local commits that aren't on GitHub.
 
 - **You're told when there's a new version.** Once a day `work next` and `work board` check in the background (never waiting on the network) and show a dim `⬆ update available` line. `work serve` checks when it starts and then daily, and the dashboard shows **⬆ Update** in its header.
-- **A running server keeps its version.** After you update, the header says **⬆ Restart work serve** (within five minutes) until you restart it.
+- **A running server keeps its version.** After you update, the header says **⬆ Restart work serve** (within five minutes). Press it and the server restarts in place, with the same arguments, port and pairing; the page reconnects by itself. A server restarted this way has no terminal: it writes to `~/.cache/work/serve.log`, and `work serve stop` stops it.
 - **Turn the checks off** with `"updateCheck": false` or `WORK_NO_UPDATE_CHECK=1`. The restart reminder stays, since it needs no network.
 
 Your config, secrets and caches live outside the clone (`~/.config/work`, your `.env` files, `~/.cache/work`), so updating never touches them.
@@ -102,6 +102,8 @@ work go <...> --session | -s    find or start an agent session for it, with its 
      --new                      start a fresh session even if one is already running for the item
 work status --json [--refresh]  the full snapshot, for other tools and agents
 work serve [--host H] [--port P] live dashboard for a tablet or phone
+work serve stop [--port P]      stop a running work serve, even one whose terminal is closed
+work serve restart [--port P]   restart one in place: same arguments, port and pairing
 work update                     update this install to the latest version
 ```
 

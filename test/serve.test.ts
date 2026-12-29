@@ -116,6 +116,48 @@ describe("work serve API", () => {
     });
   });
 
+  describe("POST /api/restart", () => {
+    describe("on a server that can restart itself", () => {
+      let restarts: number;
+      beforeEach(() => {
+        restarts = 0;
+        deps.restart = () => void restarts++;
+      });
+
+      test("restarts the server", async () => {
+        await req("POST", "/api/restart");
+        expect(restarts).toBe(1);
+      });
+
+      test("answers before the server goes", async () => {
+        expect(await (await req("POST", "/api/restart")).json()).toEqual({ ok: true });
+      });
+
+      test("is refused without the token", async () => {
+        expect((await req("POST", "/api/restart", undefined, null)).status).toBe(401);
+      });
+
+      test("restarts nothing without the token", async () => {
+        await req("POST", "/api/restart", undefined, null);
+        expect(restarts).toBe(0);
+      });
+
+      test("tells the dashboard it can", async () => {
+        expect((await (await req("GET", "/api/state")).json()).can.restart).toBe(true);
+      });
+    });
+
+    describe("on a server that can't", () => {
+      test("says so", async () => {
+        expect((await req("POST", "/api/restart")).status).toBe(501);
+      });
+
+      test("tells the dashboard it can't", async () => {
+        expect((await (await req("GET", "/api/state")).json()).can.restart).toBe(false);
+      });
+    });
+  });
+
   describe("POST /api/go", () => {
     test("passes the target and session flag to go", async () => {
       await req("POST", "/api/go", { target: "pr:7", session: true });

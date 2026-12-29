@@ -947,15 +947,30 @@ async function refreshNow() {
 }
 
 // A newer version: install it, or (already installed) restart the server, which serves the version it started with.
+let restarting = false; // asked to restart: the next connection is to the new server, and gets its page
 function renderUpdate(u) {
   const b = $("update");
   b.hidden = !u;
   if (!u) return;
   const n = u.behind === 1 ? "1 new commit" : `${u.behind} new commits`;
-  b.textContent = u.kind === "restart" ? "⬆ Restart work serve" : "⬆ Update";
-  b.onclick = () => toast(u.kind === "restart"
-    ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
-    : `${n}: on your Mac, run work update, then restart work serve`);
+  b.disabled = restarting;
+  b.textContent = restarting ? "Restarting…" : u.kind === "restart" ? "⬆ Restart work serve" : "⬆ Update";
+  b.onclick = () => {
+    if (u.kind !== "restart") toast(`${n}: on your Mac, run work update, then restart work serve`);
+    else if (state.can?.restart) restartServer();
+    else toast("work was updated: on your Mac, stop work serve (Ctrl+C) and run it again");
+  };
+}
+
+// Restarts the server in place. It goes away for a moment; the connection comes back by itself and loads the new page.
+async function restartServer() {
+  restarting = true;
+  renderUpdate(state.update);
+  const r = await api("/api/restart", {}).catch(() => ({ ok: false, error: "Couldn't reach the server" }));
+  if (r.ok) return;
+  restarting = false;
+  renderUpdate(state.update);
+  toast(r.error ?? "Couldn't restart", true);
 }
 
 // ── agent inbox
@@ -1033,6 +1048,7 @@ function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
   ws.onopen = () => {
+    if (restarting) return location.reload(); // the new server's page, not the one the old server gave
     backoff = 500;
     $("dot").classList.add("on");
   };
@@ -1047,7 +1063,7 @@ function connect() {
   ws.onclose = () => {
     $("dot").classList.remove("on");
     setTimeout(connect, backoff);
-    backoff = Math.min(backoff * 2, 10_000);
+    backoff = Math.min(backoff * 2, restarting ? 1_000 : 10_000); // a restart is back within seconds: keep asking
   };
 }
 

@@ -57,6 +57,8 @@ export interface ServeDeps {
   looked?(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
   update?(): ServeUpdate | null;
+  /** Restarts this server in place, once the reply is on its way. Absent, the dashboard only says how to by hand. */
+  restart?(): void;
   /** Other local web apps (config "tools"): which are up, and where the pass-through for remote ones answers. */
   tools?: { config: ToolsConfig; list(): ToolInfo[]; proxyOrigin?: string };
   /** Minutes without activity before a non-waiting agent folds into "quiet" (config serve.quietAfterMinutes). */
@@ -145,7 +147,7 @@ export function groupAgents(sessions: Session[], now = Date.now(), quietAfterMin
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "tools" | "quietAfterMinutes" | "orbit">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "restart" | "tools" | "quietAfterMinutes" | "orbit">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   const quietAfterMinutes = deps.quietAfterMinutes ?? QUIET_AFTER_MINUTES;
@@ -155,7 +157,7 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
     quietAfterMinutes,
     orbit: deps.orbit ?? false,
     playbookKinds: deps.playbookKinds,
-    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr, refresh: !!deps.refreshNow },
+    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr, refresh: !!deps.refreshNow, restart: !!deps.restart },
     update: deps.update?.() ?? null,
     tools: deps.tools?.list() ?? [],
   };
@@ -230,6 +232,11 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         const lines = Math.min(Math.max(Number(url.searchParams.get("lines")) || 60, 5), 300);
         return json({ ok: true, text: await read(s.workspaceRef, deps.sessions.ctx, s.surfaceId, lines) });
       }
+
+      case "POST /api/restart":
+        if (!deps.restart) return fail(501, "this server can't restart itself");
+        deps.restart();
+        return json({ ok: true });
 
       case "POST /api/send": {
         const b = await body(req);
