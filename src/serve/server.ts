@@ -207,6 +207,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const deps = {
     token, playbookKinds, sessions,
     quietAfterMinutes: cfg.serve.quietAfterMinutes,
+    orbit: cfg.serve.orbit,
     snapshot: () => snap,
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),

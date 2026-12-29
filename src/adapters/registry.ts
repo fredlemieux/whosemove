@@ -4,6 +4,7 @@ import { commandCodeHost, commandSessions, commandTickets, commandWorktrees } fr
 import { gitAdapter } from "./git";
 import { githubAdapter } from "./github";
 import { jiraAdapter } from "./jira";
+import { shortcutAdapter } from "./shortcut";
 import type { AdapterOptions, Ports, PortName } from "./types";
 
 type Factories = { [P in PortName]: Record<string, (opts: AdapterOptions) => Ports[P]> };
@@ -17,7 +18,7 @@ export const ADAPTERS: Factories = {
     command: commandCodeHost,
     none: () => ({ collect: async () => ({ myPrs: [], reviewRequests: [] }) }),
   },
-  tickets: { jira: jiraAdapter, command: commandTickets, none: () => none },
+  tickets: { jira: jiraAdapter, shortcut: shortcutAdapter, command: commandTickets, none: () => none },
   sessions: { cmux: cmuxAdapter, "claude-hook": claudeHookAdapter, command: commandSessions, none: () => none },
 };
 

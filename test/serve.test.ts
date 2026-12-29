@@ -100,6 +100,20 @@ describe("work serve API", () => {
         expect((await (await req("GET", "/api/state")).json()).update).toEqual({ kind: "restart" });
       });
     });
+
+    test("doesn't offer the Orbit chart unless asked to", async () => {
+      expect((await (await req("GET", "/api/state")).json()).orbit).toBe(false);
+    });
+
+    describe("with Orbit turned on", () => {
+      beforeEach(() => {
+        deps.orbit = true;
+      });
+
+      test("offers the Orbit chart", async () => {
+        expect((await (await req("GET", "/api/state")).json()).orbit).toBe(true);
+      });
+    });
   });
 
   describe("POST /api/go", () => {
