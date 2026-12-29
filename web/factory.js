@@ -3,7 +3,8 @@
 // address); it draws once, then changes only what a live update changed, so the camera and the selection stay put.
 // Orbit (web/orbit.js) is a second picture of the same factory, with the same selection, tiles, line and ticket view.
 // All data is inserted with textContent: titles and reasons come from other people's tickets.
-import { detailAt, frame, insideAt, layout, pinchRange, startScale, walk, ZOOM } from "./factory-layout.js";
+import { detailAt, frame, insideAt, keyPad, labelAt, layout, pinchRange, startScale, walk, ZOOM } from "./factory-layout.js";
+import { createNavigator, mark, wirePan } from "./navigator.js";
 import { createOrbit } from "./orbit.js";
 import { wirePinch } from "./pinch.js";
 
@@ -11,6 +12,8 @@ const CARDS_KEY = "whosemove.cards"; // "keys" or "titles", remembered on this d
 const PICTURE_KEY = "whosemove.picture"; // "gods-eye" or "orbit", remembered on this device
 const DOUBLE_TAP_MS = 300;
 const PANEL = 320; // the room the region panel takes on the stage's right
+const STAGE_FLOOR = 280; // the stage gives way to a short window no further than this: then the page scrolls instead
+const VIEW_EDGE = 12; // the room a windowful of stage leaves above and below itself
 const SVG = "http://www.w3.org/2000/svg";
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -225,21 +228,34 @@ function drawEdges() {
   }
 }
 
+/** The navigator's picture: each lane, and each ticket in its state's colour. */
+function drawMap() {
+  const { laid, view } = S;
+  const lanes = laid.lanes.map((l) => mark("rect", "lane", { x: l.x, y: l.top, width: l.width, height: l.height, rx: 16 }));
+  const tickets = [...view.cards, ...view.outside].filter((t) => laid.nodes[t.key]).map((t) => {
+    const box = laid.nodes[t.key];
+    return mark("rect", `s-${stateOf(t.key)}${t.critical ? " critical" : ""}`, { x: box.x, y: box.y, width: box.w, height: box.h, rx: 11 });
+  });
+  S.nav.draw(laid, [...lanes, ...tickets]);
+}
+
 /** The wave headings, the lanes and the picture's captions: what the tickets sit on. */
 function drawDecor() {
   const { laid, view } = S;
   const parts = [];
   if (laid.outsideColumn) parts.push(h("span", "ge-wave", "Outside", { style: `left:${laid.outsideColumn.x + 8}px` }));
   for (const col of laid.columns) {
-    const head = h("button", `ge-wave${sameRegion(S.region, { type: "wave", id: col.wave }) ? " on" : ""}`, `Wave ${col.wave}`, {
+    const head = h("button", `ge-wave${sameRegion(S.region, { type: "wave", id: col.wave }) ? " on" : ""}`, null, {
       type: "button", "data-wave": col.wave, style: `left:${col.x + 8}px`, title: `Zoom to wave ${col.wave}`,
     });
-    add(head, h("small", null, `${plural(col.count, "ticket")}${col.points !== undefined ? ` · ${col.points} pt` : ""}`));
+    // Far out there's only room for the number.
+    add(head, h("i", null, "Wave "), String(col.wave), h("small", null, `${plural(col.count, "ticket")}${col.points !== undefined ? ` · ${col.points} pt` : ""}`));
     parts.push(head);
   }
   for (const lane of laid.lanes) {
-    const box = h("div", "ge-lane", null, { style: `left:${10}px;top:${lane.top}px;width:${laid.width - 16}px;height:${lane.height}px` });
-    const label = h("span", null, lane.group || (laid.lanes.length > 1 ? "Ungrouped" : ""));
+    const name = lane.group || (laid.lanes.length > 1 ? "Ungrouped" : "");
+    const box = h("div", "ge-lane", null, { style: `left:${lane.x}px;top:${lane.top}px;width:${lane.width}px;height:${lane.height}px` });
+    const label = h("span", null, name, { title: name || null });
     if (lane.group || laid.lanes.length > 1) add(label, h("em", null, plural(lane.count, "ticket")));
     parts.push(add(box, label));
   }
@@ -260,19 +276,45 @@ function applyScale(scale, pad = 0) {
   Object.assign(world.style, { width: `${laid.width}px`, height: `${laid.height}px`, transform: `scale(${scale.toFixed(4)})` });
   world.style.setProperty("--inside", insideAt(scale).toFixed(4));
   world.style.setProperty("--zoom", scale.toFixed(4));
+  world.style.setProperty("--label", labelAt(scale).toFixed(4));
+  world.style.setProperty("--key-pad", `${keyPad(scale).toFixed(2)}px`);
   world.dataset.scale = scale.toFixed(4);
   world.dataset.detail = detailAt(scale);
 }
+
+/**
+ * Sizes the stage and says how tall it came out. It asks for the height the picture would have with nothing in its
+ * way, and the view's column gives it what the window has left (factory.css). A window too short to leave it
+ * `STAGE_FLOOR` gives it a windowful instead, and the page scrolls down to it.
+ */
+function stageHeight(asked) {
+  const { stage, plate, container } = S;
+  const least = (px) => {
+    stage.style.minHeight = `${px}px`;
+    plate.style.setProperty("--stage-least", `${px}px`);
+  };
+  stage.style.height = `${asked}px`;
+  least(0);
+  if (stage.clientHeight < Math.min(asked, STAGE_FLOOR)) least(Math.min(asked, container.clientHeight - 2 * VIEW_EDGE));
+  return stage.clientHeight;
+}
+
+/** The stage's size as the camera's sums want it. */
+const stageSize = () => ({ width: S.stage.clientWidth, height: S.stage.clientHeight });
 
 function fit() {
   const { stage, laid } = S;
   const width = stage.clientWidth;
   if (!width || !laid || inOrbit()) return; // the orbit chart fits itself
-  // Turned or resized: start again from the start. The width with its scrollbar, so a scrollbar coming isn't a resize.
+  // Turned or resized: start again from the start. The width with its border, so only a real resize counts.
   if (S.fitWidth !== stage.offsetWidth) S.zoom = null;
   S.fitWidth = stage.offsetWidth;
-  const { start } = startScale(width, laid.width, S.titles);
-  const height = Math.round(laid.height * start);
+  const height = stageHeight(Math.round(laid.height * startScale({ width, height: Infinity }, laid, S.titles, S.insisted).start));
+  const { start, titles } = startScale({ width, height }, laid, S.titles, S.insisted);
+  if (titles !== S.asTitles) {
+    S.asTitles = titles;
+    drawCards();
+  }
   const box = !S.zoom && S.region ? frame(laid, members(S.region).map((c) => c.key)) : null;
   let scale = S.zoom ?? start;
   let pad = 0;
@@ -280,7 +322,6 @@ function fit() {
     pad = width >= 900 ? PANEL : 0;
     scale = clamp(Math.min((width - pad) / box.w, height / box.h), start, Math.max(start * 2.1, 1.05));
   }
-  stage.style.height = `${height + (stage.offsetHeight - stage.clientHeight)}px`;
   applyScale(scale, S.region && width >= 900 ? PANEL : 0);
   if (box) {
     stage.scrollTo({
@@ -299,7 +340,7 @@ function pictureAt(x, y) {
 
 /** Zooms to `scale`, keeping the picture's point `at` under the screen's point (x, y). */
 function zoomAt(scale, x, y, at) {
-  const { min, max } = pinchRange(S.stage.clientWidth, S.laid.width, S.titles);
+  const { min, max } = pinchRange(stageSize(), S.laid, S.titles, S.insisted);
   const to = clamp(scale, min, max);
   S.zoom = to;
   applyScale(to, S.region && S.stage.clientWidth >= 900 ? PANEL : 0);
@@ -386,9 +427,17 @@ function picks(cards, most, each, cls = "") {
   return cards.length > most ? add(list, h("span", "ge-more", `+${cards.length - most} more`)) : list;
 }
 
+/** A ticket's key where it stands for the ticket: a link to its tracker when it has one, and the box around it is the way in. */
+function keyLink(key, url) {
+  const link = safeUrl(url);
+  return link ? h("a", "ge-keylink", key, { href: link, target: "_blank", rel: "noopener", title: `${key}: open the ticket` }) : h("span", "ge-keylink", key);
+}
+
+const viewButton = (c) => h("button", "ge-hit", null, { type: "button", "aria-label": `Ticket view for ${c.key}: ${c.title}` });
+
 function pick(c, small, cls = "") {
-  const b = h("button", `ge-it s-${c.state} ${cls}`.trim(), null, { type: "button", "data-sel": c.key, title: `${c.key}: ${c.title}` });
-  return add(b, h("b", null, c.key), h("small", null, small));
+  const b = h("div", `ge-it s-${c.state} ${cls}`.trim(), null, { "data-sel": c.key, title: `${c.key}: ${c.title}` });
+  return add(b, viewButton(c), add(h("b"), keyLink(c.key, c.url)), h("small", null, small));
 }
 
 function drawHud() {
@@ -439,7 +488,7 @@ function bay(region, name, cards, { gate = false, hold = false } = {}) {
     role: "button", tabindex: "0", title: `Zoom to ${name}`, ...(hold ? { "data-hold": "" } : { "data-bay": name }),
   });
   const head = add(h("span", "ge-bayname"), gate && h("i"), name, h("em", null, cards.length ? String(cards.length) : ""));
-  const toks = add(h("span", "ge-toks"), ...cards.map((c) => h("button", `ge-tok s-${c.state}`, c.key, { type: "button", "data-sel": c.key, title: `${c.key}: ${c.title}` })));
+  const toks = add(h("span", "ge-toks"), ...cards.map((c) => add(h("span", `ge-tok s-${c.state}`, null, { "data-sel": c.key, title: `${c.key}: ${c.title}` }), viewButton(c), keyLink(c.key, c.url))));
   const foot = !cards.length ? "nothing here yet" : hold ? "waiting on people, outside the line" : gate ? "a human gate" : "";
   return add(b, head, toks, h("small", null, foot));
 }
@@ -663,7 +712,8 @@ function drawNotes() {
 
 function drawCards() {
   for (const b of S.cardsSwitch.querySelectorAll("button")) {
-    const on = (b.dataset.cards === "titles") === S.titles;
+    // God's-eye says what it opened on: a factory too big for titles opens on Keys, whatever this device remembered.
+    const on = (b.dataset.cards === "titles") === (inOrbit() ? S.titles : S.asTitles);
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", String(on));
   }
@@ -690,8 +740,9 @@ function setPicture(to) {
 }
 
 function setTitles(titles) {
-  if (titles === S.titles) return;
+  if (titles === (inOrbit() ? S.titles : S.asTitles)) return;
   S.titles = titles;
+  S.insisted = titles; // asked for here, so Titles it is, however big the factory
   S.zoom = null; // Keys and Titles each start at their own zoom
   try {
     localStorage.setItem(CARDS_KEY, titles ? "titles" : "keys");
@@ -738,7 +789,12 @@ function onClick(e) {
   if (!S || !S.head.isConnected) return;
   const at = (selector) => e.target.closest?.(selector);
   let x;
-  if (at("a.ge-key")) return; // a real link: the key chip always opens the ticket
+  // A finger aimed at a planet can land on the key beside it: its first tap selects, whichever it hit.
+  if ((x = at("a.go-keylink")?.closest(".go-planet")) && touchy() && S.sel !== x.dataset.key) {
+    e.preventDefault();
+    return select(x.dataset.key);
+  }
+  if (at("a.ge-key, a.ge-keylink, a.go-keylink")) return; // a real link: a ticket's key always opens it in its tracker
   if (at(".fback") && !(S.ticket && card(S.ticket)) && S.region) {
     e.preventDefault();
     return setRegion(null);
@@ -757,6 +813,7 @@ function onClick(e) {
     const tool = S.host.tools.find((t) => t.id === x.dataset.tool);
     return tool ? S.host.openTool(tool, { feature: S.name, ticket: S.ticket }) : S.host.toast("That tool isn't running any more", true);
   }
+  if ((x = at(".ge-it, .ge-tok"))) return openTicket(x.dataset.sel);
   if ((x = at("[data-sel]"))) {
     select(x.dataset.sel);
     return reveal(x.dataset.sel);
@@ -766,9 +823,9 @@ function onClick(e) {
   if ((x = at("[data-bay]"))) return setRegion({ type: "station", id: x.dataset.bay });
   if ((x = at(".ge-node, .go-planet"))) {
     const key = x.dataset.key;
-    // A finger can't hover, so its first tap selects (and lights the ticket's links) and its second goes.
+    // A finger can't hover, so its first tap selects (and lights the ticket's links) and its second goes in.
     if (touchy() && S.sel !== key) return select(key);
-    return go(key);
+    return openTicket(key);
   }
   if (at(".ge-stage")) doubleTap(e);
   if (at(".ge-stage, .go-stage")) clearSelection();
@@ -834,6 +891,7 @@ document.addEventListener("keydown", onKey);
 function close() {
   if (!S) return;
   S.resizing.disconnect();
+  S.nav.destroy();
   S.orbit.destroy();
   S = null;
 }
@@ -864,7 +922,15 @@ function mount(container, name) {
   const panel = h("aside", "ge-region");
   const dock = h("div", "ge-dock");
   const orbit = createOrbit();
-  const plate = add(h("div", "ge-plate"), stage, orbit.stage, panel, dock);
+  // The whole picture, small, in the stage's corner: where the camera is, once the picture is bigger than the stage.
+  const nav = createNavigator(stage, {
+    picture: () => {
+      const at = sizer.getBoundingClientRect();
+      return S?.laid && { left: at.left, top: at.top, width: S.laid.width * S.scale, height: S.laid.height * S.scale };
+    },
+    watch: [sizer],
+  });
+  const plate = add(h("div", "ge-plate"), stage, orbit.stage, nav.el, panel, dock);
   const line = h("div", "ge-line");
   const legend = h("div", "ge-legend");
   const ticketView = h("div", "ge-ticket", null, { hidden: "" });
@@ -874,22 +940,25 @@ function mount(container, name) {
   close(); // the stage it watched has just been replaced
   const resizing = new ResizeObserver(() => S && S.stage === stage && !plate.hidden && fit());
   S = {
-    container, name, head, back, crumb, reading, toolbar, find, findCount, cardsSwitch, pictureSwitch, orbit, notes, hud, plate, stage, sizer, world, decor, svg, edgeLayer, panel, dock, line, legend, ticketView,
+    container, name, head, back, crumb, reading, toolbar, find, findCount, cardsSwitch, pictureSwitch, orbit, notes, hud, plate, stage, sizer, world, decor, svg, edgeLayer, nav, panel, dock, line, legend, ticketView,
     main: [hud, plate, line, legend], resizing,
-    nodes: new Map(), edges: new Map(), titles: readTitles(), picture: readPicture(), sel: null, hover: null, region: null, ticket: null, scale: 1, zoom: null, fitWidth: 0, laid: null, drawn: "", camera: null,
+    nodes: new Map(), edges: new Map(), titles: readTitles(), asTitles: readTitles(), insisted: false, picture: readPicture(), sel: null, hover: null, region: null, ticket: null, scale: 1, zoom: null, fitWidth: 0, laid: null, drawn: "", camera: null,
   };
   resizing.observe(stage);
+  wirePan(stage);
+  wirePan(orbit.scroller);
   const live = () => !!S && S.stage === stage;
   wirePinch(stage, { live, scale: () => S.scale, at: pictureAt, zoom: zoomAt, moving: (on) => world.classList.toggle("zooming", on) });
   wirePinch(orbit.scroller, { live: () => live() && inOrbit(), ...orbit.camera });
 }
 
 function drawPicture() {
-  if (inOrbit()) return S.orbit.draw(S.view, { heavy: S.heavy, region: S.region, labels: S.host.labels });
+  if (inOrbit()) return S.orbit.draw(S.view, { heavy: S.heavy, region: S.region, labels: S.host.labels, titles: S.titles, who, url: safeUrl });
   S.laid = layout(S.view); // one card size at every zoom, so zooming never moves a card
   drawDecor();
   drawNodes();
   drawEdges();
+  drawMap();
 }
 
 /** Lays the factory out again and redraws the picture on show, keeping every ticket's own element. */

@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { buildFeature } from "../src/features";
 import type { FeatureGraph, FeatureTicket, FeatureView } from "../src/types";
-import { CARD_SIZE, detailAt, frame, groupsOf, insideAt, type Laid, layout, pinchRange, startScale, walk, ZOOM } from "../web/factory-layout.js";
+import { BIG_GRAPH, BIG_WAVES } from "./fixtures/big-factory";
+import { CARD_SIZE, detailAt, frame, groupsOf, insideAt, keyPad, labelAt, type Laid, layout, pinchRange, startScale, walk, ZOOM } from "../web/factory-layout.js";
 
 const ticket = (key: string, over: Partial<FeatureTicket> = {}): FeatureTicket => ({
   key, title: `Ticket ${key}`, status: "To Do", statusCategory: "new", url: `https://tracker.test/browse/${key}`, ...over,
@@ -267,6 +268,65 @@ describe("the god's-eye layout", () => {
   });
 });
 
+describe("the god's-eye layout of a big factory", () => {
+  type Lane = Laid["lanes"][number];
+  const lane = (group: string) => laid.lanes.find((l) => l.group === group)!;
+  const sideBySide = (a: Lane, b: Lane) => a.x + a.width <= b.x || b.x + b.width <= a.x;
+  const stacked = (a: Lane, b: Lane) => a.top + a.height <= b.top || b.top + b.height <= a.top;
+
+  beforeEach(() => {
+    view = buildFeature(BIG_GRAPH, [], []);
+    laid = layout(view);
+  });
+
+  test("has a column for each of its waves", () => {
+    expect(laid.columns.length).toBe(BIG_WAVES);
+  });
+
+  test("has a lane for each of its groups", () => {
+    expect(laid.lanes.length).toBe(13);
+  });
+
+  describe("a lane", () => {
+    test("starts at its group's first wave", () => {
+      expect(lane("Handover").x).toBeGreaterThan(laid.columns[11]!.x);
+    });
+
+    test("ends at its group's last wave", () => {
+      expect(lane("Survey").x + lane("Survey").width).toBeLessThan(laid.columns[1]!.x);
+    });
+
+    test("holds every card of its group, side to side", () => {
+      const inside = view.cards.every((c) => {
+        const box = laid.nodes[c.key]!;
+        return box.x >= lane(c.group!).x && box.x + box.w <= lane(c.group!).x + lane(c.group!).width;
+      });
+      expect(inside).toBe(true);
+    });
+
+    test("holds every card of its group, top to bottom", () => {
+      const inside = view.cards.every((c) => {
+        const box = laid.nodes[c.key]!;
+        return box.y >= lane(c.group!).top && box.y + box.h <= lane(c.group!).top + lane(c.group!).height;
+      });
+      expect(inside).toBe(true);
+    });
+
+    test("that starts after another has ended sits beside it, not under it", () => {
+      expect(lane("Handover").top).toBe(lane("Survey").top);
+    });
+
+    test("never overlaps another", () => {
+      const clear = laid.lanes.every((a, i) => laid.lanes.slice(i + 1).every((b) => sideBySide(a, b) || stacked(a, b)));
+      expect(clear).toBe(true);
+    });
+  });
+
+  test("is shorter than its lanes stacked one under another", () => {
+    expect(laid.height).toBeLessThan(laid.lanes.reduce((sum, l) => sum + l.height, 0));
+  });
+});
+
 describe("walking a factory's links", () => {
   beforeEach(() => {
     view = buildFeature(GRAPH, [], []);
@@ -333,57 +393,103 @@ describe("framing part of the picture", () => {
 });
 
 describe("the god's-eye camera", () => {
-  const PICTURE = 1000;
+  const PICTURE = { width: 1000, height: 500 };
+  /** A stage this wide, and tall enough that the width decides. */
+  const wide = (width: number) => ({ width, height: 4000 });
 
   describe("opening with Titles", () => {
     test("shows the whole width when it fits at a readable size", () => {
-      expect(startScale(820, PICTURE, true).start).toBeCloseTo(0.82, 5);
+      expect(startScale(wide(820), PICTURE, true).start).toBeCloseTo(0.82, 5);
     });
 
     test("opens no smaller than a title can be read", () => {
-      expect(startScale(500, PICTURE, true).start).toBe(ZOOM.titlesMin);
+      expect(startScale(wide(500), PICTURE, true).start).toBe(ZOOM.titlesMin);
     });
 
     test("opens no bigger than its most", () => {
-      expect(startScale(2000, PICTURE, true).start).toBe(ZOOM.startMax);
+      expect(startScale(wide(2000), PICTURE, true).start).toBe(ZOOM.startMax);
+    });
+
+    test("stays on Titles while half the factory shows at a readable size", () => {
+      expect(startScale(wide(500), PICTURE, true).titles).toBe(true);
+    });
+
+    describe("on a stage too short for the whole height", () => {
+      test("opens with the whole height in view when a title can still be read", () => {
+        expect(startScale({ width: 2000, height: 400 }, PICTURE, true).start).toBeCloseTo(0.8, 5);
+      });
+    });
+
+    describe("on a factory far bigger than the stage", () => {
+      const STAGE = { width: 300, height: 100 };
+
+      test("opens on Keys instead", () => {
+        expect(startScale(STAGE, PICTURE, true).titles).toBe(false);
+      });
+
+      test("opens with the whole factory in view", () => {
+        expect(startScale(STAGE, PICTURE, true).start).toBeCloseTo(0.2, 5);
+      });
+
+      describe("when the reader asked for Titles here", () => {
+        test("stays on Titles", () => {
+          expect(startScale(STAGE, PICTURE, true, true).titles).toBe(true);
+        });
+
+        test("opens where a title can be read", () => {
+          expect(startScale(STAGE, PICTURE, true, true).start).toBe(ZOOM.titlesMin);
+        });
+      });
     });
   });
 
   describe("opening with Keys", () => {
     test("shows the whole width on a narrow stage", () => {
-      expect(startScale(500, PICTURE, false).start).toBeCloseTo(0.5, 5);
+      expect(startScale(wide(500), PICTURE, false).start).toBeCloseTo(0.5, 5);
+    });
+
+    test("shows the whole height on a short stage", () => {
+      expect(startScale({ width: 2000, height: 150 }, PICTURE, false).start).toBeCloseTo(0.3, 5);
     });
 
     test("opens no bigger than a card showing its key alone", () => {
-      expect(startScale(2000, PICTURE, false).start).toBe(ZOOM.keysMax);
+      expect(startScale(wide(2000), PICTURE, false).start).toBe(ZOOM.keysMax);
     });
 
     test("shows a card's key alone", () => {
-      expect(detailAt(startScale(2000, PICTURE, false).start)).toBe("keys");
+      expect(detailAt(startScale(wide(2000), PICTURE, false).start)).toBe("keys");
     });
   });
 
-  describe("the whole width", () => {
+  describe("the whole picture", () => {
     test("is never further out than the floor", () => {
-      expect(startScale(100, PICTURE, true).whole).toBe(ZOOM.floor);
+      expect(startScale(wide(100), PICTURE, true).whole).toBe(ZOOM.floor);
     });
   });
 
   describe("a pinch", () => {
     test("goes out as far as the whole width, below where Titles opens", () => {
-      expect(pinchRange(500, PICTURE, true).min).toBeCloseTo(0.5, 5);
+      expect(pinchRange(wide(500), PICTURE, true).min).toBeCloseTo(0.5, 5);
     });
 
     test("goes out no further than where it opened, when that's further out than the whole width", () => {
-      expect(pinchRange(2000, PICTURE, false).min).toBe(ZOOM.keysMax);
+      expect(pinchRange(wide(2000), PICTURE, false).min).toBe(ZOOM.keysMax);
     });
 
     test("goes in as far as the most", () => {
-      expect(pinchRange(820, PICTURE, true).max).toBe(ZOOM.most);
+      expect(pinchRange(wide(820), PICTURE, true).max).toBe(ZOOM.most);
     });
   });
 
   describe("what a card shows", () => {
+    test("is its number alone just below farBelow", () => {
+      expect(detailAt(ZOOM.farBelow - 0.001)).toBe("far");
+    });
+
+    test("is its key from farBelow", () => {
+      expect(detailAt(ZOOM.farBelow)).toBe("keys");
+    });
+
     test("is its key alone just below keysBelow", () => {
       expect(detailAt(ZOOM.keysBelow - 0.001)).toBe("keys");
     });
@@ -406,8 +512,12 @@ describe("the god's-eye camera", () => {
   });
 
   describe("a card's insides", () => {
-    test("grow no bigger than their most, far out", () => {
-      expect(insideAt(ZOOM.floor)).toBe(2.2);
+    test("grow no bigger than their most, where a card shows its key", () => {
+      expect(insideAt(ZOOM.farBelow)).toBe(2.2);
+    });
+
+    test("keep a number nearly full size on screen, with the whole of a big factory in view", () => {
+      expect(insideAt(0.25) * 0.25).toBeCloseTo(0.95, 5);
     });
 
     test("keep a key nearly full size on screen, just out of Titles", () => {
@@ -420,6 +530,41 @@ describe("the god's-eye camera", () => {
 
     test("stop growing on screen close in", () => {
       expect(insideAt(ZOOM.most) * ZOOM.most).toBeCloseTo(1, 5);
+    });
+  });
+
+  describe("a wave's or a lane's name", () => {
+    test("is the picture's own size where a title can be read", () => {
+      expect(labelAt(1)).toBe(1);
+    });
+
+    test("is drawn bigger far out, to stay readable on screen", () => {
+      expect(labelAt(0.4) * 0.4).toBeCloseTo(0.8, 5);
+    });
+
+    test("grows no bigger than its most", () => {
+      expect(labelAt(ZOOM.floor)).toBe(3.4);
+    });
+  });
+
+  describe("a card's key, as something to click", () => {
+    /** How tall the key is on screen at a zoom: its line and the padding either side, drawn as big as the card's insides are. */
+    const onScreen = (scale: number) => (14 + 2 * keyPad(scale)) * insideAt(scale) * scale;
+
+    test("is 24px tall on screen where a card shows its title", () => {
+      expect(onScreen(0.7)).toBeCloseTo(24, 5);
+    });
+
+    test("is 24px tall on screen where a card shows its key alone", () => {
+      expect(onScreen(0.4)).toBeCloseTo(24, 5);
+    });
+
+    test("is 24px tall on screen close in", () => {
+      expect(onScreen(2)).toBeCloseTo(24, 5);
+    });
+
+    test("is as tall as the card, far out, where the card is smaller than that", () => {
+      expect(onScreen(0.25)).toBeCloseTo(CARD_SIZE.height * 0.25, 5);
     });
   });
 });

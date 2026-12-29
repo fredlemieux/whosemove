@@ -178,6 +178,19 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
 /** The addresses the page opened in a new tab: a ticket's, or a tool's. */
 export const openedTabs = () => page.evaluate(() => (window as unknown as { openedTabs: string[] }).openedTabs);
 export const address = () => page.evaluate(() => location.hash);
+/** Stops a real link from leaving the page, and notes where it would have gone. */
+export async function catchLinks() {
+  await page.evaluate(() => {
+    document.addEventListener("click", (e) => {
+      const a = (e.target as Element).closest("a[target=_blank]") as HTMLAnchorElement | SVGAElement | null;
+      if (!a) return;
+      e.preventDefault();
+      (window as unknown as { followed?: string }).followed = a.getAttribute("href")!;
+    }, { capture: true });
+  });
+}
+/** Where the link last clicked would have gone. */
+export const followed = () => page.evaluate(() => (window as unknown as { followed?: string }).followed);
 export const node = (key: string): Locator => page.locator(`.ge-node[data-key="${key}"]`);
 export const edge = (from: string, to: string): Locator => page.locator(`.ge-edge[data-from="${from}"][data-to="${to}"]`);
 export const world = (): Locator => page.locator(".ge-world");
@@ -204,6 +217,8 @@ export const scale = async () => Number(await world().getAttribute("data-scale")
 export const crumb = () => page.locator(".fcrumb > :not(i)").allTextContents();
 /** A point on a node away from its key and its ›: a tap there is a tap on the card. */
 export const BODY = { x: 60, y: 46 };
+/** A point in the corner of a tile's ticket or a bay's token, off its key: a tap there is a tap on the box. */
+export const BESIDE_KEY = { x: 3, y: 3 };
 /** What a CSS colour token comes to on this page, written the way the browser writes a computed colour. */
 export const token = (name: string) =>
   page.evaluate((n) => {
