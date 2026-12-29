@@ -227,7 +227,7 @@ export function createOrbit() {
     const detail = u >= DETAIL.moreFrom ? "more" : u >= DETAIL.titlesFrom ? "titles" : "keys";
     svg.dataset.detail = detail;
     svg.style.setProperty("--unit", (1 / u).toFixed(4));
-    writeNames(sizeBodies(u), detail);
+    writeNames(sizeBodies(u, detail), detail);
     fitNumerals(u);
     fitSectorNames(u);
     const sun = ground.querySelector(".go-sun");
@@ -235,8 +235,8 @@ export function createOrbit() {
   }
 
   /** Sizes each disc, and says where each name could go: what `fitNames` asks for, in pixels from the chart's centre. */
-  function sizeBodies(u) {
-    const titleMost = TITLE_MOST[svg.dataset.detail === "more" ? "more" : "titles"];
+  function sizeBodies(u, detail) {
+    const titleMost = TITLE_MOST[detail === "more" ? "more" : "titles"];
     const bodies = [];
     for (const [key, a] of about) {
       const disc = Math.min(DISC.most, Math.max(zoom ** -DISC.slower, (BODY_LEAST * zoom ** (1 - DISC.slower)) / (a.r * u)));
