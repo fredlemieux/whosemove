@@ -2,7 +2,7 @@
 // its live updates in gods-eye-live.ui.ts. Run with `bun run test:ui` (needs `bunx playwright install chromium` once).
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
-  BODY, CHECKOUT_HASH, classes, crumb, DESKTOP, edge, IPAD_SIDE, IPAD_UPRIGHT, node, nodesWith, open, overflow, page, PHONE, PHONE_SIDE, token, UNSIZED, world,
+  address, BESIDE_KEY, BODY, CHECKOUT_HASH, classes, crumb, DESKTOP, edge, IPAD_SIDE, IPAD_UPRIGHT, node, nodesWith, open, overflow, page, PHONE, PHONE_SIDE, token, UNSIZED, world,
 } from "./gods-eye.harness";
 
 const shows = (selector: string) => page.locator(selector).isVisible();
@@ -86,7 +86,7 @@ describe("the god's-eye picture", () => {
   beforeEach(() => open());
 
   test("heads a column for each wave", async () => {
-    expect(await page.locator("button.ge-wave").evaluateAll((hs) => hs.map((h) => h.firstChild?.textContent))).toEqual(["Wave 1", "Wave 2", "Wave 3", "Wave 4"]);
+    expect(await page.locator("button.ge-wave").evaluateAll((hs) => hs.map((h) => [...h.childNodes].filter((n) => n.nodeName !== "SMALL").map((n) => n.textContent).join("")))).toEqual(["Wave 1", "Wave 2", "Wave 3", "Wave 4"]);
   });
 
   test("counts a wave's tickets and points", async () => {
@@ -439,11 +439,11 @@ describe("the HUD", () => {
       });
     });
 
-    describe("once a ticket in a tile is tapped", () => {
-      beforeEach(() => tile("next").locator('.ge-it[data-sel="CHK-5"]').click());
+    describe("once a ticket in a tile is tapped, beside its key", () => {
+      beforeEach(() => tile("next").locator('.ge-it[data-sel="CHK-5"]').click({ position: BESIDE_KEY }));
 
-      test("selects that ticket in the picture", async () => {
-        expect(await nodesWith("selected")).toEqual(["CHK-5"]);
+      test("opens that ticket's view", async () => {
+        expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-5`);
       });
     });
   });
@@ -500,11 +500,11 @@ describe("the line strip", () => {
     expect(await page.locator(".ge-linehead em").textContent()).toContain("3 still upstream");
   });
 
-  describe("once a token is tapped", () => {
-    beforeEach(() => bay("Review").locator(".ge-tok").click());
+  describe("once a token is tapped, beside its key", () => {
+    beforeEach(() => bay("Review").locator(".ge-tok").click({ position: BESIDE_KEY }));
 
-    test("selects its ticket in the picture", async () => {
-      expect(await nodesWith("selected")).toEqual(["CHK-2"]);
+    test("opens its ticket's view", async () => {
+      expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-2`);
     });
   });
 });

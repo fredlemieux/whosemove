@@ -5,45 +5,77 @@
 /** A card's size and spacing, room for two lines of title. Keys and Titles both use it: the zoom decides what a card shows. */
 export const CARD_SIZE = { width: 186, height: 66, pitch: 76, column: 224, outsideWidth: 150 };
 
-// The camera's sums. What a card shows comes from how big it is on screen: its key alone, its title, then everything
-// about it. So Keys must open below `keysBelow`, and Titles at or above it.
+// The camera's sums. What a card shows comes from how big it is on screen: its number alone, its key, its title, then
+// everything about it. So Keys must open below `keysBelow`, and Titles at or above it.
 export const ZOOM = {
-  titlesMin: 0.7, // Titles opens no smaller: below this a title can't be read, so the stage scrolls sideways instead
+  titlesMin: 0.7, // Titles opens no smaller: below this a title can't be read, so the stage pans instead
   startMax: 1.1, // and no bigger
   keysMax: 0.6, // Keys opens no bigger: the whole factory, a key on each card
-  floor: 0.3, // a pinch goes out until the whole width fits, but no further than this
+  floor: 0.2, // a pinch goes out until the whole factory fits, but no further than this: a number can't be read below it
   most: 2.5, // and in as far as this
+  farBelow: 0.32, // smaller than this a card has room for its number and nothing else
   keysBelow: 0.65, // smaller than this a card shows its key alone
   moreFrom: 1.4, // and from this, everything about it
 };
 const KEY_ON_SCREEN = 0.95; // far out, a card's key is drawn nearly its full size on screen
-const INSIDE_MOST = 2.2; // but its insides grow no bigger than this, so the key still fits the card
+const INSIDE_MOST = 2.2; // but its insides grow no bigger than this, so the key still fits the card beside its mark
+const FAR_INSIDE_MOST = 4.4; // a number on its own has the whole card
+const TITLES_SHARE = 0.5; // Titles is for a factory that shows at least this much of itself where a title can be read
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-/** The zoom a factory opens at on a stage `stageWidth` wide, and `whole`: the zoom with the picture's whole width in view. */
-export function startScale(stageWidth, pictureWidth, titles) {
-  const whole = clamp(stageWidth / pictureWidth, ZOOM.floor, ZOOM.startMax);
-  return { start: titles ? Math.max(whole, ZOOM.titlesMin) : Math.min(whole, ZOOM.keysMax), whole };
+/**
+ * The zoom a factory opens at, on a stage and for a picture each `{ width, height }`. `whole` is the zoom with the
+ * whole picture in view, and `titles` whether it opens on Titles: a factory too big to show half of itself where a
+ * title can be read opens whole, on Keys, unless the reader `insisted` on Titles by asking for them here.
+ */
+export function startScale(stage, picture, titles, insisted = false) {
+  const whole = clamp(Math.min(stage.width / picture.width, stage.height / picture.height), ZOOM.floor, ZOOM.startMax);
+  const share = (side) => Math.min(1, stage[side] / (picture[side] * ZOOM.titlesMin));
+  const readable = titles && (insisted || share("width") * share("height") >= TITLES_SHARE);
+  return { start: readable ? Math.max(whole, ZOOM.titlesMin) : Math.min(whole, ZOOM.keysMax), whole, titles: readable };
 }
 
-/** How far a pinch goes: out to the whole width, or to the start when that's further out, and in to `ZOOM.most`. */
-export function pinchRange(stageWidth, pictureWidth, titles) {
-  const { start, whole } = startScale(stageWidth, pictureWidth, titles);
+/** How far a pinch goes: out to the whole picture, or to the start when that's further out, and in to `ZOOM.most`. */
+export function pinchRange(stage, picture, titles, insisted = false) {
+  const { start, whole } = startScale(stage, picture, titles, insisted);
   return { min: Math.min(whole, start), max: ZOOM.most };
 }
 
-/** What a card shows at a zoom: "keys", "titles" or "more". */
-export const detailAt = (scale) => (scale < ZOOM.keysBelow ? "keys" : scale >= ZOOM.moreFrom ? "more" : "titles");
+/** What a card shows at a zoom: "far" (its number), "keys", "titles" or "more". */
+export const detailAt = (scale) => (scale < ZOOM.farBelow ? "far" : scale < ZOOM.keysBelow ? "keys" : scale >= ZOOM.moreFrom ? "more" : "titles");
 
 /** How much bigger than the picture a card's insides are drawn: a key stays readable far out, and close in the text stops growing so more of it fits. */
-export const insideAt = (scale) => (scale < ZOOM.keysBelow ? Math.min(INSIDE_MOST, KEY_ON_SCREEN / scale) : scale > 1 ? 1 / scale : 1);
+export function insideAt(scale) {
+  if (scale < ZOOM.farBelow) return Math.min(FAR_INSIDE_MOST, KEY_ON_SCREEN / scale);
+  if (scale < ZOOM.keysBelow) return Math.min(INSIDE_MOST, KEY_ON_SCREEN / scale);
+  return scale > 1 ? 1 / scale : 1;
+}
+
+/** How much bigger than the picture a wave's or a lane's name is drawn, so it can still be read with the whole factory in view. */
+const LABEL_ON_SCREEN = 0.8;
+const LABEL_MOST = 3.4; // a wave's number still fits the band above the lanes
+export const labelAt = (scale) => clamp(LABEL_ON_SCREEN / scale, 1, LABEL_MOST);
+
+const KEY_TARGET = 24; // how tall a key is to click, on screen
+const KEY_LINE = 14;
+/**
+ * The padding above and below a card's key, in the units its insides are drawn in, that makes the key a target
+ * `KEY_TARGET` tall on screen: or as tall as the card, far out, where the card is smaller than that.
+ */
+export function keyPad(scale) {
+  const inside = insideAt(scale);
+  const tall = Math.min(KEY_TARGET / (scale * inside), CARD_SIZE.height / inside);
+  return Math.max(1, (tall - KEY_LINE) / 2);
+}
 
 const LEFT = 18;
 const LANE_TOP = 40;
 const LANE_HEAD = 26;
 const LANE_GAP = 12;
 const RIGHT = 46;
+const LANE_EDGE = 10; // how far a lane that reaches the picture's side keeps from it
+const LANE_PAD = 8; // and how far one that doesn't keeps from its first and last cards
 /** How far a link keeps from a card it passes. */
 const CLEARANCE = 4;
 const OUTSIDE_FOOT = 12; // the room under the outside column's last blocker
@@ -70,15 +102,25 @@ const cubic = (p, t) => {
 };
 
 /**
- * Stacks each lane's cards in their wave's column. A lane with a critical ticket keeps those on one line, its spine,
- * and puts the others above and below; every other card is pulled toward the cards it links to, so links run short.
+ * Where a lane as tall as `height` goes: as high as it can without touching a lane already `placed` that shares a
+ * wave with it. So a group that is over by wave 5 and one that starts at wave 7 sit side by side, not one under the other.
+ */
+function shelf(placed, first, last, height) {
+  const beside = placed.filter((l) => l.first <= last && first <= l.last);
+  const clear = (top) => beside.every((l) => top >= l.top + l.height + LANE_GAP || top + height + LANE_GAP <= l.top);
+  return Math.min(...[LANE_TOP, ...beside.map((l) => l.top + l.height + LANE_GAP)].filter(clear));
+}
+
+/**
+ * Gives each group a lane over the waves it has tickets in, and stacks the lane's cards in their wave's column. A
+ * lane with a critical ticket keeps those on one line, its spine, and puts the others above and below; every other
+ * card is pulled toward the cards it links to, so links run short.
  */
 function placeLanes(view, size) {
   const waves = waveCount(view);
   const own = new Set(view.cards.map((c) => c.key));
   const centre = new Map();
   const lanes = [];
-  let y = LANE_TOP;
   for (const group of groupsOf(view)) {
     const cards = view.cards.filter((c) => (c.group ?? "") === group);
     const inWave = (w) => cards.filter((c) => c.wave === w);
@@ -87,10 +129,12 @@ function placeLanes(view, size) {
     const half = Math.ceil((tallest - 1) / 2);
     const rows = hasCritical ? 2 * half + 1 : tallest;
     const height = LANE_HEAD + rows * size.pitch + 8;
+    const first = Math.min(...cards.map((c) => c.wave));
+    const last = Math.max(...cards.map((c) => c.wave));
+    const y = shelf(lanes, first, last, height);
     const spine = y + LANE_HEAD + (hasCritical ? half * size.pitch : ((rows - 1) * size.pitch) / 2) + size.pitch / 2;
-    lanes.push({ group, top: y, height, count: cards.length, spine, half, inWave });
+    lanes.push({ group, top: y, height, count: cards.length, spine, half, inWave, first, last });
     for (let w = 1; w <= waves; w++) inWave(w).forEach((c, i, col) => centre.set(c.key, spine + (i - (col.length - 1) / 2) * size.pitch));
-    y += height + LANE_GAP;
   }
 
   const linked = (c) => [...c.blockedBy, ...c.blocks].filter((k) => own.has(k) && centre.has(k));
@@ -120,7 +164,8 @@ function placeLanes(view, size) {
       }
     }
   }
-  return { lanes: lanes.map(({ group, top, height, count }) => ({ group, top, height, count })), centre, bottom: y - LANE_GAP + 8 };
+  const bottom = Math.max(LANE_TOP, ...lanes.map((l) => l.top + l.height)) + 8;
+  return { lanes: lanes.map(({ group, top, height, count, first, last }) => ({ group, top, height, count, first, last })), centre, bottom };
 }
 
 /**
@@ -157,7 +202,7 @@ function route(from, to, between, channels, bounds) {
 
 /**
  * Lays a factory out. Gives the picture's size, a column per wave (and one for
- * outside blockers, when there are any), a lane per group, a box per ticket by key, and a path per link.
+ * outside blockers, when there are any), a lane per group over the waves it spans, a box per ticket by key, and a path per link.
  */
 export function layout(view) {
   const size = CARD_SIZE;
@@ -167,7 +212,14 @@ export function layout(view) {
   const columnX = (wave) => firstX + (wave - 1) * size.column;
   const width = columnX(Math.max(waves, 1)) + size.width + RIGHT;
 
-  const { lanes, centre, bottom } = placeLanes(view, size);
+  const placed = placeLanes(view, size);
+  const { centre, bottom } = placed;
+  // A lane runs from its first wave to its last; one that starts at wave 1 takes in the outside column, as the picture's edge does.
+  const lanes = placed.lanes.map(({ first, last, ...lane }) => {
+    const x = first === 1 ? LANE_EDGE : columnX(first) - LANE_PAD;
+    const right = last === Math.max(waves, 1) ? width - LANE_EDGE + 4 : columnX(last) + size.width + LANE_PAD;
+    return { ...lane, x, width: right - x };
+  });
 
   const nodes = {};
   for (const c of view.cards) nodes[c.key] = { x: columnX(c.wave), y: centre.get(c.key) - size.height / 2, w: size.width, h: size.height, outside: false };

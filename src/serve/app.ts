@@ -7,6 +7,7 @@ import type { Wired } from "../collect";
 import type { MergeOutcome } from "../adapters/types";
 import type { PullRequest, Session, Snapshot } from "../types";
 import type { Changes, ServeUpdate } from "../update";
+import type { ReadClock } from "./refresh";
 import { agentLink, prWorktree, proxiedPath, ticketLink, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
 
 /** Keys the dashboard may press in an agent's terminal. Nothing that quits apps or switches windows. */
@@ -23,6 +24,7 @@ const STATIC: Record<string, { file: string; type: string; dir: "web" | "assets"
   "/orbit.js": { file: "orbit.js", type: "text/javascript; charset=utf-8", dir: "web" },
   "/orbit-layout.js": { file: "orbit-layout.js", type: "text/javascript; charset=utf-8", dir: "web" },
   "/pinch.js": { file: "pinch.js", type: "text/javascript; charset=utf-8", dir: "web" },
+  "/navigator.js": { file: "navigator.js", type: "text/javascript; charset=utf-8", dir: "web" },
   "/factory.css": { file: "factory.css", type: "text/css; charset=utf-8", dir: "web" },
   "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json", dir: "web" },
   "/icon-256.png": { file: "icon-256.png", type: "image/png", dir: "assets" },
@@ -54,6 +56,8 @@ export interface ServeDeps {
    * offers no Refresh now.
    */
   refreshNow?(feature?: string): Promise<string>;
+  /** When the timed reads come next, and what is being read now; absent, the Refresh button shows neither. */
+  clock?(): ReadClock;
   /** Called when a client asks for the state over HTTP, so a server paused for want of a dashboard catches up. */
   looked?(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
@@ -157,7 +161,7 @@ export function groupAgents(sessions: Session[], now = Date.now(), quietAfterMin
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "restart" | "updateNow" | "whatsNew" | "boot" | "tools" | "quietAfterMinutes" | "orbit">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "clock" | "restart" | "updateNow" | "whatsNew" | "boot" | "tools" | "quietAfterMinutes" | "orbit">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   const quietAfterMinutes = deps.quietAfterMinutes ?? QUIET_AFTER_MINUTES;
@@ -172,6 +176,7 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
     whatsNew: deps.whatsNew ?? null,
     boot: deps.boot ?? "",
     tools: deps.tools?.list() ?? [],
+    clock: deps.clock?.() ?? null,
   };
 }
 

@@ -71,3 +71,22 @@ export function spiral(points: Placed[], sun?: number): string;
 export function bearing(from: Point, to: Point): number;
 export function wedge(from: number, to: number, inner: number, outer: number): string;
 export function arc(from: number, to: number, r: number, flip?: boolean): string;
+
+export interface Box { x0: number; x1: number; y0: number; y1: number }
+/** A planet or comet whose name wants placing, in pixels on screen. */
+export interface NamedBody {
+  key: string;
+  x: number;
+  edge: number;
+  below: boolean;
+  box: Box;
+  /** How wide its key, its title and the rest are: 0 for a line it hasn't got. */
+  widths: [number, number, number];
+  heights: [number, number, number];
+  rank: number;
+  r: number;
+  lit?: "name" | "key";
+}
+export const NAME: { key: number; title: number; extra: number; gap: number; air: number };
+export function nameTall(heights: number[], lines: number): number;
+export function fitNames(bodies: NamedBody[], detail: "keys" | "titles" | "more", titles?: boolean): Map<string, { lines: number; squeezed: boolean }>;

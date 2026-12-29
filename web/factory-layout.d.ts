@@ -8,11 +8,17 @@ export interface CardSize {
   outsideWidth: number;
 }
 export const CARD_SIZE: CardSize;
-export const ZOOM: { titlesMin: number; startMax: number; keysMax: number; floor: number; most: number; keysBelow: number; moreFrom: number };
-export function startScale(stageWidth: number, pictureWidth: number, titles: boolean): { start: number; whole: number };
-export function pinchRange(stageWidth: number, pictureWidth: number, titles: boolean): { min: number; max: number };
-export function detailAt(scale: number): "keys" | "titles" | "more";
+export const ZOOM: { titlesMin: number; startMax: number; keysMax: number; floor: number; most: number; farBelow: number; keysBelow: number; moreFrom: number };
+export interface Extent {
+  width: number;
+  height: number;
+}
+export function startScale(stage: Extent, picture: Extent, titles: boolean, insisted?: boolean): { start: number; whole: number; titles: boolean };
+export function pinchRange(stage: Extent, picture: Extent, titles: boolean, insisted?: boolean): { min: number; max: number };
+export function detailAt(scale: number): "far" | "keys" | "titles" | "more";
 export function insideAt(scale: number): number;
+export function labelAt(scale: number): number;
+export function keyPad(scale: number): number;
 
 export interface Box {
   x: number;
@@ -37,7 +43,7 @@ export interface Laid {
   size: CardSize;
   columns: { wave: number; x: number; count: number; points?: number }[];
   outsideColumn: { x: number; width: number } | null;
-  lanes: { group: string; top: number; height: number; count: number }[];
+  lanes: { group: string; top: number; height: number; count: number; x: number; width: number }[];
   nodes: Record<string, Box & { outside: boolean }>;
   edges: LaidEdge[];
 }

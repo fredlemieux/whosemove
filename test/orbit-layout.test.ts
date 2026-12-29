@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { buildFeature } from "../src/features";
 import type { FeatureGraph, FeatureTicket, FeatureView } from "../src/types";
-import { arc, bearing, link, ORBIT, type Orbit, orbit, planetRadius, polar, roman, spiral, turn, wedge, where } from "../web/orbit-layout.js";
+import { arc, bearing, fitNames, link, type NamedBody, nameTall, ORBIT, type Orbit, orbit, planetRadius, polar, roman, spiral, turn, wedge, where } from "../web/orbit-layout.js";
 
 const ticket = (key: string, over: Partial<FeatureTicket> = {}): FeatureTicket => ({
   key, title: `Ticket ${key}`, status: "To Do", statusCategory: "new", url: `https://tracker.test/browse/${key}`, ...over,
@@ -605,6 +605,99 @@ describe("the orbit layout", () => {
       test("runs the other way when flipped, so a name at the foot reads upright", () => {
         expect(ends(arc(0, 90, 100, true)).end).toEqual({ x: 100, y: 0 });
       });
+    });
+  });
+});
+
+describe("the names on an orbit chart", () => {
+  /** A body 10px across at (x, y), its name above it: a key 40px wide, a title 100px and one more line 80px. */
+  const body = (key: string, x: number, y: number, over: Partial<NamedBody> = {}): NamedBody => ({
+    key, x, edge: y - 5, below: false, box: { x0: x - 5, x1: x + 5, y0: y - 5, y1: y + 5 },
+    widths: [40, 100, 80], heights: [15, 14, 13], rank: 1, r: 5, ...over,
+  });
+  const lines = (bodies: NamedBody[], detail: "keys" | "titles" | "more", titles = false) =>
+    Object.fromEntries([...fitNames(bodies, detail, titles)].map(([key, fit]) => [key, fit.lines]));
+
+  describe("a body with nothing near it", () => {
+    let alone: NamedBody[];
+
+    beforeEach(() => {
+      alone = [body("A-1", 0, 0)];
+    });
+
+    test("says its key alone far out", () => {
+      expect(lines(alone, "keys")).toEqual({ "A-1": 1 });
+    });
+
+    test("says its title too far out, once titles are asked for", () => {
+      expect(lines(alone, "keys", true)).toEqual({ "A-1": 2 });
+    });
+
+    test("says its title closer in", () => {
+      expect(lines(alone, "titles")).toEqual({ "A-1": 2 });
+    });
+
+    test("says everything close in", () => {
+      expect(lines(alone, "more")).toEqual({ "A-1": 3 });
+    });
+
+    test("is not squeezed", () => {
+      expect(fitNames(alone, "more").get("A-1")!.squeezed).toBe(false);
+    });
+  });
+
+  describe("a body with no title and nothing more to say", () => {
+    test("says its key alone, however close", () => {
+      expect(lines([body("X-1", 0, 0, { widths: [40, 0, 0], heights: [15, 14, 0] })], "more")).toEqual({ "X-1": 1 });
+    });
+  });
+
+  describe("two bodies whose titles would run into each other", () => {
+    test("gives the title to the lower rank", () => {
+      expect(lines([body("A-1", 0, 0, { rank: 2 }), body("A-2", 80, 0, { rank: 1 })], "titles")).toEqual({ "A-1": 1, "A-2": 2 });
+    });
+
+    test("gives it to the bigger of two with one rank", () => {
+      expect(lines([body("A-1", 0, 0, { r: 9 }), body("A-2", 80, 0)], "titles")).toEqual({ "A-1": 2, "A-2": 1 });
+    });
+
+    test("gives it to the lit one, whatever its rank", () => {
+      expect(lines([body("A-1", 0, 0, { rank: 2, lit: "name" }), body("A-2", 80, 0, { rank: 1 })], "titles")).toEqual({ "A-1": 2, "A-2": 1 });
+    });
+  });
+
+  describe("a body right under another's disc", () => {
+    let crowded: NamedBody[];
+    const under = (lit?: "name" | "key") => [body("A-1", 0, 0, { lit }), body("A-2", 0, -12)];
+
+    beforeEach(() => {
+      crowded = under();
+    });
+
+    test("says nothing", () => {
+      expect(lines(crowded, "keys")["A-1"]).toBe(0);
+    });
+
+    test("says its key once it's found", () => {
+      expect(lines(under("key"), "keys")["A-1"]).toBe(1);
+    });
+
+    test("says its title once it's lit", () => {
+      expect(lines(under("name"), "keys")["A-1"]).toBe(2);
+    });
+
+    test("is squeezed once it's lit", () => {
+      expect(fitNames(under("name"), "keys").get("A-1")!.squeezed).toBe(true);
+    });
+  });
+
+  describe("how tall a name is", () => {
+    test("is nothing with no lines", () => {
+      expect(nameTall([15, 14, 13], 0)).toBe(0);
+    });
+
+    test("is its lines and the gap to its planet", () => {
+      expect(nameTall([15, 14, 13], 2)).toBe(32);
     });
   });
 });
