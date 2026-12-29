@@ -333,6 +333,30 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
 /* Armed: the next tap does it. */
 .chip.new.armed, .row-chip.new.armed { --cc: var(--ink); }
 .chip.armed, .row-chip.armed, .row-chip.armed:active { color: var(--on-fill); background: var(--cc); border-color: var(--cc); }
+/* A confirmed action on its chip: a check draws itself, the wait turns, then how it ended. The mark is in the chip's own ink. */
+.row-chip[data-phase] { gap: 7px; cursor: default; }
+.row-chip .mark { flex: none; width: 16px; height: 16px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mark .ring { opacity: .3; }
+.mark .tick, .mark .cross, .mark .ring.full, .mark .rays path { stroke-dasharray: 1; }
+.mark .tick { animation: mark-draw .42s .08s cubic-bezier(.65, 0, .35, 1) both; }
+.mark .arc { stroke-dasharray: .3 1; transform-box: fill-box; transform-origin: center; animation: spin .9s linear infinite; }
+.row-chip[data-phase="pending"] .arc { animation-duration: 1.8s; }
+.dots { display: inline-flex; gap: 3px; margin-left: -3px; }
+.dots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; animation: dot-wait 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .16s; }
+.dots i:nth-child(3) { animation-delay: .32s; }
+.row-chip[data-phase="done"] { color: var(--on-fill); background: var(--cc); border-color: var(--cc); animation: chip-burst .7s var(--ease) both; }
+.row-chip[data-phase="done"] .ring.full { opacity: 1; animation: mark-draw .4s cubic-bezier(.65, 0, .35, 1) both; }
+.row-chip[data-phase="done"] .tick { animation-delay: .22s; }
+.mark .rays path { opacity: 0; animation: mark-ray .55s .3s ease-out both; }
+.row-chip[data-phase="queued"] .bar { animation: mark-in .3s ease-out both; }
+.row-chip[data-phase="queued"] .bar:nth-child(2) { animation-delay: .1s; }
+.row-chip[data-phase="queued"] .bar:nth-child(3) { animation-delay: .2s; }
+.row-chip[data-phase="failed"] { --cc: var(--tone-failing); animation: chip-shake .45s ease-in-out both; }
+.row-chip[data-phase="failed"] .cross { animation: mark-draw .22s ease-out both; }
+.row-chip[data-phase="failed"] .cross + .cross { animation-delay: .14s; }
+/* Rebuilt by a state push: what was drawn stays drawn, and only the wait keeps turning. */
+.row-chip.drawn, .row-chip.drawn :is(.tick, .cross, .ring.full, .bar, .rays path) { animation: none; }
 
 /* your PRs */
 .compact { --stack-step: 28px; }
@@ -572,10 +596,13 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
     color: var(--cc); border-color: var(--cc); background: color-mix(in oklab, var(--cc) 20%, transparent);
   }
   .chip.armed:hover, .row-chip.armed:hover { color: var(--on-fill); background: var(--cc); border-color: var(--cc); }
+  /* An action under way isn't a button: a mouse over it changes nothing. */
+  .row-chip[data-phase]:hover { color: var(--cc); border-color: color-mix(in oklab, var(--cc) 45%, transparent); background: color-mix(in oklab, var(--cc) 11%, transparent); }
+  .row-chip[data-phase="done"]:hover { color: var(--on-fill); background: var(--cc); border-color: var(--cc); }
   .keys button:hover, .btn:hover, .reply button:hover { border-color: var(--ink-3); }
   /* On paper a tint darkens what the text sits on, so it stops where the text still reads at 4.5:1. */
   :root[data-theme="light"] .clear-filter:hover { background: color-mix(in oklab, var(--sc) 15%, transparent); }
-  :root[data-theme="light"] :is(.row-chip.waiting, .row-chip.retarget, .row-chip.rerun, .row-chip.merge):not(.armed):hover { background: color-mix(in oklab, var(--cc) 15%, transparent); }
+  :root[data-theme="light"] :is(.row-chip.waiting, .row-chip.retarget, .row-chip.rerun, .row-chip.merge):not(.armed, [data-phase]):hover { background: color-mix(in oklab, var(--cc) 15%, transparent); }
 }
 
 /* ── iPad portrait and narrower windows: the counters get their own line ── */
@@ -637,7 +664,15 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
 @keyframes pulse-soft { 50% { opacity: .4; } }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(10px); } }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px); } }
+@keyframes mark-draw { from { stroke-dashoffset: 1; } }
+@keyframes mark-in { from { opacity: 0; transform: translateX(-3px); } }
+@keyframes mark-ray { 0% { opacity: 1; stroke-dashoffset: 1; } 55% { opacity: 1; stroke-dashoffset: 0; } 100% { opacity: 0; stroke-dashoffset: -1; } }
+@keyframes dot-wait { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+@keyframes chip-burst { 0% { transform: scale(.96); box-shadow: 0 0 0 0 color-mix(in oklab, var(--cc) 55%, transparent); } 45% { transform: scale(1.04); } 100% { transform: none; box-shadow: 0 0 0 9px transparent; } }
+@keyframes chip-shake { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
   .tile:hover, .grid > .tile:hover, .tile:active, .frow:hover, .fcard:hover { transform: none; }
+  /* An action's chip swaps from one state to the next: nothing draws, bursts, shakes or turns. */
+  .row-chip[data-phase], .row-chip[data-phase] * { animation: none !important; }
 }
