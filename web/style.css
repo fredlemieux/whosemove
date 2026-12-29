@@ -333,7 +333,8 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
 /* Armed: the next tap does it. */
 .chip.new.armed, .row-chip.new.armed { --cc: var(--ink); }
 .chip.armed, .row-chip.armed, .row-chip.armed:active { color: var(--on-fill); background: var(--cc); border-color: var(--cc); }
-/* A confirmed action on its chip: a check draws itself, the wait turns, then how it ended. The mark is in the chip's own ink. */
+/* A confirmed action on its chip: a check draws itself, the wait turns, then how it ended. The mark is in the chip's own ink.
+   It isn't a button while it shows this, so the hover rules below leave [data-phase] out. */
 .row-chip[data-phase] { gap: 7px; cursor: default; }
 .row-chip .mark { flex: none; width: 16px; height: 16px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .mark .ring { opacity: .3; }
@@ -591,14 +592,11 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .grid > .tile:hover { transform: translateY(-2px); box-shadow: 0 10px 26px -14px color-mix(in oklab, var(--sc) 60%, transparent), var(--tile-shadow); }
   .compact > .tile:hover { transform: none; background-color: var(--card-2); }
   .fold:hover { color: var(--ink-2); border-color: var(--ink-3); }
-  .chip:hover, .row-chip:hover { color: var(--ink); border-color: var(--ink-3); background: var(--card-2); }
-  .row-chip.waiting:hover, .row-chip.retarget:hover, .row-chip.rerun:hover, .row-chip.merge:hover {
+  .chip:hover, .row-chip:not([data-phase]):hover { color: var(--ink); border-color: var(--ink-3); background: var(--card-2); }
+  .row-chip.waiting:hover, .row-chip.retarget:not([data-phase]):hover, .row-chip.rerun:hover, .row-chip.merge:not([data-phase]):hover {
     color: var(--cc); border-color: var(--cc); background: color-mix(in oklab, var(--cc) 20%, transparent);
   }
   .chip.armed:hover, .row-chip.armed:hover { color: var(--on-fill); background: var(--cc); border-color: var(--cc); }
-  /* An action under way isn't a button: a mouse over it changes nothing. */
-  .row-chip[data-phase]:hover { color: var(--cc); border-color: color-mix(in oklab, var(--cc) 45%, transparent); background: color-mix(in oklab, var(--cc) 11%, transparent); }
-  .row-chip[data-phase="done"]:hover { color: var(--on-fill); background: var(--cc); border-color: var(--cc); }
   .keys button:hover, .btn:hover, .reply button:hover { border-color: var(--ink-3); }
   /* On paper a tint darkens what the text sits on, so it stops where the text still reads at 4.5:1. */
   :root[data-theme="light"] .clear-filter:hover { background: color-mix(in oklab, var(--sc) 15%, transparent); }

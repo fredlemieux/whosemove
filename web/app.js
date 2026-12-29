@@ -461,12 +461,10 @@ function rerunChip(pr) {
 // so what an action is doing is kept here, by action and PR, and a rebuilt chip picks it up.
 const CHECK_MS = 700; // the "got it" check, before the wait shows
 const FAILED_MS = 4000; // how long a failure stays on the chip before it offers the action again
-const PENDING_MS = 120_000; // how long "still merging" stays, so it's never a dead end
+const ENDED_MS = 120_000; // how long any other ending stays if its row is still there, so a chip is never a dead end
 const GIVE_UP_MS = 150_000; // past the server's own wait for the code host
 const actions = new Map(); // "merge:acme/shop#12" → { chip, idle, phase, label, hint }
 const WAITING = ["working", "pending"];
-// What ends an action for good: its PR leaving the list is the only thing left to happen.
-const SETTLED = ["done", "queued"];
 const RING = '<circle class="ring" cx="8" cy="8" r="6.2"/>';
 const TICK = '<path class="tick" pathLength="1" d="M5 8.3l2.1 2.1L11.1 6"/>';
 const ARC = '<circle class="arc" pathLength="1" cx="8" cy="8" r="6.2"/>';
@@ -520,17 +518,10 @@ function release(key) {
   a.chip.textContent = a.idle;
 }
 
-// A settled action whose PR has left the list has nothing more to show.
-function forgetActions(snap) {
-  const listed = new Set(snap.myPrs.map((p) => prKey(p.pr)));
-  for (const [key, a] of actions) if (SETTLED.includes(a.phase) && !listed.has(key.slice(key.indexOf(":") + 1))) actions.delete(key);
-}
-
-const prKey = (pr) => `${pr.repo}#${pr.number}`;
-
 /**
  * Sends a confirmed action and shows it on its chip: a check that draws itself, the wait, then how it ended.
- * `say.ended(r)` is the phase, label, hint and toast for a reply that went well.
+ * `say.ended(r)` is how a reply that went well ends: its phase and label, the chip's hint, and what the toast says.
+ * Every ending lets go of the chip in time: a failure soon, to try again, the others in case the row never leaves.
  */
 async function perform(key, chip, say, send) {
   actions.set(key, { chip, idle: say.idle, phase: "check", label: say.doing });
@@ -538,16 +529,22 @@ async function perform(key, chip, say, send) {
   let answered = false;
   const gaveUp = sleep(GIVE_UP_MS).then(() => ({ ok: false, error: "The server didn't answer in time" }));
   const answer = Promise.race([send(), gaveUp])
+    .then((reply) => reply ?? { ok: false })
     .catch(() => ({ ok: false, error: "Couldn't reach the server" }))
     .finally(() => (answered = true));
   await sleep(CHECK_MS);
   if (!answered) advance(key, { phase: "working" });
   const r = await answer;
-  const end = r.ok ? say.ended(r) : { phase: "failed", label: say.failed, hint: r.error ?? say.failed };
+  const failed = (why) => ({ phase: "failed", label: say.failed, hint: why, toast: why });
+  let end;
+  try {
+    end = r.ok ? say.ended(r) : failed(r.error ?? say.failed);
+  } catch {
+    end = failed(say.failed);
+  }
   advance(key, end);
-  toast(end.toast ?? end.hint, !r.ok);
-  if (end.phase === "failed") setTimeout(() => release(key), FAILED_MS);
-  if (end.phase === "pending") setTimeout(() => release(key), PENDING_MS);
+  toast(end.toast, end.phase === "failed");
+  setTimeout(() => release(key), end.phase === "failed" ? FAILED_MS : ENDED_MS);
 }
 
 function twoTapChip(key, kind, say, send) {
@@ -578,6 +575,8 @@ function twoTapChip(key, kind, say, send) {
   return chip;
 }
 
+const prKey = (pr) => `${pr.repo}#${pr.number}`;
+
 function retargetChip(pr) {
   const say = {
     idle: `↪ Retarget to ${pr.defaultBranch}`,
@@ -592,8 +591,8 @@ function retargetChip(pr) {
 function mergeChip(pr) {
   const ends = {
     merged: { phase: "done", label: "Merged", toast: `Merged #${pr.number}` },
-    queued: { phase: "queued", label: "Queued", hint: `#${pr.number} joined the merge queue` },
-    pending: { phase: "pending", label: "Still merging", hint: `GitHub is still merging #${pr.number}: this row goes when it lands` },
+    queued: { phase: "queued", label: "Queued", toast: `#${pr.number} joined the merge queue` },
+    pending: { phase: "pending", label: "Still merging", hint: `GitHub is still merging #${pr.number}: this row goes when it lands`, toast: `GitHub is still merging #${pr.number}` },
   };
   const say = { idle: "Squash & merge", armed: "Tap again to merge", doing: "Merging", failed: "Couldn't merge", ended: (r) => ends[r.outcome] ?? ends.merged };
   return twoTapChip(`merge:${prKey(pr)}`, "merge", say, () => api("/api/merge", { pr: pr.number, repo: pr.repo }));
@@ -969,7 +968,6 @@ function render() {
   renderCounters(snap);
   renderAgents(snap);
   renderNeeds(snap);
-  forgetActions(snap);
   renderPrs(snap);
   renderMode();
   showPanes();

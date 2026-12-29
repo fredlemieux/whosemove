@@ -1,5 +1,5 @@
 // What a confirmed merge shows on its chip, in a real browser: the dashboard served by the real routes, with the page's
-// call to /api/merge held until the test answers it. Run with `bun run test:ui`.
+// call to /api/merge held until the test answers it, and the page's clock moved by the test. Run with `bun run test:ui`.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { type Browser, type BrowserContext, chromium, type Locator, type Page, type Route } from "playwright";
@@ -11,8 +11,14 @@ import { type PullRequest, SCHEMA_VERSION, type Snapshot } from "../../src/types
 const ROOT = join(import.meta.dir, "../..");
 const TOKEN = "ui-test-token";
 const NOW = Date.parse("2026-12-01T12:00:00Z");
-/** How long the page leaves a failure on the chip, and a little more. */
-const PAST_THE_FAILURE = 4_300;
+/** How long the page shows the check before the wait. */
+const CHECK = 700;
+/** Past how long the page leaves a failure on the chip. */
+const PAST_A_FAILURE = 4_100;
+/** Past how long the page leaves any other ending on a chip whose row is still there. */
+const PAST_AN_ENDING = 121_000;
+/** Past how long the page waits for the server's answer. */
+const PAST_GIVING_UP = 151_000;
 
 const pr = (over: Partial<PullRequest> = {}): PullRequest => ({
   repo: "acme/shop", number: 7, title: "Add gift wrapping to checkout", url: "https://code.test/acme/shop/pull/7", branch: "SHOP-7-gift-wrap",
@@ -82,12 +88,29 @@ async function open({ prs = [pr()], route = "/api/merge", reducedMotion = false 
   });
   context = await browser.newContext({ reducedMotion: reducedMotion ? "reduce" : "no-preference" });
   page = await context.newPage();
+  await page.clock.install();
   held = [];
   await page.route(`**${route}`, (r) => void held.push(r));
   await page.goto(`http://127.0.0.1:${server.port}/#token=${TOKEN}`);
   await page.locator("#prs .tile").first().waitFor();
 }
 
+/** Each state the chip has shown since the page began noting them. */
+const phases = () => page.evaluate(() => (window as unknown as { phases: string[] }).phases);
+async function notePhases() {
+  await page.evaluate(() => {
+    const w = window as unknown as { phases: string[] };
+    w.phases = [];
+    new MutationObserver((changes) => {
+      for (const c of changes) {
+        const now = (c.target as HTMLElement).dataset.phase;
+        if (now && now !== w.phases.at(-1)) w.phases.push(now);
+      }
+    }).observe(document.querySelector("#prs")!, { subtree: true, attributes: true, attributeFilter: ["data-phase"] });
+  });
+}
+/** Stops the page's clock, so nothing timed happens until the test moves it. */
+const stopTheClock = async () => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
 const chip = (): Locator => page.locator("#prs .row-chip.merge, #prs .row-chip.retarget");
 const phase = () => chip().getAttribute("data-phase");
 const label = () => chip().locator(".chip-label").textContent();
@@ -100,9 +123,10 @@ async function confirm() {
   await chip().click();
   await chip().click();
 }
-/** Both taps, then waits until the check has given way to the wait. */
+/** Both taps, then on past the check to the wait. */
 async function confirmAndWait() {
   await confirm();
+  await page.clock.runFor(CHECK);
   await inPhase("working");
 }
 const answer = (body: object, status = 200) => held[0]!.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -117,6 +141,7 @@ describe("Merging from a row: what the chip shows", () => {
   describe("on the confirming tap", () => {
     beforeEach(async () => {
       await open();
+      await stopTheClock();
       await confirm();
     });
 
@@ -155,9 +180,16 @@ describe("Merging from a row: what the chip shows", () => {
       expect(await chip().getAttribute("aria-disabled")).toBe("true");
     });
 
-    test("doesn't go back to Squash & merge", async () => {
-      await page.waitForTimeout(500);
-      expect(await chip().textContent()).not.toContain("Squash & merge");
+    describe("for as long as the old button took to reset", () => {
+      beforeEach(() => page.clock.runFor(5_000));
+
+      test("doesn't go back to Squash & merge", async () => {
+        expect(await chip().textContent()).not.toContain("Squash & merge");
+      });
+
+      test("still shows it as working", async () => {
+        expect(await phase()).toBe("working");
+      });
     });
 
     describe("and it is tapped again", () => {
@@ -266,6 +298,18 @@ describe("Merging from a row: what the chip shows", () => {
     test("stays disabled", async () => {
       expect(await chip().getAttribute("aria-disabled")).toBe("true");
     });
+
+    test("says so in a toast", async () => {
+      expect(await toast()).toBe("#7 joined the merge queue");
+    });
+
+    describe("and the PR is still there to merge two minutes on", () => {
+      beforeEach(() => page.clock.runFor(PAST_AN_ENDING));
+
+      test("offers Squash & merge again", async () => {
+        expect(await chip().textContent()).toBe("Squash & merge");
+      });
+    });
   });
 
   describe("when GitHub is still merging", () => {
@@ -286,6 +330,14 @@ describe("Merging from a row: what the chip shows", () => {
 
     test("hints that the row goes when it lands", async () => {
       expect(await chip().getAttribute("title")).toBe("GitHub is still merging #7: this row goes when it lands");
+    });
+
+    describe("and the PR is still there to merge two minutes on", () => {
+      beforeEach(() => page.clock.runFor(PAST_AN_ENDING));
+
+      test("offers Squash & merge again", async () => {
+        expect(await chip().textContent()).toBe("Squash & merge");
+      });
     });
   });
 
@@ -314,7 +366,7 @@ describe("Merging from a row: what the chip shows", () => {
     });
 
     describe("once the failure has been shown", () => {
-      beforeEach(() => page.waitForTimeout(PAST_THE_FAILURE));
+      beforeEach(() => page.clock.runFor(PAST_A_FAILURE));
 
       test("offers Squash & merge again", async () => {
         expect(await chip().textContent()).toBe("Squash & merge");
@@ -343,16 +395,32 @@ describe("Merging from a row: what the chip shows", () => {
     });
   });
 
+  describe("when the server never answers", () => {
+    beforeEach(async () => {
+      await open();
+      await confirmAndWait();
+      await page.clock.runFor(PAST_GIVING_UP);
+      await inPhase("failed");
+    });
+
+    test("says the server didn't answer in time", async () => {
+      expect(await chip().getAttribute("title")).toBe("The server didn't answer in time");
+    });
+  });
+
   describe("when the answer comes before the check has finished", () => {
     beforeEach(async () => {
       await open();
+      await notePhases();
+      await stopTheClock();
       await confirm();
       await answer({ ok: true, outcome: "merged" });
+      await page.clock.runFor(CHECK);
       await inPhase("done");
     });
 
-    test("goes from the check to merged", async () => {
-      expect(await label()).toBe("Merged");
+    test("goes from the check straight to merged", async () => {
+      expect(await phases()).toEqual(["check", "done"]);
     });
   });
 
