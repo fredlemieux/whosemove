@@ -123,7 +123,7 @@ Other web apps running on your computer, such as a session replayer or a diff re
 
 | Link | Shown on | Placeholders |
 |---|---|---|
-| `agent` | each agent | `{sessionId}`; `{project}`: Claude Code's folder name for the agent's directory; `{cwd}` |
+| `agent` | each agent | `{sessionId}`; `{project}`: the folder in `~/.claude/projects` that holds the agent's transcript, named after the directory it started in; `{cwd}` |
 | `worktree` | each PR with a worktree here | `{path}`, `{branch}`; `{pathHash}`: the first 12 hex digits of the path's SHA-1 |
 | `ticket` | a factory ticket's own view, as **Open in &lt;tool&gt;** | `{feature}`: the factory's name; `{key}`: the ticket's key |
 
