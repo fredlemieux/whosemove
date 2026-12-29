@@ -1,7 +1,7 @@
 // Stopping and restarting a `work serve` that has no terminal to press Ctrl+C in: each server notes itself in a
 // file named after its port, and a restart hands the port to a detached copy of itself.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -11,11 +11,16 @@ export const LOG_PATH = join(SERVE_DIR, "serve.log");
 /** Set for a replacement to the process it replaces, so it waits for that one to let go of the port. */
 export const REPLACES_ENV = "WORK_SERVE_REPLACES";
 
-/** A running server, as its own note says: its process, and where it answers on this computer. */
+/** A running server, as its own note says: its process, when that process started, and where it answers on this computer. */
 export interface Running {
   pid: number;
   url: string;
+  /** Tells this server from a later process given the same number. */
+  started: string;
 }
+
+/** When a process started, as `ps` words it; "" for no such process. */
+export const startOf = (pid: number): string => Bun.spawnSync(["ps", "-p", String(pid), "-o", "lstart="]).stdout.toString().trim();
 
 export const notePath = (port: number, dir = SERVE_DIR) => join(dir, `serve-${port}.json`);
 
@@ -29,17 +34,17 @@ export function alive(pid: number): boolean {
   }
 }
 
-export function noteRunning(port: number, running: Running, dir = SERVE_DIR): void {
+export function noteRunning(port: number, server: { pid: number; url: string; started?: string }, dir = SERVE_DIR): void {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(notePath(port, dir), JSON.stringify(running), { mode: 0o600 });
+  writeFileSync(notePath(port, dir), JSON.stringify({ started: startOf(server.pid), ...server }), { mode: 0o600 });
 }
 
 /** The server noted on this port, when its process is still running. */
 export function running(port: number, dir = SERVE_DIR, isAlive = alive): Running | undefined {
   try {
     const noted = JSON.parse(readFileSync(notePath(port, dir), "utf-8")) as Partial<Running>;
-    if (typeof noted.pid !== "number" || typeof noted.url !== "string" || !isAlive(noted.pid)) return undefined;
-    return { pid: noted.pid, url: noted.url };
+    if (typeof noted.pid !== "number" || typeof noted.url !== "string" || typeof noted.started !== "string" || !isAlive(noted.pid)) return undefined;
+    return { pid: noted.pid, url: noted.url, started: noted.started };
   } catch {
     return undefined;
   }
@@ -68,46 +73,58 @@ export const sameCommand = (argv = process.argv, execPath = process.execPath): s
 
 /**
  * Starts a copy of this server that outlives it and its terminal, writing to the log. The copy waits for this
- * process to go before it takes the port. Returns the copy's process id.
+ * process to go before it takes the port. Returns the copy's process id, and throws when none started.
  */
 export function startReplacement({ command = sameCommand(), logPath = LOG_PATH, replaces = process.pid, env = process.env } = {}): number {
   mkdirSync(dirname(logPath), { recursive: true });
-  const log = openSync(logPath, "a");
+  const log = openSync(logPath, "a", 0o600);
+  chmodSync(logPath, 0o600); // it will hold the pairing link, and may have been made before this was the rule
   const [program, ...args] = command;
   const child = spawn(program!, args, { detached: true, stdio: ["ignore", log, log], env: { ...env, [REPLACES_ENV]: String(replaces) } });
+  child.on("error", () => {}); // a program that can't be started says so here as well as by having no pid
+  closeSync(log);
+  if (!child.pid) throw new Error(`couldn't start ${program} again`);
   child.unref();
-  return child.pid!;
+  return child.pid;
 }
 
-/** Waits, in a replacement, for the server it replaces to go. A server started by hand waits for nothing. */
-export async function predecessorGone(env = process.env, wait = gone): Promise<void> {
+/**
+ * In a replacement, waits for the server it replaces to go, and resolves to true. A server started by hand waits for
+ * nothing. Either way what the server itself starts is never told it is a replacement.
+ */
+export async function predecessorGone(env: Record<string, string | undefined> = process.env, wait = gone): Promise<boolean> {
   const pid = Number(env[REPLACES_ENV]);
-  if (!pid) return;
+  delete env[REPLACES_ENV];
+  if (!pid) return false;
   if (!(await wait(pid))) throw new Error(`the server being replaced (pid ${pid}) is still running`);
+  return true;
 }
 
-const commandOf = (pid: number) => Bun.spawnSync(["ps", "-p", String(pid), "-o", "command="]).stdout.toString();
+/** How stopping or restarting a server went: the process now gone or now serving, or why not. */
+export type Outcome = { ok: true; pid: number } | { ok: false; reason: string };
 
-export type Stopped = { ok: true; pid: number } | { ok: false; reason: string };
-
-/** Stops the server noted on this port, and waits for it to go. Only ever signals a process that is a `work serve`. */
-export async function stopServer(port: number, { dir = SERVE_DIR, isAlive = alive, command = commandOf, signal = (pid: number) => void process.kill(pid, "SIGTERM"), wait = gone } = {}): Promise<Stopped> {
+/** The server noted on this port, or why there is none to act on: a note can outlive its server, and its process number be given to something else. */
+function notedServer(port: number, dir: string, isAlive: typeof alive, started: typeof startOf): Running | { reason: string } {
   const noted = running(port, dir, isAlive);
-  if (!noted) return { ok: false, reason: existsSync(notePath(port, dir)) ? `the work serve noted on port ${port} is no longer running` : `no work serve is noted on port ${port}` };
-  // A note left by a server that was killed outright could name a process that has since taken its number.
-  if (!/\bserve\b/.test(command(noted.pid))) return { ok: false, reason: `process ${noted.pid} isn't a work serve any more: leaving it alone` };
+  if (!noted) return { reason: existsSync(notePath(port, dir)) ? `the work serve noted on port ${port} is no longer running` : `no work serve is noted on port ${port}` };
+  if (started(noted.pid) !== noted.started) return { reason: `process ${noted.pid} isn't that work serve any more: leaving it alone` };
+  return noted;
+}
+
+/** Stops the server noted on this port, and waits for it to go. Only ever signals the process that wrote the note. */
+export async function stopServer(port: number, { dir = SERVE_DIR, isAlive = alive, started = startOf, signal = (pid: number) => void process.kill(pid, "SIGTERM"), wait = gone } = {}): Promise<Outcome> {
+  const noted = notedServer(port, dir, isAlive, started);
+  if ("reason" in noted) return { ok: false, reason: noted.reason };
   signal(noted.pid);
   if (!(await wait(noted.pid, { isAlive }))) return { ok: false, reason: `work serve (pid ${noted.pid}) was asked to stop and is still running` };
   forget(port, noted.pid, dir);
   return { ok: true, pid: noted.pid };
 }
 
-export type Restarted = { ok: true; pid: number } | { ok: false; reason: string };
-
 /** Asks the server noted on this port to restart itself, and waits for its replacement to answer. */
-export async function restartServer(port: number, token: string, { dir = SERVE_DIR, isAlive = alive, post = fetch, timeoutMs = 60_000, everyMs = 200 } = {}): Promise<Restarted> {
-  const before = running(port, dir, isAlive);
-  if (!before) return { ok: false, reason: `no work serve is noted on port ${port}` };
+export async function restartServer(port: number, token: string, { dir = SERVE_DIR, isAlive = alive, started = startOf, post = fetch, timeoutMs = 60_000, everyMs = 200 } = {}): Promise<Outcome> {
+  const before = notedServer(port, dir, isAlive, started);
+  if ("reason" in before) return { ok: false, reason: before.reason };
   const res = await post(`${before.url}/api/restart`, { method: "POST", headers: { authorization: `Bearer ${token}` } }).catch(() => undefined);
   if (!res?.ok) return { ok: false, reason: res ? `the server wouldn't restart (HTTP ${res.status})` : `couldn't reach the server at ${before.url}` };
   for (let waited = 0; waited < timeoutMs; waited += everyMs) {

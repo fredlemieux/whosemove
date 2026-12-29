@@ -10,6 +10,7 @@
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe8d9">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#070a11">
   <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/icon-256.png">
   <link rel="apple-touch-icon" href="/icon-256.png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/factory.css">
@@ -103,6 +104,11 @@
     <h1>Not paired</h1>
     <p>Open the link <code>work serve</code> printed on your computer (it includes the token), then Share → Add to Home Screen.</p>
   </div>
+
+  <aside id="whats-new" class="whats-new" aria-labelledby="whats-new-h" hidden>
+    <div class="whats-new-head"><h2 id="whats-new-h">What's new</h2><button id="whats-new-close" class="whats-new-close" aria-label="Dismiss">✕</button></div>
+    <div id="whats-new-list"></div>
+  </aside>
 
   <div id="toast" class="toast" role="status" hidden></div>
   <script type="module" src="/factory.js"></script>

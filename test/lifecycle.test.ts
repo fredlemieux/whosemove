@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { alive, forget, LOG_PATH, gone, noteRunning, notePath, predecessorGone, REPLACES_ENV, restartServer, running, sameCommand, startReplacement, stopServer } from "../src/serve/lifecycle";
+import { alive, forget, LOG_PATH, gone, noteRunning, notePath, predecessorGone, REPLACES_ENV, restartServer, running, sameCommand, startOf, startReplacement, stopServer } from "../src/serve/lifecycle";
 
 const PORT = 7780;
 const URL_ = "http://127.0.0.1:7780";
 const PID = 4242;
+const STARTED = "Tue Dec  1 12:00:00 2026";
+const NOTE = { pid: PID, url: URL_, started: STARTED };
 /** A process id nothing has: the largest a pid can be on macOS is 99998, and Linux's default is 4194304. */
 const NO_SUCH_PID = 99_999_999;
 const everyone = () => true;
@@ -30,7 +32,7 @@ describe("alive", () => {
 
 describe("a server's note", () => {
   describe("once written", () => {
-    beforeEach(() => noteRunning(PORT, { pid: PID, url: URL_ }, dir));
+    beforeEach(() => noteRunning(PORT, NOTE, dir));
 
     test("is named after its port", () => {
       expect(existsSync(join(dir, "serve-7780.json"))).toBe(true);
@@ -41,7 +43,7 @@ describe("a server's note", () => {
     });
 
     test("says which process is serving, and where", () => {
-      expect(running(PORT, dir, everyone)).toEqual({ pid: PID, url: URL_ });
+      expect(running(PORT, dir, everyone)).toEqual(NOTE);
     });
 
     test("counts for nothing once its process has gone", () => {
@@ -50,6 +52,14 @@ describe("a server's note", () => {
 
     test("says nothing about another port", () => {
       expect(running(PORT + 1, dir, everyone)).toBeUndefined();
+    });
+  });
+
+  describe("written by a server about itself", () => {
+    beforeEach(() => noteRunning(PORT, { pid: process.pid, url: URL_ }, dir));
+
+    test("says when its process started", () => {
+      expect(running(PORT, dir)?.started).toBe(startOf(process.pid));
     });
   });
 
@@ -63,7 +73,7 @@ describe("a server's note", () => {
 
   describe("forgotten by the server that wrote it", () => {
     beforeEach(() => {
-      noteRunning(PORT, { pid: PID, url: URL_ }, dir);
+      noteRunning(PORT, NOTE, dir);
       forget(PORT, PID, dir);
     });
 
@@ -74,7 +84,7 @@ describe("a server's note", () => {
 
   describe("forgotten by a server whose replacement has already written its own", () => {
     beforeEach(() => {
-      noteRunning(PORT, { pid: PID + 1, url: URL_ }, dir);
+      noteRunning(PORT, { ...NOTE, pid: PID + 1 }, dir);
       forget(PORT, PID, dir);
     });
 
@@ -86,12 +96,8 @@ describe("a server's note", () => {
 
 describe("gone", () => {
   describe("for a process that stops while it waits", () => {
-    let checks: number;
-    beforeEach(() => {
-      checks = 0;
-    });
-
     test("resolves to true", async () => {
+      let checks = 0;
       expect(await gone(PID, { everyMs: 1, isAlive: () => ++checks < 3 })).toBe(true);
     });
   });
@@ -130,6 +136,27 @@ describe("startReplacement", () => {
     expect(readFileSync(logPath, "utf-8")).toContain(`replaces ${PID}`);
   });
 
+  test("keeps the log, which will hold the pairing link, to its owner", () => {
+    expect(statSync(logPath).mode & 0o777).toBe(0o600);
+  });
+
+  describe("with a log that anyone could read", () => {
+    beforeEach(async () => {
+      chmodSync(logPath, 0o644);
+      await gone(startReplacement({ command: SAYS_WHAT_IT_REPLACES, logPath, replaces: PID }));
+    });
+
+    test("closes it to everyone else", () => {
+      expect(statSync(logPath).mode & 0o777).toBe(0o600);
+    });
+  });
+
+  describe("of a program that can't be started", () => {
+    test("says so rather than naming a process that isn't there", () => {
+      expect(() => startReplacement({ command: [join(dir, "no-such-program")], logPath, replaces: PID })).toThrow("couldn't start");
+    });
+  });
+
   describe("a second time", () => {
     beforeEach(async () => {
       await gone(startReplacement({ command: SAYS_WHAT_IT_REPLACES, logPath, replaces: PID + 1 }));
@@ -150,17 +177,34 @@ describe("predecessorGone", () => {
   });
 
   describe("in a server started by hand", () => {
-    beforeEach(() => predecessorGone({}, wait(true)));
-
-    test("waits for nothing", () => {
+    test("waits for nothing", async () => {
+      await predecessorGone({}, wait(true));
       expect(waitedFor).toEqual([]);
+    });
+
+    test("says it replaces nothing", async () => {
+      expect(await predecessorGone({}, wait(true))).toBe(false);
     });
   });
 
   describe("in a replacement", () => {
+    let env: Record<string, string | undefined>;
+    beforeEach(() => {
+      env = { [REPLACES_ENV]: String(PID) };
+    });
+
     test("waits for the server it replaces", async () => {
-      await predecessorGone({ [REPLACES_ENV]: String(PID) }, wait(true));
+      await predecessorGone(env, wait(true));
       expect(waitedFor).toEqual([PID]);
+    });
+
+    test("says it is a replacement", async () => {
+      expect(await predecessorGone(env, wait(true))).toBe(true);
+    });
+
+    test("doesn't pass that on to what it starts itself", async () => {
+      await predecessorGone(env, wait(true));
+      expect(env).toEqual({});
     });
 
     test("refuses to start while that server is still running", async () => {
@@ -172,14 +216,14 @@ describe("predecessorGone", () => {
 describe("stopServer", () => {
   let signalled: number[];
   const stop = (over: Parameters<typeof stopServer>[1] = {}) =>
-    stopServer(PORT, { dir, isAlive: everyone, command: () => "bun /w/src/cli.ts serve --port 7780", signal: (pid) => void signalled.push(pid), wait: async () => true, ...over });
+    stopServer(PORT, { dir, isAlive: everyone, started: () => STARTED, signal: (pid) => void signalled.push(pid), wait: async () => true, ...over });
 
   beforeEach(() => {
     signalled = [];
   });
 
   describe("with a server noted on the port", () => {
-    beforeEach(() => noteRunning(PORT, { pid: PID, url: URL_ }, dir));
+    beforeEach(() => noteRunning(PORT, NOTE, dir));
 
     test("asks that process to stop", async () => {
       await stop();
@@ -196,7 +240,7 @@ describe("stopServer", () => {
     });
 
     describe("whose process number now belongs to something else", () => {
-      const other = { command: () => "/Applications/Safari.app/Contents/MacOS/Safari" };
+      const other = { started: () => "Wed Dec  2 09:30:00 2026" };
 
       test("leaves that process alone", async () => {
         await stop(other);
@@ -204,7 +248,7 @@ describe("stopServer", () => {
       });
 
       test("says why", async () => {
-        expect(await stop(other)).toEqual({ ok: false, reason: `process ${PID} isn't a work serve any more: leaving it alone` });
+        expect(await stop(other)).toEqual({ ok: false, reason: `process ${PID} isn't that work serve any more: leaving it alone` });
       });
     });
 
@@ -238,17 +282,17 @@ describe("restartServer", () => {
   /** A server that answers a restart with this status and, when it agrees, is replaced by pid + 1. */
   const server = (status: number) => (async (url: string | URL | Request, init?: RequestInit) => {
     asked.push({ url: String(url), method: init?.method, authorization: (init?.headers as Record<string, string>).authorization });
-    if (status === 200) noteRunning(PORT, { pid: PID + 1, url: URL_ }, dir);
+    if (status === 200) noteRunning(PORT, { ...NOTE, pid: PID + 1 }, dir);
     return new Response("{}", { status });
   }) as typeof fetch;
-  const restart = (post: typeof fetch, over: Parameters<typeof restartServer>[2] = {}) => restartServer(PORT, "t0ken", { dir, isAlive: everyone, post, everyMs: 1, ...over });
+  const restart = (post: typeof fetch, over: Parameters<typeof restartServer>[2] = {}) => restartServer(PORT, "t0ken", { dir, isAlive: everyone, started: () => STARTED, post, everyMs: 1, ...over });
 
   beforeEach(() => {
     asked = [];
   });
 
   describe("with a server noted on the port", () => {
-    beforeEach(() => noteRunning(PORT, { pid: PID, url: URL_ }, dir));
+    beforeEach(() => noteRunning(PORT, NOTE, dir));
 
     test("asks that server to restart, with the pairing token", async () => {
       await restart(server(200));
@@ -257,6 +301,13 @@ describe("restartServer", () => {
 
     test("says which process replaced it", async () => {
       expect(await restart(server(200))).toEqual({ ok: true, pid: PID + 1 });
+    });
+
+    describe("whose process number now belongs to something else", () => {
+      test("sends the pairing token nowhere", async () => {
+        await restart(server(200), { started: () => "Wed Dec  2 09:30:00 2026" });
+        expect(asked).toEqual([]);
+      });
     });
 
     describe("that is too old to restart itself", () => {

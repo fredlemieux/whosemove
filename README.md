@@ -85,6 +85,8 @@ This fast-forwards your clone to the latest version and reinstalls dependencies 
 
 - **You're told when there's a new version.** Once a day `work next` and `work board` check in the background (never waiting on the network) and show a dim `⬆ update available` line. `work serve` checks when it starts and then daily, and the dashboard shows **⬆ Update** in its header.
 - **A running server keeps its version.** After you update, the header says **⬆ Restart work serve** (within five minutes). Press it and the server restarts in place, with the same arguments, port and pairing; the page reconnects by itself. A server restarted this way has no terminal: it writes to `~/.cache/work/serve.log`, and `work serve stop` stops it.
+- **⬆ Update installs it for you.** When a newer version is published the header says **⬆ Update**: press it and the server does what `work update` does, then restarts into the new version. If the install can't be updated (uncommitted changes, another branch, no network) it says why and carries on as it was.
+- **What's new.** `work update` lists what the new version brings under "New" and "Fixed", and after a restart into a new version the dashboard shows the same list once per device.
 - **Turn the checks off** with `"updateCheck": false` or `WORK_NO_UPDATE_CHECK=1`. The restart reminder stays, since it needs no network.
 
 Your config, secrets and caches live outside the clone (`~/.config/work`, your `.env` files, `~/.cache/work`), so updating never touches them.

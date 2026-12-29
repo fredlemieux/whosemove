@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { alive, gone, type Running } from "../src/serve/lifecycle";
+import type { Subprocess } from "bun";
+import { alive, gone, REPLACES_ENV, type Running } from "../src/serve/lifecycle";
 
 const CLI = join(import.meta.dir, "../src/cli.ts");
 const HOST = "127.0.0.1";
@@ -17,6 +18,8 @@ let port: number;
 let env: Record<string, string>;
 let first: Running;
 let token: string;
+/** Every process a test started, to be stopped whatever became of the test. */
+let started: Subprocess[];
 
 /** A port nothing is listening on, found by asking for any and letting it go. */
 function freePort(): number {
@@ -33,7 +36,12 @@ const note = (): Running | undefined => {
     return undefined;
   }
 };
-const work = (...args: string[]) => Bun.spawn([process.execPath, CLI, ...args], { env, stdout: "pipe", stderr: "pipe" });
+function work(args: string[], extraEnv: Record<string, string> = {}) {
+  const p = Bun.spawn([process.execPath, CLI, ...args], { env: { ...env, ...extraEnv }, stdout: "pipe", stderr: "pipe" });
+  started.push(p);
+  return p;
+}
+const serveArgs = () => ["serve", "--host", HOST, "--port", String(port)];
 const post = (path: string) => fetch(`http://${HOST}:${port}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
 const answers = async () => (await fetch(`http://${HOST}:${port}/api/state`, { headers: { authorization: `Bearer ${token}` } }).catch(() => undefined))?.status === 200;
 
@@ -51,28 +59,87 @@ async function replacement(): Promise<Running> {
   return note()!;
 }
 
-beforeEach(async () => {
+beforeEach(() => {
+  started = [];
   dir = mkdtempSync(join(tmpdir(), "work-serve-restart-"));
   port = freePort();
   writeFileSync(join(dir, "config.json"), JSON.stringify(OFFLINE_CONFIG));
   env = {
     ...(process.env as Record<string, string>),
     WORK_CONFIG: join(dir, "config.json"), WORK_SERVE_TOKEN_FILE: join(dir, "token"), WORK_SERVE_DIR: dir, WORK_CACHE: join(dir, "status.json"),
-    WORK_SESSIONS_DIR: join(dir, "sessions"), WORK_UPDATE_STATE: join(dir, "update.json"), WORK_LEDGER: join(dir, "launched.json"), WORK_NO_UPDATE_CHECK: "1",
+    WORK_SESSIONS_DIR: join(dir, "sessions"), WORK_UPDATE_STATE: join(dir, "update.json"), WORK_LEDGER: join(dir, "launched.json"),
+    WORK_SERVED_VERSION: join(dir, "served-version.json"), WORK_NO_UPDATE_CHECK: "1",
   };
-  work("serve", "--host", HOST, "--port", String(port));
-  await until("the server is serving", () => note() !== undefined);
-  first = note()!;
-  token = readFileSync(join(dir, "token"), "utf-8").trim();
-}, TIMEOUT);
+  delete env[REPLACES_ENV];
+});
 
-afterEach(async () => {
-  for (const pid of new Set([first.pid, note()?.pid])) {
-    if (pid && alive(pid)) process.kill(pid, "SIGKILL");
-  }
+afterEach(() => {
+  // A replacement is no child of the test's: the note is the only way to it.
+  const replacement = note()?.pid;
+  if (replacement && alive(replacement)) process.kill(replacement, "SIGKILL");
+  for (const p of started) p.kill("SIGKILL");
+});
+
+describe("a work serve started in place of another", () => {
+  let predecessor: Subprocess;
+
+  beforeEach(() => {
+    predecessor = Bun.spawn(["sleep", "600"]);
+    started.push(predecessor);
+    work(serveArgs(), { [REPLACES_ENV]: String(predecessor.pid) });
+  });
+
+  describe("while that one is still running", () => {
+    beforeEach(() => new Promise((r) => setTimeout(r, 2_500)));
+
+    test("doesn't take the port", () => {
+      expect(note()).toBeUndefined();
+    });
+  });
+
+  describe("once that one has gone", () => {
+    beforeEach(async () => {
+      predecessor.kill();
+      await until("the server is serving", () => note() !== undefined);
+    }, TIMEOUT);
+
+    test("serves", () => {
+      expect(alive(note()!.pid)).toBe(true);
+    });
+  });
+});
+
+describe("work serve with a word it doesn't know", () => {
+  let said: string;
+  let code: number;
+
+  beforeEach(async () => {
+    const p = work(["serve", "stpo", "--port", String(port)]);
+    said = await new Response(p.stderr).text();
+    code = await p.exited;
+  }, TIMEOUT);
+
+  test("says there is no such command", () => {
+    expect(said).toContain("work serve stpo: no such command");
+  });
+
+  test("fails", () => {
+    expect(code).toBe(1);
+  });
+
+  test("starts no server", () => {
+    expect(note()).toBeUndefined();
+  });
 });
 
 describe("a running work serve", () => {
+  beforeEach(async () => {
+    work(serveArgs());
+    await until("the server is serving", () => note() !== undefined);
+    first = note()!;
+    token = readFileSync(join(dir, "token"), "utf-8").trim();
+  }, TIMEOUT);
+
   describe("asked to restart", () => {
     let second: Running;
 
@@ -105,7 +172,7 @@ describe("a running work serve", () => {
       let said: string;
 
       beforeEach(async () => {
-        const stop = work("serve", "stop", "--port", String(port));
+        const stop = work(["serve", "stop", "--port", String(port)]);
         said = await new Response(stop.stdout).text();
         await stop.exited;
       }, TIMEOUT);
@@ -128,7 +195,7 @@ describe("a running work serve", () => {
     let said: string;
 
     beforeEach(async () => {
-      const restart = work("serve", "restart", "--port", String(port));
+      const restart = work(["serve", "restart", "--port", String(port)]);
       said = await new Response(restart.stdout).text();
       await restart.exited;
     }, TIMEOUT);

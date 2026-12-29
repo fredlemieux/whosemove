@@ -13,9 +13,9 @@ import type { Config } from "../config";
 import { SESSIONS_DIR } from "../session-state";
 import type { PullRequest, Snapshot } from "../types";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
-import { checkForUpdate, headCommit, readUpdateState, type ServeUpdate, serveUpdate, serveUpdateLine, shouldCheck } from "../update";
+import { checkForUpdate, headCommit, noteServed, readUpdateState, runUpdate, type ServeUpdate, servedChanges, serveUpdate, serveUpdateLine, shouldCheck } from "../update";
 import { handle, loadStatic, state, tokenOk, type ServeDeps } from "./app";
-import { forget, noteRunning, predecessorGone, REPLACES_ENV, startReplacement } from "./lifecycle";
+import { forget, noteRunning, predecessorGone, startReplacement } from "./lifecycle";
 import { readSchedules } from "./refresh";
 
 export const TOKEN_PATH = process.env.WORK_SERVE_TOKEN_FILE ?? join(homedir(), ".config/work/serve-token");
@@ -138,17 +138,18 @@ async function startTailscaleHttps(port: number, httpsPort = 443): Promise<strin
  * A replacement can ask before Tailscale has finished letting go of the server it replaces, and it has no terminal to
  * say so in: it asks again rather than stopping.
  */
-async function startTailscaleHttpsOnceFree(port: number, httpsPort?: number): Promise<string> {
-  for (let tries = process.env[REPLACES_ENV] ? TAKEOVER_TRIES : 1; ; tries--) {
+const TAKEOVER_TRIES = 5;
+const TAKEOVER_TRY_EVERY_MS = 1_000;
+async function startTailscaleHttpsOnceFree(replacing: boolean, port: number, httpsPort?: number): Promise<string> {
+  for (let tries = replacing ? TAKEOVER_TRIES : 1; ; tries--) {
     try {
       return await startTailscaleHttps(port, httpsPort);
     } catch (e) {
       if (tries <= 1) throw e;
-      await new Promise((r) => setTimeout(r, 1_000));
+      await new Promise((r) => setTimeout(r, TAKEOVER_TRY_EVERY_MS));
     }
   }
 }
-const TAKEOVER_TRIES = 5;
 
 /** The HTTPS port the pass-through for remote tools gets on the tailnet: its own origin, apart from the dashboard's. */
 export const TOOLS_HTTPS_PORT = 8443;
@@ -187,7 +188,8 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const host = viaHttps ? "127.0.0.1" : await resolveHost(mode);
   const port = opts.port ?? cfg.serve.port;
   const token = loadOrCreateToken();
-  await predecessorGone(); // a replacement takes the port, and Tailscale's, only once the server it replaces has let go
+  // A replacement takes the port, and Tailscale's, only once the server it replaces has let go.
+  const replacing = await predecessorGone();
   // Stopping by signal runs what stopping should: Tailscale's serve goes, and so does this server's note.
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => process.exit(0));
   const listeners: { stop(closeActiveConnections?: boolean): unknown }[] = [];
@@ -202,6 +204,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
 
   const updateChecksOff = !cfg.updateCheck || !!process.env.WORK_NO_UPDATE_CHECK;
   const startedHead = await headCommit();
+  const whatsNew = await servedChanges(noteServed(startedHead));
   let update: ServeUpdate | null = null;
 
   // Other local web apps: which answer, and (for remote ones) a pass-through on a port and origin of its own.
@@ -210,7 +213,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   if (Object.values(cfg.tools).some((t) => t.remote)) {
     const proxy = Bun.serve({ hostname: host, port: port + 1, fetch: (req) => proxyTool(req, cfg.tools, token) });
     listeners.push(proxy);
-    tools.proxyOrigin = viaHttps ? await startTailscaleHttpsOnceFree(proxy.port ?? port + 1, TOOLS_HTTPS_PORT) : `http://${host}:${proxy.port}`;
+    tools.proxyOrigin = viaHttps ? await startTailscaleHttpsOnceFree(replacing, proxy.port ?? port + 1, TOOLS_HTTPS_PORT) : `http://${host}:${proxy.port}`;
   }
 
   // The features aren't read as the server starts: the first dashboard to look reads them (see readSchedules).
@@ -299,12 +302,22 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     }),
     update: () => update,
     // The same program and arguments, so the same port, host and token; the page reconnects once the copy answers.
-    restart: () => void setTimeout(() => {
-      for (const l of listeners) l.stop(true);
+    // The copy is started first and waits for this server to go: were it not to start, this one carries on serving.
+    restart: () => {
       const pid = startReplacement();
       console.log(`work serve: restarting as pid ${pid}, which writes to its log; stop it with: work serve stop`);
-      process.exit(0); // on the way out Tailscale's serve is stopped, for the copy to start its own
-    }, RESTART_AFTER_MS),
+      setTimeout(() => {
+        for (const l of listeners) l.stop(true);
+        process.exit(0); // on the way out Tailscale's serve is stopped, for the copy to start its own
+      }, RESTART_AFTER_MS);
+    },
+    updateNow: async () => {
+      const { updated } = await runUpdate();
+      if (!updated) void checkVersion(false); // nothing new after all: the button goes
+      return updated;
+    },
+    whatsNew,
+    boot: `${process.pid}-${Date.now()}`,
     tools,
   };
 
@@ -380,7 +393,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     pending = setTimeout(() => refresh(only("sessions")), 300);
   });
 
-  const origin = viaHttps ? await startTailscaleHttpsOnceFree(server.port ?? port) : local;
+  const origin = viaHttps ? await startTailscaleHttpsOnceFree(replacing, server.port ?? port) : local;
   const url = `${origin}/#token=${token}`;
   console.log(`work serve: listening on ${local}${viaHttps ? `, on your tailnet at ${origin}` : ""}`);
   const shownHost = new URL(origin).hostname;
@@ -396,7 +409,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   if (viaHttps) void readCert(shownHost).then((c) => console.log(certNote(c)));
   void checkVersion(true);
   // The clipboard is for whoever just typed `work serve`: a server with no terminal, or one replacing another, leaves it alone.
-  if (process.platform === "darwin" && process.stdout.isTTY && !process.env[REPLACES_ENV]) {
+  if (process.platform === "darwin" && process.stdout.isTTY && !replacing) {
     try {
       const p = Bun.spawn(["pbcopy"], { stdin: new TextEncoder().encode(url) });
       if ((await p.exited) !== 0) throw new Error("pbcopy failed");
