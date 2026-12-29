@@ -81,7 +81,8 @@ async function open(canRefresh: boolean, o: { clock?: ReadClock; hash?: string }
       message: () => {},
     },
   });
-  page = await browser.newPage({ timezoneId: "UTC", locale: "en-GB" });
+  // Wide enough for the full header: narrower layouts show the Refresh button as its icon alone.
+  page = await browser.newPage({ timezoneId: "UTC", locale: "en-GB", viewport: { width: 1920, height: 1080 } });
   await page.goto(`http://127.0.0.1:${server.port}/#token=${TOKEN}${o.hash ?? ""}`);
   await page.locator("#updated").filter({ hasText: /\d/ }).waitFor();
 }

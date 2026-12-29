@@ -182,6 +182,7 @@ function showTool(id, src) {
   if (src && f.src !== src) f.src = src;
   toolView = id;
   showPanes();
+  renderMode();
   renderTools();
 }
 
@@ -189,6 +190,7 @@ function showTool(id, src) {
 function showDashboard() {
   toolView = null;
   showPanes();
+  renderMode();
   renderTools();
 }
 
@@ -224,11 +226,12 @@ function toolChips(link, target) {
 
 // ── rendering
 // `tone` is whose move or what state the number stands for: it picks the counter's colour. A `hot` counter glows
-// while its number isn't zero.
-function counter(label, n, { tone, onTap, hot = false }) {
+// while its number isn't zero. `short` is what a bar with less room calls it.
+function counter(label, n, { tone, onTap, hot = false, short }) {
   const active = filter?.label === label;
   const c = el("button", `counter tone-${tone}${hot && n ? " hot" : ""}${n ? "" : " zero"}${active ? " active" : ""}`);
-  c.append(el("b", null, String(n)), el("span", null, label));
+  c.append(el("b", null, String(n)), el("span", "long", label));
+  if (short) c.append(el("span", "short", short));
   c.disabled = !n && !active;
   c.onclick = () => {
     if (toolView || inFactory()) navigate("");
@@ -252,6 +255,7 @@ function renderCounters(snap) {
     counter("Agents waiting", waiting.length, {
       tone: "you",
       hot: true,
+      short: "Waiting",
       onTap: () => {
         const id = state.agents?.waiting[0];
         const first = (id && waiting.find((s) => sessionId(s) === id)) ?? waiting[0];
@@ -652,12 +656,36 @@ function renderMode() {
   const n = factories().length;
   $("mode").hidden = !n;
   $("mode-count").textContent = String(n);
-  const factory = inFactory();
-  $("mode-moves").classList.toggle("on", !factory);
+  // With a tool on show neither view is: the tool's own tab is the one lit.
+  const moves = !toolView && !inFactory();
+  const factory = !toolView && inFactory();
+  $("mode-moves").classList.toggle("on", moves);
   $("mode-factory").classList.toggle("on", factory);
-  $("mode-moves").setAttribute("aria-pressed", String(!factory));
+  $("mode-moves").setAttribute("aria-pressed", String(moves));
   $("mode-factory").setAttribute("aria-pressed", String(factory));
 }
+
+// ── the header's fit: one row while everything fits, the counters saying less as the window narrows
+// Each fit is tried in turn and the first with room is kept: the full labels; short ones; short ones without the
+// counters at zero; the counters on a row of their own; and, on a phone or when even that is too wide, the navigation
+// on a row of its own too, over the counters three to a row. style.css draws each from header[data-fit].
+const HEADER_FITS = ["full", "short", "tight", "rows", "stack"];
+const PHONE = matchMedia("(max-width: 600px)"); // style.css's phone block is this wide too
+const SUBPIXEL = 0.5; // a zoomed page measures in fractions of a px
+function fitHeader() {
+  const header = document.querySelector("header");
+  const controls = header.querySelector(".conn"); // the last thing on the top row: a layout too wide pushes it past the edge
+  const edge = () => header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
+  // On a row of their own the counters push nothing: too wide, they run past their own end instead.
+  const spills = () => controls.getBoundingClientRect().right > edge() + SUBPIXEL || $("counters").scrollWidth > $("counters").clientWidth;
+  for (const fit of PHONE.matches ? ["stack"] : HEADER_FITS) {
+    header.dataset.fit = fit;
+    if (!spills()) break;
+  }
+}
+// Something in the controls came or went between renders (the screen-on sun, for one). On the next frame, since
+// fitting changes the size being watched.
+new ResizeObserver(() => requestAnimationFrame(fitHeader)).observe(document.querySelector(".conn"));
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -884,10 +912,12 @@ function render() {
   renderMode();
   showPanes();
   renderUpdate(state.update);
+  renderWhatsNew(state.whatsNew);
   renderTools();
   showReadAt(snap.generatedAt);
   $("refresh").hidden = !state.can?.refresh;
   renderRefresh();
+  fitHeader(); // after the Refresh label is set: its width counts towards which layout fits
   renderFactory(); // once the header is final: a ticket's address scrolls the board against its height
   if (openSession) updateInboxHeader();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
@@ -969,15 +999,73 @@ async function refreshNow() {
 }
 
 // A newer version: install it, or (already installed) restart the server, which serves the version it started with.
+// Pressing it does the work on the server: installs the update, then restarts into it. A server that can't says how to by hand.
+let changing = null; // what the server was asked to do and hasn't finished: "Updating…" or "Restarting…"
+const RESTART_PATIENCE_MS = 90_000;
 function renderUpdate(u) {
   const b = $("update");
   b.hidden = !u;
   if (!u) return;
   const n = u.behind === 1 ? "1 new commit" : `${u.behind} new commits`;
-  b.textContent = u.kind === "restart" ? "⬆ Restart work serve" : "⬆ Update";
-  b.onclick = () => toast(u.kind === "restart"
-    ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
-    : `${n}: on your Mac, run work update, then restart work serve`);
+  b.disabled = !!changing;
+  b.textContent = changing ?? (u.kind === "restart" ? "⬆ Restart work serve" : "⬆ Update");
+  b.onclick = () => {
+    if (u.kind === "restart" && state.can?.restart) changeServer("Restarting…", "/api/restart");
+    else if (u.kind === "update" && state.can?.update) changeServer("Updating…", "/api/update");
+    else toast(u.kind === "restart"
+      ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
+      : `${n}: on your Mac, run work update, then restart work serve`);
+  };
+}
+
+// Asks the server to restart, or to update and then restart. It goes away for a moment; the connection comes back by
+// itself, and a state from a server started since loads that server's page (see connect).
+async function changeServer(saying, path) {
+  const say = (what) => {
+    changing = what;
+    renderUpdate(state.update);
+  };
+  say(saying);
+  const r = await api(path, {}).catch(() => ({ ok: false, error: "Couldn't reach the server" }));
+  if (!r.ok) {
+    say(null);
+    return toast(r.error ?? "That didn't work", true);
+  }
+  if (r.updated === false) {
+    say(null);
+    return toast("Already up to date");
+  }
+  say("Restarting…");
+  setTimeout(() => {
+    say(null);
+    toast("The server hasn't come back: on your Mac, see ~/.cache/work/serve.log", true);
+  }, RESTART_PATIENCE_MS);
+}
+
+// ── what's new: what changed in the version the server now serves, shown once per version on this device
+const SEEN_KEY = "work-whats-new";
+let seenVersion = null; // for a browser that won't keep it
+function renderWhatsNew(w) {
+  let seen = seenVersion;
+  try { seen = localStorage.getItem(SEEN_KEY) ?? seen; } catch {}
+  $("whats-new").hidden = !w || seen === w.version;
+  if ($("whats-new").hidden) return;
+  const group = (title, cls, changes) => {
+    if (!changes.length) return [];
+    const list = el("ul", cls);
+    for (const c of changes) {
+      const item = el("li", null, c.text);
+      if (c.pr) item.append(" ", el("span", null, `#${c.pr}`));
+      list.append(item);
+    }
+    return [el("h3", null, title), list];
+  };
+  $("whats-new-list").replaceChildren(...group("New", "added", w.added), ...group("Fixed", "fixed", w.fixed));
+  $("whats-new-close").onclick = () => {
+    seenVersion = w.version;
+    try { localStorage.setItem(SEEN_KEY, w.version); } catch {}
+    $("whats-new").hidden = true;
+  };
 }
 
 // ── agent inbox
@@ -1051,6 +1139,7 @@ function showPair() {
 }
 
 let backoff = 500;
+let boot = null; // which start of the server this page came from
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
@@ -1061,6 +1150,9 @@ function connect() {
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === "state") {
+      // A server started since this page loaded may serve a newer page: every device open on it takes that one.
+      if (boot && msg.boot && msg.boot !== boot) return location.reload();
+      boot = msg.boot || boot;
       receiveState(msg);
       readOpened();
       render();
@@ -1075,7 +1167,7 @@ function connect() {
   ws.onclose = () => {
     $("dot").classList.remove("on");
     setTimeout(connect, backoff);
-    backoff = Math.min(backoff * 2, 10_000);
+    backoff = Math.min(backoff * 2, changing ? 1_000 : 10_000); // a restart is back within seconds: keep asking
   };
 }
 
@@ -1088,6 +1180,7 @@ window.addEventListener("hashchange", applyRoute); // a link, a typed address, B
 WIDE.addEventListener("change", () => render()); // turned, or resized across where the picture stops fitting
 window.addEventListener("godseye", () => render()); // factory.js is a module: it can arrive after the first state
 $("refresh").onclick = refreshNow;
+window.addEventListener("resize", fitHeader);
 
 // ── theme: follows the system until this device picks one. applyTheme is in index.html, where it first runs before anything is drawn.
 const THEMES = ["system", "light", "dark"]; // the order the button steps through

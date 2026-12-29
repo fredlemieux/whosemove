@@ -70,6 +70,40 @@ export function updateBlocker(f: CloneFacts): string | null {
   return null;
 }
 
+// ---- what's new ---------------------------------------------------------------
+
+/** One thing a person would notice in a new version, and the PR that made it when its commit names one. */
+export interface Change {
+  text: string;
+  pr?: number;
+}
+
+/** What a new version brings, from its commits: what's new, and what's fixed. */
+export interface Changes {
+  added: Change[];
+  fixed: Change[];
+}
+
+/** `feat(web): the tools join the view switch (#18)` → type, text and PR. Any other kind of subject doesn't match. */
+const NOTICEABLE = /^(feat|fix)(?:\([^)]*\))?!?:\s*(.+?)(?:\s*\(#(\d+)\))?$/;
+
+/** Sorts commit subjects into what's new (feat) and what's fixed (fix). Chores, docs, refactors, tests and merges are left out. */
+export function whatsNew(subjects: string[]): Changes {
+  const changes: Changes = { added: [], fixed: [] };
+  for (const subject of subjects) {
+    const [, type, text, pr] = NOTICEABLE.exec(subject.trim()) ?? [];
+    if (!type || !text) continue;
+    (type === "feat" ? changes.added : changes.fixed).push({ text: text[0]!.toUpperCase() + text.slice(1), ...(pr && { pr: Number(pr) }) });
+  }
+  return changes;
+}
+
+/** The changes as `work update` prints them: a "New" group, then a "Fixed" group, each only when it has something. */
+export function changeLines({ added, fixed }: Changes): string[] {
+  const group = (title: string, changes: Change[]) => (changes.length ? [`${title}:`, ...changes.map((c) => `  - ${c.text}${c.pr ? ` (#${c.pr})` : ""}`)] : []);
+  return [...group("New", added), ...group("Fixed", fixed)];
+}
+
 // ---- git --------------------------------------------------------------------
 
 async function defaultBranch(dir: string): Promise<string> {
@@ -104,7 +138,49 @@ export async function behindCount(dir: string): Promise<number> {
   return Number((await git(dir, ["rev-list", "--count", `HEAD..origin/${def}`])).trim());
 }
 
+/** The subjects of the commits one version has over another, newest first; merges left out. */
+export async function subjectsBetween(from: string, to: string, dir = INSTALL_DIR): Promise<string[]> {
+  return (await git(dir, ["log", "--no-merges", "--format=%s", `${from}..${to}`])).split("\n").filter(Boolean);
+}
+
 // ---- state ------------------------------------------------------------------
+
+export const SERVED_PATH = process.env.WORK_SERVED_VERSION ?? join(homedir(), ".cache/work/served-version.json");
+
+/** The version `work serve` is serving, and the one it served before that. */
+export interface Served {
+  head: string;
+  previous?: string;
+}
+
+/**
+ * Notes the version a starting server serves, and resolves to it with the one served before: so a server knows what
+ * changed however it was restarted. Starting the same version again changes nothing.
+ */
+export function noteServed(head: string, path = SERVED_PATH): Served {
+  let last: Served | undefined;
+  try {
+    last = JSON.parse(readFileSync(path, "utf-8")) as Served;
+  } catch {
+    // never served before, or a note nobody can read
+  }
+  if (!head || last?.head === head) return last?.head === head ? last : { head };
+  const served: Served = { head, ...(last?.head && { previous: last.head }) };
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(served));
+  return served;
+}
+
+/** What the dashboard shows once after a restart that changed the version; null when nothing a person would notice did. */
+export async function servedChanges(served: Served, dir = INSTALL_DIR): Promise<({ version: string } & Changes) | null> {
+  if (!served.previous) return null;
+  try {
+    const changes = whatsNew(await subjectsBetween(served.previous, served.head, dir));
+    return changes.added.length || changes.fixed.length ? { version: served.head, ...changes } : null;
+  } catch {
+    return null; // the version before is no longer in the clone
+  }
+}
 
 export function readUpdateState(path = UPDATE_STATE_PATH): UpdateState | null {
   try {
@@ -142,6 +218,8 @@ export function checkInBackground(cliPath: string): void {
 export interface UpdateResult {
   updated: boolean;
   commits: string[];
+  /** What a person would notice among those commits. */
+  changes: Changes;
   installedDeps: boolean;
 }
 
@@ -155,9 +233,9 @@ export async function runUpdate(
   await git(dir, ["pull", "--quiet", "--ff-only"]);
   const after = (await git(dir, ["rev-parse", "HEAD"])).trim();
   writeUpdateState({ checkedAt: new Date().toISOString(), behind: 0 }, opts.statePath);
-  if (before === after) return { updated: false, commits: [], installedDeps: false };
+  if (before === after) return { updated: false, commits: [], changes: { added: [], fixed: [] }, installedDeps: false };
   const commits = (await git(dir, ["log", "--oneline", `${before}..${after}`])).split("\n").filter(Boolean);
   const depsChanged = (await git(dir, ["diff", "--name-only", before, after, "--", "package.json", "bun.lock"])).trim() !== "";
   if (depsChanged) await (opts.install ?? ((d) => run(["bun", "install"], { cwd: d }).then(() => {})))(dir);
-  return { updated: true, commits, installedDeps: depsChanged };
+  return { updated: true, commits, changes: whatsNew(await subjectsBetween(before, after, dir)), installedDeps: depsChanged };
 }
