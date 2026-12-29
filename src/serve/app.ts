@@ -24,6 +24,7 @@ const STATIC: Record<string, { file: string; type: string; dir: "web" | "assets"
   "/orbit.js": { file: "orbit.js", type: "text/javascript; charset=utf-8", dir: "web" },
   "/orbit-layout.js": { file: "orbit-layout.js", type: "text/javascript; charset=utf-8", dir: "web" },
   "/pinch.js": { file: "pinch.js", type: "text/javascript; charset=utf-8", dir: "web" },
+  "/navigator.js": { file: "navigator.js", type: "text/javascript; charset=utf-8", dir: "web" },
   "/factory.css": { file: "factory.css", type: "text/css; charset=utf-8", dir: "web" },
   "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json", dir: "web" },
   "/icon-256.png": { file: "icon-256.png", type: "image/png", dir: "assets" },

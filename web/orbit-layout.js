@@ -244,3 +244,39 @@ export function arc(from, to, r, flip = false) {
   const b = polar(r, flip ? from : to);
   return `M${n1(a.x)} ${n1(a.y)}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} ${flip ? 0 : 1} ${n1(b.x)} ${n1(b.y)}`;
 }
+
+/** A name's lines, in pixels on screen whatever the zoom: how tall each is, the gap to its planet, and the air beside it. */
+export const NAME = { key: 15, title: 14, extra: 13, gap: 3, air: 2 };
+const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/** How tall a name of so many lines is, given how tall each of its lines is. */
+export const nameTall = (heights, lines) => heights.slice(0, lines).reduce((sum, tall) => sum + tall, lines ? NAME.gap : 0);
+
+/**
+ * How many lines each body's name gets, where the names can't run into a planet or each other: its key, then its
+ * title, then the rest. `detail` is how close the chart is ("keys", "titles" or "more"), and `titles` whether the
+ * reader asked for titles. A body is `{ key, x, edge, below, box, widths, heights, rank, r, lit }`: where its name
+ * is centred and starts, on screen, its disc's box, how wide and tall each of its three lines is (0 for a line it
+ * hasn't got), and `lit`: "name" for one that says its name with or without room, "key" for one that says its key.
+ * The lit come first, then the lowest rank, then the biggest. Returns `{ lines, squeezed }` by key: `squeezed` is a
+ * name written without room.
+ */
+export function fitNames(bodies, detail, titles = false) {
+  const weight = (b) => (b.lit === "name" ? 2 : b.lit === "key" ? 1 : 0);
+  const taken = bodies.map((b) => b.box);
+  const fitted = new Map();
+  for (const b of [...bodies].sort((p, q) => weight(q) - weight(p) || p.rank - q.rank || q.r - p.r)) {
+    const boxFor = (lines) => {
+      const wide = Math.max(...b.widths.slice(0, lines)) / 2 + NAME.air;
+      const tall = nameTall(b.heights, lines);
+      return { x0: b.x - wide, x1: b.x + wide, y0: b.below ? b.edge : b.edge - tall, y1: b.below ? b.edge + tall : b.edge };
+    };
+    const most = detail === "more" ? 3 : detail === "titles" || titles || b.lit === "name" ? 2 : 1;
+    const tries = [3, 2, 1].filter((lines) => lines <= most && (lines === 1 || b.widths[lines - 1] > 0));
+    const roomFor = tries.find((lines) => taken.every((t) => t === b.box || !overlap(t, boxFor(lines))));
+    const lines = roomFor ?? (b.lit === "name" ? tries[0] : b.lit === "key" ? 1 : 0);
+    if (lines) taken.push(boxFor(lines));
+    fitted.set(b.key, { lines, squeezed: !roomFor });
+  }
+  return fitted;
+}

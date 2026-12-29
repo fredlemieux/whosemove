@@ -2,17 +2,29 @@
 // outermost, each group a sector, each ticket a planet as big as its points, the critical path a gold spiral, and
 // each blocker outside the factory a comet. factory.js owns the selection, the lighting and the taps; this draws
 // the chart, keeps each ticket's own element across updates, and lets the rings drift.
+// A zoom shows more, not bigger: the chart grows, but a name is always written at one size on screen, so closer in
+// there's room for more names, then titles, then each ticket's status and whose move it is.
 // All data is inserted with textContent: titles come from other people's tickets.
-import { arc, bearing, link, ORBIT, orbit as chart, polar, roman, spiral, wedge, where } from "./orbit-layout.js";
+import { createNavigator, mark } from "./navigator.js";
+import { arc, bearing, fitNames, link, NAME, nameTall, ORBIT, orbit as chart, polar, roman, spiral, wedge, where } from "./orbit-layout.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const HALF = ORBIT.size / 2;
-const KEY_CHAR = 11; // how wide one character of a key is drawn, in the chart's units
-const ROOMY = 14; // up to this many tickets, every planet has room for its whole key and its title
-const TITLE_MOST = 22; // a title is cut to this many characters: a chart has no room for a sentence
+const ROOMY = 14; // up to this many tickets, a planet is named by its whole key
 const STATIONED = new Set(["building", "in-review", "needs-you"]);
-const ZOOM_MAX = 3; // a pinch goes in as far as this, and out to the whole chart
-const TITLES_FROM = 1.6; // zoomed in this far there's room for every planet's title
+const ZOOM_MAX = 3; // a pinch goes in at least as far as this, and out to the whole chart
+// What a planet's name says comes from how big the chart is on screen, in pixels to one of the chart's units.
+const DETAIL = { titlesFrom: 0.7, moreFrom: 1.7, most: 3.2 }; // titles whatever Keys says, then everything; a pinch stops at `most`
+const CHAR = { key: 7.3, title: 5.9, extra: 5.5 }; // how wide a character of each of a name's lines is on screen
+const TITLE_MOST = { titles: 22, more: 40 }; // a title is cut to this many characters: a chart has no room for a sentence
+const BODY_LEAST = 4.5; // a planet is never smaller than this on screen, in pixels
+const DISC = { slower: 0.3, most: 3 }; // a disc grows with the zoom, but this much slower than the chart, and no more than `most` times
+const SUN = { least: 19, most: 1.7 }; // the sun is never smaller than `least` on screen, nor grown more than `most` times for it
+const NUMERAL = { r: 10, drawn: 13, apart: 23 }; // a ring's numeral on screen and as drawn, and how far apart two must be to both be written
+const NAME_CHAR = 7.4; // how wide a character of a sector's name is on screen
+const RECHECK_FRAMES = 24; // how often a drifting chart looks again at which names have room
+/** Which names are written first when two would collide: the ones that need someone, then the work in hand. */
+const PRIORITY = ["needs-you", "held", "building", "in-review", "ready", "blocked", "done"];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
 function s(tag, cls, attrs, text) {
@@ -33,7 +45,7 @@ function keyLabel(key, y, short = false) {
   const project = projectOf(key);
   return add(s("text", "go-key", { y, "text-anchor": "middle" }), !short && s("tspan", null, null, project), key.slice(project.length));
 }
-const cut = (title) => (title.length > TITLE_MOST ? `${title.slice(0, TITLE_MOST - 1).trimEnd()}…` : title);
+const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text);
 
 /** The same faint stars every time: a chart doesn't twinkle. */
 function stars() {
@@ -115,6 +127,7 @@ export function createOrbit() {
   let ms = 0; // how long the rings have drifted
   let last = 0;
   let frame = 0;
+  let ticks = 0;
   let paused = false;
   let held = false;
   let inView = true; // until the page says otherwise
@@ -150,6 +163,7 @@ export function createOrbit() {
     if (last) ms += Math.min(now - last, 100); // a tab that was away doesn't leap ahead
     last = now;
     place();
+    if (++ticks % RECHECK_FRAMES === 0) relabel(); // a name that had room can drift into another's
     frame = requestAnimationFrame(tick);
   }
 
@@ -174,39 +188,177 @@ export function createOrbit() {
   svg.addEventListener("focusin", sync);
   svg.addEventListener("focusout", sync);
 
-  // ── the zoom: the whole chart in its frame at 1, and closer in, where every planet has room for its title
+  // ── the zoom: the whole chart in its frame at 1, and closer in, where there's room to say more
   let zoom = 1;
   let framedWidth = 0;
+  let shown = null; // what the last draw was asked to show: whether Titles is on
+  const about = new Map(); // by key: what a planet's name needs to be set again at another zoom
+  /** How many pixels one of the chart's units is on screen. */
+  const unit = (z = zoom) => (Math.min(scroller.clientWidth, scroller.clientHeight) * z) / ORBIT.size;
+  /** A pinch goes in until the chart is as big as `DETAIL.most` asks, however small its frame. */
+  const zoomMost = () => Math.max(ZOOM_MAX, DETAIL.most / (unit(1) || 1));
+
   function setZoom(z) {
     zoom = z;
-    svg.style.setProperty("--zoom", z.toFixed(4));
     svg.dataset.zoom = z.toFixed(4);
-    svg.classList.toggle("close", z >= TITLES_FROM);
     scroller.classList.toggle("zoomed", z > 1);
+    resize();
+    relabel();
   }
-  /** What a pinch drives: see pinch.js. A point on the chart is where it falls on the chart's box at a zoom of 1. */
+
+  /**
+   * The chart's box: its frame, and bigger each way by as much as the chart has grown. So any point of the chart can
+   * be brought under the fingers, and a wide frame has no more empty sky to pan across than it shows at a zoom of 1.
+   */
+  function resize() {
+    const whole = Math.min(scroller.clientWidth, scroller.clientHeight);
+    if (!whole) return;
+    const grown = whole * (zoom - 1);
+    Object.assign(svg.style, { width: `${scroller.clientWidth + grown}px`, height: `${scroller.clientHeight + grown}px` });
+  }
+
+  /**
+   * Sets everything whose size on screen doesn't follow the zoom: each planet's disc and name, the rings' numerals,
+   * the sectors' names and the sun. A name is written only where it has room, the tickets that need someone first.
+   */
+  function relabel() {
+    const u = unit();
+    if (!laid || !shown || !u) return;
+    const detail = u >= DETAIL.moreFrom ? "more" : u >= DETAIL.titlesFrom ? "titles" : "keys";
+    svg.dataset.detail = detail;
+    svg.style.setProperty("--unit", (1 / u).toFixed(4));
+    writeNames(sizeBodies(u, detail), detail);
+    fitNumerals(u);
+    fitSectorNames(u);
+    const sun = ground.querySelector(".go-sun");
+    if (sun) sun.setAttribute("transform", `scale(${n2(Math.max(zoom ** -DISC.slower, Math.min(SUN.most, SUN.least / (laid.sun * u))))})`);
+  }
+
+  /** Sizes each disc, and says where each name could go: what `fitNames` asks for, in pixels from the chart's centre. */
+  function sizeBodies(u, detail) {
+    const titleMost = TITLE_MOST[detail === "more" ? "more" : "titles"];
+    const bodies = [];
+    for (const [key, a] of about) {
+      const disc = Math.min(DISC.most, Math.max(zoom ** -DISC.slower, (BODY_LEAST * zoom ** (1 - DISC.slower)) / (a.r * u)));
+      const p = where(laid, key, ms);
+      const reach = a.reach * disc * u;
+      a.disc.setAttribute("transform", `scale(${n2(disc)})`);
+      a.label.setAttribute("transform", `translate(0 ${n2((a.below ? 1 : -1) * a.reach * disc)}) scale(${(1 / u).toFixed(4)})`);
+      const box = { x0: p.x * u - reach, x1: p.x * u + reach, y0: p.y * u - reach, y1: p.y * u + reach };
+      const marked = (...classes) => classes.some((cls) => a.g.classList.contains(cls));
+      bodies.push({
+        key, box, x: p.x * u, edge: a.below ? box.y1 : box.y0, below: a.below, rank: a.rank, r: a.r,
+        widths: [a.keyWide, Math.min(a.title.length, titleMost) * CHAR.title, Math.max(0, ...a.extra.map((line) => line.length)) * CHAR.extra],
+        heights: [NAME.key, NAME.title, NAME.extra * a.extra.length],
+        lit: marked("me", "selected") ? "name" : marked("hit") ? "key" : undefined,
+      });
+    }
+    return bodies;
+  }
+
+  function writeNames(bodies, detail) {
+    const titleMost = TITLE_MOST[detail === "more" ? "more" : "titles"];
+    const fitted = fitNames(bodies, detail, shown.titles);
+    for (const { key, heights } of bodies) {
+      const a = about.get(key);
+      const { lines, squeezed } = fitted.get(key);
+      const tall = nameTall(heights, lines);
+      a.cover.setAttribute("y", a.below ? 0 : -tall);
+      a.cover.setAttribute("height", tall);
+      a.label.dataset.lines = String(lines);
+      // A name written without room answers on its letters only, not over the planets under its box.
+      a.label.toggleAttribute("data-squeezed", squeezed);
+      if (a.titleEl && a.titleEl.dataset.most !== String(titleMost)) {
+        a.titleEl.dataset.most = String(titleMost);
+        a.titleEl.textContent = cut(a.title, titleMost);
+      }
+    }
+  }
+
+  /** A ring's numeral keeps its size, so far out only every few rings can have one. */
+  function fitNumerals(u) {
+    const rings = laid.rings;
+    const apart = rings.length > 1 ? Math.abs(rings[0].r - rings[1].r) * u : Infinity;
+    const every = Math.max(1, Math.ceil(NUMERAL.apart / apart));
+    for (const numeral of ground.querySelectorAll(".go-wave")) {
+      const wave = Number(numeral.dataset.wave);
+      const ring = rings[wave - 1];
+      numeral.setAttribute("transform", `translate(0 ${-ring.r}) scale(${(NUMERAL.r / (NUMERAL.drawn * u)).toFixed(4)})`);
+      numeral.toggleAttribute("hidden", (wave - 1) % every !== 0 && !numeral.classList.contains("on"));
+    }
+  }
+
+  /** A sector's name is cut to the arc it has, and says how many tickets only where that fits too. */
+  function fitSectorNames(u) {
+    for (const along of ground.querySelectorAll(".go-name textPath")) {
+      const fits = Math.floor((Number(along.dataset.arc) * u) / NAME_CHAR);
+      const name = along.dataset.name;
+      const count = along.dataset.count;
+      const withCount = name.length + count.length + 2 <= fits;
+      along.firstChild.textContent = cut(name, Math.max(2, fits));
+      along.lastChild.textContent = withCount ? count : "";
+    }
+  }
+
+  /** Where the chart's middle is on screen. */
+  function centre() {
+    const r = svg.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  /** What a pinch drives: see pinch.js. A point on the chart is how far it is from the chart's middle at a zoom of 1. */
   const camera = {
     scale: () => zoom,
     at(x, y) {
-      const r = svg.getBoundingClientRect();
-      return { x: (x - r.left) / zoom, y: (y - r.top) / zoom };
+      const c = centre();
+      return { x: (x - c.x) / zoom, y: (y - c.y) / zoom };
     },
     zoom(scale, x, y, point) {
-      setZoom(Math.min(ZOOM_MAX, Math.max(1, scale)));
-      const r = svg.getBoundingClientRect();
-      scroller.scrollLeft += r.left + point.x * zoom - x;
-      scroller.scrollTop += r.top + point.y * zoom - y;
+      setZoom(Math.min(zoomMost(), Math.max(1, scale)));
+      const c = centre();
+      scroller.scrollLeft += c.x + point.x * zoom - x;
+      scroller.scrollTop += c.y + point.y * zoom - y;
     },
     moving() {}, // the chart doesn't ease: nothing to stop
   };
-  // Turned or resized: the whole chart again. Not hidden (no width), and not a scrollbar coming (offsetWidth counts it).
+  // Turned or resized: the whole chart again. Not hidden (no width), and not a change of height alone, which only
+  // changes how big a unit is on screen.
   const resizing = new ResizeObserver(() => {
     const width = scroller.offsetWidth;
-    if (!width || width === framedWidth) return;
+    if (!width) return;
+    if (width === framedWidth) {
+      resize();
+      return relabel();
+    }
     framedWidth = width;
     setZoom(1);
   });
   resizing.observe(scroller);
+
+  // The whole chart, small, in the frame's corner: where the camera is, once the chart is bigger than its frame.
+  const nav = createNavigator(scroller, {
+    picture() {
+      const r = svg.getBoundingClientRect();
+      const side = Math.min(r.width, r.height);
+      return { left: r.left + (r.width - side) / 2, top: r.top + (r.height - side) / 2, width: side, height: side };
+    },
+    watch: [svg],
+  });
+  stage.append(nav.el);
+
+  function drawMap(view) {
+    const dot = (key, cls) => {
+      const p = where(laid, key);
+      return mark("circle", cls, { cx: n2(p.x), cy: n2(p.y), r: 15 });
+    };
+    nav.draw({ x: -HALF, y: -HALF, width: ORBIT.size, height: ORBIT.size }, [
+      mark("circle", "limb", { r: ORBIT.limb }),
+      ...laid.rings.filter((ring) => ring.wave === 1 || ring.wave === laid.rings.length).map((ring) => mark("circle", "ring", { r: ring.r })),
+      mark("circle", "sun", { r: laid.sun }),
+      ...view.cards.map((c) => dot(c.key, `s-${c.state}${c.critical ? " critical" : ""}`)),
+      ...view.outside.map((o) => dot(o.key, `s-${laid.comets[o.key].open ? "held" : "done"}`)),
+    ]);
+  }
 
   // ── the chart's ground: the sectors, the rings, the limb and the sun
   function drawGround(view, region) {
@@ -234,8 +386,11 @@ export function createOrbit() {
       // A name at the foot of the chart is set the other way round, so it never reads upside down.
       const flip = Math.sin((sector.mid * Math.PI) / 180) > 0.5;
       parts.push(s("path", "go-namepath", { id: `go-name-${i}`, d: arc(sector.from - 3, sector.to + 3, ORBIT.names + (flip ? 11 : 0), flip) }));
-      const along = s("textPath", null, { href: `#go-name-${i}`, startOffset: "50%" });
-      add(along, name, s("tspan", null, { dx: 9 }, plural(sector.count, "ticket")));
+      // What the name is, how many tickets it counts and how long its arc is: relabel() cuts it to fit.
+      const along = s("textPath", null, {
+        href: `#go-name-${i}`, startOffset: "50%", "data-name": name, "data-count": plural(sector.count, "ticket"), "data-arc": n2((ORBIT.names * (sector.to - sector.from + 6) * Math.PI) / 180),
+      });
+      add(along, s("tspan", null, null, name), s("tspan", "go-count", { dx: 9 }, plural(sector.count, "ticket")));
       parts.push(add(s("text", "go-name", { "text-anchor": "middle" }), along));
     });
     for (const ring of rings) parts.push(s("circle", `go-ring${ring.wave === 1 ? " outer" : ""}`, { r: ring.r }));
@@ -262,7 +417,45 @@ export function createOrbit() {
   // ── a planet, and a comet
   const lowerHalf = (angle) => Math.sin((angle * Math.PI) / 180) >= 0;
 
-  function fillPlanet(g, c, planet, { heavy, labels, short }) {
+  /** A planet's disc. The page hears its clicks, but a listener of its own tells the browser that a finger on the disc means the disc, not the key beside it. */
+  function discGroup() {
+    const g = s("g", "go-disc");
+    g.addEventListener("click", () => {});
+    return g;
+  }
+
+  /**
+   * A planet's or a comet's name: its key, a link to its ticket where it has one, then the lines `more` gives. It's
+   * laid out in pixels, away from the sun when `below`, and relabel() keeps it that size on screen.
+   */
+  function nameOf(t, { below, short, title, extra = [], open = false, url }) {
+    // Each line's baseline: the key nearest the planet, then the title, then the rest, going away from it.
+    const keyY = below ? NAME.key - 2 : -(NAME.gap + 2);
+    const titleY = keyY + (below ? NAME.title : -NAME.key);
+    const extraY = (i) => titleY + (below ? NAME.extra * (i + 1) : -NAME.title - NAME.extra * i);
+    const keyWide = (short ? t.key.length - projectOf(t.key).length : t.key.length) * CHAR.key;
+    const tall = NAME.key + (title ? NAME.title : 0) + NAME.extra * extra.length + NAME.gap;
+    const label = s("g", "go-label");
+    // Its name and its › are part of it, so the pointer can cross from the planet to the › without letting go.
+    const cover = s("rect", "go-hit", { x: n2(-keyWide / 2 - 4), y: below ? 0 : -tall, width: n2(keyWide + (open ? 34 : 8)), height: tall });
+    add(label, cover);
+    const key = keyLabel(t.key, keyY, short);
+    // The key is the way to the ticket itself, and as tall to a pointer as a finger needs.
+    const href = url(t.url);
+    const hit = s("rect", "go-hit", { x: n2(-keyWide / 2 - 3), y: keyY - 17, width: n2(keyWide + 6), height: 24 });
+    add(label, href ? add(s("a", "go-keylink", { href, target: "_blank", rel: "noopener", "aria-label": `${t.key}: open the ticket` }), hit, key) : key);
+    const titleEl = title ? s("text", "go-title", { y: titleY, "text-anchor": "middle" }, cut(title, TITLE_MOST.titles)) : null;
+    add(label, titleEl, ...extra.map((line, i) => s("text", "go-extra", { y: extraY(i), "text-anchor": "middle" }, line)));
+    if (open) {
+      add(label, add(
+        s("g", "go-open", { role: "button", tabindex: 0, "aria-label": `Ticket view for ${t.key}`, transform: `translate(${n2(keyWide / 2 + 14)} ${keyY - 4})` }),
+        s("title", null, null, "Ticket view"), s("circle", null, { r: 9 }), s("text", null, { y: 5, "text-anchor": "middle" }, "›"),
+      ));
+    }
+    return { label, titleEl, keyWide, cover };
+  }
+
+  function fillPlanet(g, c, planet, { heavy, labels, short, who, url }) {
     const critical = c.critical;
     const dotted = !critical && heavy.has(c.key);
     g.setAttribute("class", `go-planet s-${c.state}${critical ? " critical" : ""}${dotted ? " heavy" : ""}`);
@@ -275,18 +468,15 @@ export function createOrbit() {
     const reach = r + (haloed ? 5 : 0) + (stationed ? 4.5 : 0); // how far its rings go
     // Its name goes on the side away from the sun, unless a comet's tail comes in from there.
     const below = planet.below;
-    const keyY = below ? reach + 20 : -(reach + 8);
-    const labelWide = (short ? c.key.length - projectOf(c.key).length : c.key.length) * KEY_CHAR;
-    const open = add(
-      s("g", "go-open", { role: "button", tabindex: 0, "aria-label": `Ticket view for ${c.key}`, transform: `translate(${n2(labelWide / 2 + 13)} ${n2(keyY - 6)})` }),
-      s("title", null, null, "Ticket view"), s("circle", null, { r: 11 }), s("text", null, { y: 6.5, "text-anchor": "middle" }, "›"),
-    );
-    add(
-      g,
-      s("title", null, null, `${c.key}: ${c.title} · ${labels.LINE_LABEL[c.state]}${station}${c.size !== undefined ? ` · ${c.size} pt` : ""}`),
+    // What it says once there's room: where it is on the line and how big it is, then whose move it is.
+    const extra = [
+      [`${labels.LINE_LABEL[c.state]}${station}`, c.size !== undefined && `${c.size} pt`, c.frees ? `frees ${c.frees}` : null].filter(Boolean).join(" · "),
+      c.move && cut(`${who(c)}: ${c.move.why}`, TITLE_MOST.more),
+    ].filter(Boolean);
+    const { label, titleEl, keyWide, cover } = nameOf(c, { below, short, title: c.title, extra, open: true, url });
+    const disc = add(
+      discGroup(),
       s("circle", "go-hit", { r: n2(Math.max(reach + 5, 17)) }),
-      // Its name and its › are part of it, so the pointer can cross from the planet to the › without letting go.
-      s("rect", "go-hit", { x: n2(-labelWide / 2 - 4), y: n2(keyY - 15), width: n2(labelWide + 34), height: 21 }),
       haloed && s("circle", "go-halo", { r: n2(r + 5) }),
       stationed && s("circle", "go-station", { r: n2(reach) }),
       s("circle", "go-body", { r }),
@@ -294,29 +484,23 @@ export function createOrbit() {
       // Held: a dark moon slides over it.
       c.state === "held" && s("circle", "go-shadow", { r: n2(r * 0.94), cx: n2(r * 0.52), cy: n2(-r * 0.24) }),
       s("circle", "go-mark", { r: n2(reach + 4.5) }),
-      keyLabel(c.key, n2(keyY), short),
-      s("text", "go-title", { y: n2(below ? keyY + 15 : keyY - 16), "text-anchor": "middle" }, cut(c.title)),
-      open,
     );
+    add(g, s("title", null, null, `${c.key}: ${c.title} · ${labels.LINE_LABEL[c.state]}${station}${c.size !== undefined ? ` · ${c.size} pt` : ""}`), disc, label);
+    const rank = (critical ? 0 : 0.5) + Math.max(0, PRIORITY.indexOf(c.state));
+    about.set(c.key, { g, disc, label, cover, titleEl, title: c.title, extra, keyWide, reach, r, below, rank });
   }
 
-  function fillComet(g, o, comet) {
+  function fillComet(g, o, comet, { url }) {
     const state = comet.open ? "held" : "done";
     g.setAttribute("class", `go-planet go-comet s-${state}`);
     g.setAttribute("aria-label", `${o.key}: ${o.title}. Outside the factory, ${comet.open ? "open" : "done"}`);
     const below = lowerHalf(comet.angle);
     const r = comet.open ? 6.5 : 5;
     const tail = add(s("g", "go-tail"), s("path", null, { d: comet.open ? "M0 -6.5L92 0L0 6.5Z" : "M0 -5L58 0L0 5Z" }));
-    add(
-      g,
-      s("title", null, null, `${o.key}: ${o.title} · outside the factory, ${comet.open ? `open, holding up ${comet.targets.join(", ")}` : "done"}`),
-      s("circle", "go-hit", { r: 17 }),
-      tail,
-      s("circle", "go-body", { r }),
-      s("circle", "go-core", { r: n2(r * 0.42) }),
-      s("circle", "go-mark", { r: r + 5 }),
-      keyLabel(o.key, below ? r + 21 : -(r + 9)),
-    );
+    const { label, keyWide, cover } = nameOf(o, { below, url });
+    const disc = add(discGroup(), s("circle", "go-hit", { r: 17 }), tail, s("circle", "go-body", { r }), s("circle", "go-core", { r: n2(r * 0.42) }), s("circle", "go-mark", { r: r + 5 }));
+    add(g, s("title", null, null, `${o.key}: ${o.title} · outside the factory, ${comet.open ? `open, holding up ${comet.targets.join(", ")}` : "done"}`), disc, label);
+    about.set(o.key, { g, disc, label, cover, titleEl: null, title: "", extra: [], keyWide, reach: r + 3, r, below, rank: comet.open ? 1.2 : PRIORITY.length });
   }
 
   function drawBodies(view, options) {
@@ -342,17 +526,18 @@ export function createOrbit() {
     for (const c of view.cards) {
       const planet = { ...laid.planets[c.key] };
       planet.below = lowerHalf(planet.angle) !== cometBound.has(c.key);
-      const signature = JSON.stringify([c.state, c.critical, options.heavy.has(c.key), c.station, c.size, c.waitingOn.length, c.title, planet.r, planet.below, options.short]);
+      const signature = JSON.stringify([c.state, c.critical, options.heavy.has(c.key), c.station, c.size, c.waitingOn.length, c.title, c.url, c.frees, c.move, planet.r, planet.below, options.short]);
       body(c, signature, (g) => fillPlanet(g, c, planet, options));
     }
     for (const o of view.outside) {
       const comet = laid.comets[o.key];
-      body(o, JSON.stringify(["outside", comet.open, o.title, comet.targets, lowerHalf(comet.angle)]), (g) => fillComet(g, o, comet));
+      body(o, JSON.stringify(["outside", comet.open, o.title, o.url, comet.targets, lowerHalf(comet.angle)]), (g) => fillComet(g, o, comet, options));
     }
     for (const [key, g] of nodes) {
       if (seen.has(key)) continue;
       g.remove();
       nodes.delete(key);
+      about.delete(key);
     }
   }
 
@@ -379,19 +564,24 @@ export function createOrbit() {
     }
   }
 
-  /** Shows `view`. `heavy` is the heaviest chain's keys when it isn't the critical path, `region` the wave or station zoomed to. */
-  function draw(view, { heavy, region, labels }) {
+  /**
+   * Shows `view`. `heavy` is the heaviest chain's keys when it isn't the critical path, `region` the wave or station
+   * zoomed to, `titles` whether Titles is on, `who` names whose move a ticket is and `url` passes only a web address.
+   */
+  function draw(view, { heavy, region, labels, titles, who, url }) {
+    shown = { titles };
     laid = chart(view);
     svg.setAttribute("aria-label", `${view.name} as an orbit chart: shipping at the centre, wave 1 on the outer ring`);
     drawGround(view, region);
-    // A crowded chart names a planet by its number alone, when every ticket is in the one project, and keeps titles for the lit.
+    // A crowded chart names a planet by its number alone, when every ticket is in the one project.
     const roomy = view.cards.length <= ROOMY;
-    svg.classList.toggle("crowded", !roomy);
-    drawBodies(view, { heavy, labels, short: !roomy && new Set(view.cards.map((c) => projectOf(c.key))).size === 1 });
+    drawBodies(view, { heavy, labels, who, url, short: !roomy && new Set(view.cards.map((c) => projectOf(c.key))).size === 1 });
     drawEdges();
     const sized = view.cards.some((c) => c.size !== undefined);
     caption.textContent = `Wave I is the outer orbit: work falls inward to shipping.${sized ? " A planet is as big as its points." : ""}`;
     place();
+    relabel();
+    drawMap(view);
     sync();
   }
 
@@ -408,6 +598,8 @@ export function createOrbit() {
       held = !!on;
       sync();
     },
+    /** What's lit, selected or found has changed: a lit planet says more, and one that's found says its key. */
+    relit: relabel,
     toggleDrift() {
       paused = !paused;
       sync();
@@ -417,6 +609,7 @@ export function createOrbit() {
       document.removeEventListener("visibilitychange", sync);
       watching.disconnect();
       resizing.disconnect();
+      nav.destroy();
       cancelAnimationFrame(frame);
     },
   };
