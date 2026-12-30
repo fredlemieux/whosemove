@@ -67,6 +67,23 @@ describe("agentLink", () => {
   test("has nothing for a tool without an agent link", () => {
     expect(agentLink({ url: "http://127.0.0.1:4777" }, { hookSessionId: "abc-1", cwd: "/w" })).toBeUndefined();
   });
+
+  describe("for an agent that moved away from the directory it started in", () => {
+    let agent: { hookSessionId: string; cwd: string; project: string };
+
+    beforeEach(() => {
+      agent = { hookSessionId: "abc-1", cwd: "/Users/me/app/web", project: "-Users-me-app" };
+    });
+
+    test("fills {project} with its transcript's folder, not its current directory", () => {
+      expect(agentLink(tool, agent)).toBe("http://127.0.0.1:4777/#/-Users-me-app/abc-1/timeline");
+    });
+
+    test("still fills {cwd} with its current directory", () => {
+      const cwdTool = { url: "http://127.0.0.1:4777", links: { agent: "/open?dir={cwd}" } };
+      expect(agentLink(cwdTool, agent)).toBe("http://127.0.0.1:4777/open?dir=%2FUsers%2Fme%2Fapp%2Fweb");
+    });
+  });
 });
 
 describe("worktreeLink", () => {

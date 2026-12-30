@@ -56,6 +56,8 @@ export interface ServeDeps {
    * offers no Refresh now.
    */
   refreshNow?(feature?: string): Promise<string>;
+  /** Asks GitHub now for a newer version, as Refresh is pressed, sharing a check already running. */
+  checkVersion?(): Promise<void>;
   /** When the timed reads come next, and what is being read now; absent, the Refresh button shows neither. */
   clock?(): ReadClock;
   /** Called when a client asks for the state over HTTP, so a server paused for want of a dashboard catches up. */
@@ -220,11 +222,15 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         return json(state(deps));
 
       // Reads every source now, or with { feature }, just that feature (one the config names). A feature whose
-      // source failed is a 502 with its error.
+      // source failed is a 502 with its error. Every source is read when Refresh is pressed, so GitHub is asked for a
+      // new version then too.
       case "POST /api/refresh": {
         if (!deps.refreshNow) return fail(501, "this server can't refresh on demand");
         const { feature } = await body(req);
-        if (feature === undefined) return json({ ok: true, generatedAt: await deps.refreshNow() });
+        if (feature === undefined) {
+          void deps.checkVersion?.().catch(() => {}); // alongside the read, which never waits on it or fails with it
+          return json({ ok: true, generatedAt: await deps.refreshNow() });
+        }
         if (typeof feature !== "string") return fail(400, "feature must be a factory's name");
         if (!deps.snapshot().features.some((f) => f.name === feature)) return fail(404, "no such factory");
         try {
