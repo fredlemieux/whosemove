@@ -30,6 +30,7 @@ let host = null; // what app.js lent when it opened
 let scope = null; // "tools" when opened from the Tools button: only tools, until the chip is cleared
 let opener = null; // where the focus goes back to
 let shown = []; // the entries on the list, in order
+let slots = []; // "section:id" for each of them, to find the lit one again after a redraw
 let active = 0; // the one Enter runs
 
 function el(tag, cls, text) {
@@ -101,10 +102,14 @@ function option(hit, i) {
   return o;
 }
 
-function draw() {
+/** Lists what there is for what's typed. `keep` lights the same entry as before, if it's still there, without
+ * scrolling; otherwise the first one that can be opened is lit. */
+function draw({ keep = false } = {}) {
   if (!host) return;
+  const was = keep ? slots[active] : null;
   const groups = sections();
   shown = [];
+  slots = [];
   const parts = groups.map(([name, hits]) => {
     const group = el("div", `jump-group g-${name}`);
     group.setAttribute("role", "group");
@@ -113,7 +118,10 @@ function draw() {
     group.setAttribute("aria-labelledby", title.id);
     group.append(title);
     if (!hits.length) group.append(el("div", "jump-empty", name === "recent" ? "Places you visit show up here." : "Nothing here."));
-    for (const hit of hits) group.append(option(hit, shown.push(hit.entry) - 1));
+    for (const hit of hits) {
+      slots.push(`${name}:${hit.entry.id}`);
+      group.append(option(hit, shown.push(hit.entry) - 1));
+    }
     return group;
   });
   const searching = !!input.value.trim() || scope === "tools";
@@ -122,10 +130,11 @@ function draw() {
   scopeChip.hidden = scope !== "tools";
   input.placeholder = scope === "tools" ? "Open a tool…" : "Jump to a ticket, tool or view…  > for commands";
   tally.textContent = searching ? `${shown.length} result${shown.length === 1 ? "" : "s"}` : "type > for commands";
-  light(Math.min(active, shown.length - 1), true);
+  const kept = was == null ? -1 : slots.indexOf(was);
+  light(kept >= 0 ? kept : Math.max(0, shown.findIndex((entry) => !entry.disabled)), kept < 0);
 }
 
-/** Lights entry `i` as the one Enter runs, skipping any that can't be opened. */
+/** Lights entry `i` as the one Enter runs. */
 function light(i, scroll) {
   list.querySelector('[aria-selected="true"]')?.setAttribute("aria-selected", "false");
   active = Math.max(0, i);
@@ -171,7 +180,6 @@ function onKey(e) {
   if (e.key === "Enter") return e.preventDefault(), run(active);
   if (e.key === "Backspace" && !input.value && scope) {
     scope = null;
-    active = 0;
     draw();
   }
 }
@@ -184,7 +192,6 @@ function open(lent, { scope: only = null } = {}) {
   if (!isOpen()) opener = document.activeElement;
   scope = only;
   input.value = "";
-  active = 0;
   root.hidden = false;
   draw();
   input.focus();
@@ -194,6 +201,7 @@ function open(lent, { scope: only = null } = {}) {
 function close() {
   if (!isOpen()) return;
   root.hidden = true;
+  if (panel.contains(document.activeElement)) document.activeElement.blur(); // the browser would only drop it at its next frame
   host = null;
   const back = opener;
   opener = null;
@@ -202,13 +210,10 @@ function close() {
 
 /** Draws it again with what there is now, keeping what's typed and the entry lit. */
 function refresh() {
-  if (isOpen()) draw();
+  if (isOpen()) draw({ keep: true });
 }
 
-input.addEventListener("input", () => {
-  active = 0;
-  draw();
-});
+input.addEventListener("input", () => draw());
 root.addEventListener("keydown", onKey);
 root.querySelector(".jump-scrim").addEventListener("click", close);
 $("jump-close").addEventListener("click", close);

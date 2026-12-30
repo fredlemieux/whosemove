@@ -2,7 +2,7 @@
 // tools and views; typed into, it finds tickets, tools and views; ">" lists commands. Then the header's Back and
 // Forward. Run with `bun run test:ui`.
 import { beforeEach, describe, expect, test } from "bun:test";
-import { address, CHECKOUT_HASH, type LinkTool, open, openedTabs, page, PHONE, ranOnMac, TOOL_URL } from "./gods-eye.harness";
+import { address, CHECKOUT_HASH, type LinkTool, open, openedTabs, page, PHONE, ranOnMac, TOOL_URL, update } from "./gods-eye.harness";
 
 /** Great Scott answers, shown as a tab; Logs is configured but isn't answering. */
 const TOOLS: { tool: "tab"; linkTools: LinkTool[] } = { tool: "tab", linkTools: [{ id: "logs", name: "Logs", links: {}, up: false }] };
@@ -124,6 +124,38 @@ describe("Jump to…", () => {
       test("gives the focus back to the field", async () => {
         expect(await focusedId()).toBe("jump-open");
       });
+    });
+  });
+
+  describe("empty, with nothing visited yet and the first tool not answering", () => {
+    beforeEach(async () => {
+      await open({ linkTools: [{ id: "logs", name: "Logs", links: {}, up: false }, { id: "evals", name: "Evals", links: {} }] });
+      await page.keyboard.press("Meta+k");
+    });
+
+    test("lights the first tool that answers, so Enter opens something", async () => {
+      expect(await lit().locator(".jump-label").textContent()).toBe("Evals");
+    });
+  });
+
+  describe("with a ticket lit when the state changes under it", () => {
+    beforeEach(async () => {
+      await open(TOOLS);
+      await search("CHK");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await lit().filter({ hasText: "CHK-5" }).waitFor();
+      await update((s) => {
+        s.features[0]!.cards = s.features[0]!.cards.filter((c) => c.key !== "CHK-1"); // a ticket listed above it goes
+      });
+    });
+
+    test("keeps the same ticket lit", async () => {
+      expect(await lit().locator(".jump-key").textContent()).toBe("CHK-5");
+    });
+
+    test("keeps what was typed", async () => {
+      expect(await page.locator("#jump-q").inputValue()).toBe("CHK");
     });
   });
 
@@ -253,6 +285,17 @@ describe("Jump to…", () => {
   });
 
   // A tool with its own `open` command launches that on the Mac, from the hub and from a search alike, never a tab.
+  describe("listing a tool opened by its own command", () => {
+    beforeEach(async () => {
+      await open({ tool: "own-open" });
+      await page.keyboard.press("Meta+k");
+    });
+
+    test("says it opens in its own app", async () => {
+      expect(await option("Great Scott").locator(".jump-hint").textContent()).toBe("opens in its own app");
+    });
+  });
+
   describe("picking a tool opened by its own command, from the hub", () => {
     beforeEach(async () => {
       await open({ tool: "own-open" });
@@ -505,7 +548,7 @@ describe("Back and Forward", () => {
 
   describe("after going somewhere", () => {
     beforeEach(async () => {
-      await open(TOOLS);
+      await open({ ...TOOLS, platform: "MacIntel" });
       await toYourMoves();
     });
 
@@ -591,7 +634,7 @@ describe("Back and Forward", () => {
 
   describe("after following a link on the page", () => {
     beforeEach(async () => {
-      await open(TOOLS);
+      await open({ ...TOOLS, platform: "MacIntel" });
       await page.locator("#mode-factory").click();
       await page.locator(".frow-open").click();
       await page.locator(".fcrumb b").waitFor();
@@ -605,6 +648,43 @@ describe("Back and Forward", () => {
 
     test("can go forward to it again", async () => {
       expect(await forward().isEnabled()).toBe(true);
+    });
+  });
+});
+
+describe("Back and Forward's shortcuts", () => {
+  describe("on a Mac", () => {
+    beforeEach(() => open({ ...TOOLS, platform: "MacIntel" }));
+
+    test("Back's tooltip names ⌃-", async () => {
+      expect(await page.locator("#back").getAttribute("title")).toBe("Back (⌃-)");
+    });
+
+    test("Forward's tooltip names ⌃⇧-", async () => {
+      expect(await page.locator("#forward").getAttribute("title")).toBe("Forward (⌃⇧-)");
+    });
+  });
+
+  describe("on a computer that isn't a Mac", () => {
+    beforeEach(async () => {
+      await open({ ...TOOLS, platform: "Win32" });
+      await toYourMoves();
+    });
+
+    test("Back's tooltip names the browser's Alt+←", async () => {
+      expect(await page.locator("#back").getAttribute("title")).toBe("Back (Alt+←)");
+    });
+
+    test("Forward's tooltip names the browser's Alt+→", async () => {
+      expect(await page.locator("#forward").getAttribute("title")).toBe("Forward (Alt+→)");
+    });
+
+    test("Ctrl+- is left to zoom out, not taken for Back", async () => {
+      const kept = await page.evaluate(() => {
+        const e = new KeyboardEvent("keydown", { key: "-", code: "Minus", ctrlKey: true, bubbles: true, cancelable: true });
+        return document.body.dispatchEvent(e);
+      });
+      expect(kept).toBe(true);
     });
   });
 });

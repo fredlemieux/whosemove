@@ -199,6 +199,13 @@ async function openTool(t, target = {}) {
   else window.open(src, `whosemove-${t.id}`);
 }
 
+/** Where openTool will open `t`, in words, decided the same way. */
+function howToolOpens(t) {
+  if (LOCAL && t.ownOpen) return "opens in its own app";
+  if (!LOCAL && !t.remote) return "opens on your computer";
+  return t.show === "tab" ? "opens here" : "opens on its own ↗";
+}
+
 function showTool(id, src) {
   const f = $("tool-frame");
   if (src && f.src !== src) f.src = src;
@@ -1178,16 +1185,19 @@ function renderUpdate(u) {
   const b = $("update");
   b.hidden = !u;
   if (!u) return;
-  const n = u.behind === 1 ? "1 new commit" : `${u.behind} new commits`;
   b.disabled = !!changing;
   b.textContent = changing ?? (u.kind === "restart" ? "⬆ Restart work serve" : "⬆ Update");
-  b.onclick = () => {
-    if (u.kind === "restart" && state.can?.restart) changeServer("Restarting…", "/api/restart");
-    else if (u.kind === "update" && state.can?.update) changeServer("Updating…", "/api/update");
-    else toast(u.kind === "restart"
-      ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
-      : `${n}: on your Mac, run work update, then restart work serve`);
-  };
+  b.onclick = () => applyUpdate(u);
+}
+
+/** Installs update `u` and restarts into it, or just restarts; a server that can't says how to by hand. */
+function applyUpdate(u) {
+  if (u.kind === "restart" && state.can?.restart) return changeServer("Restarting…", "/api/restart");
+  if (u.kind === "update" && state.can?.update) return changeServer("Updating…", "/api/update");
+  const n = u.behind === 1 ? "1 new commit" : `${u.behind} new commits`;
+  toast(u.kind === "restart"
+    ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
+    : `${n}: on your Mac, run work update, then restart work serve`);
 }
 
 // Asks the server to restart, or to update and then restart. It goes away for a moment; the connection comes back by
@@ -1303,7 +1313,7 @@ function recentEntries() {
 function toolEntries() {
   return (state?.tools ?? []).map((t) => {
     const on = toolView === t.id;
-    const how = !t.up ? "not answering" : on ? "on show" : !LOCAL && !t.remote ? "opens on your computer" : t.show === "tab" ? "opens here" : LOCAL && t.ownOpen ? "opens in its own app" : "opens on its own ↗";
+    const how = !t.up ? "not answering" : on ? "on show" : howToolOpens(t);
     return { id: `tool:${t.id}`, icon: "tool", label: t.name, also: t.id, hint: how, dot: t.up ? "up" : "down", disabled: !t.up, here: on, run: () => (on ? showDashboard() : openTool(t)) };
   });
 }
@@ -1361,14 +1371,19 @@ function commandEntries() {
   const cmd = (id, label, hint, run) => ({ id: `cmd:${id}`, icon: "command", label, hint, run });
   const out = [];
   if (can.refresh) out.push(cmd("refresh", "Refresh now", "read everything again", refreshNow));
-  if (u) out.push(cmd("update", u.kind === "restart" ? "Restart work serve" : "Update", u.kind === "restart" ? "into the version installed" : "install the new version, then restart", () => $("update").click()));
-  else if (can.refresh) out.push(cmd("check", "Check for updates", "and read everything again", checkForUpdates));
-  if (can.restart && u?.kind !== "restart") out.push(cmd("restart", "Restart server", "work serve starts again in place", () => changeServer("Restarting…", "/api/restart")));
+  if (u && !changing) out.push(cmd("update", u.kind === "restart" ? "Restart work serve" : "Update", u.kind === "restart" ? "into the version installed" : "install the new version, then restart", () => applyUpdate(u)));
+  else if (!u && can.refresh) out.push(cmd("check", "Check for updates", "and read everything again", checkForUpdates));
+  if (can.restart && !changing && u?.kind !== "restart") out.push(cmd("restart", "Restart server", "work serve starts again in place", restartServer));
   const picture = pictureControls();
   if (picture && picture.orbit !== null) out.push(cmd("picture", picture.orbit ? "Show God's-eye" : "Show Orbit", route.factory, () => picture.setPicture(picture.orbit ? "gods-eye" : "orbit")));
   if (picture) out.push(cmd("line", picture.folded ? "Unfold the line" : "Fold the line", "the bays under the picture", () => picture.setFolded(!picture.folded)));
   out.push(cmd("copy", "Copy current URL", "this page's address, without the token", copyUrl));
   return out;
+}
+
+function restartServer() {
+  toast("Restarting work serve…"); // with no update, the header has no button to say so
+  changeServer("Restarting…", "/api/restart");
 }
 
 async function checkForUpdates() {
@@ -1505,14 +1520,17 @@ $("jump-open").onclick = () => openJump();
 $("tools-open").onclick = () => openJump("tools");
 $("jump-kbd").textContent = IS_MAC ? "⌘K" : "Ctrl K";
 $("jump-open").title = `Jump to a ticket, tool or view (${IS_MAC ? "⌘K" : "Ctrl+K"})`;
-// ⌘K (Ctrl+K) opens Jump to…; ⌃- goes back and ⌃⇧- forward, as in an editor. The overlay keeps its own keys.
+// Elsewhere Ctrl+- zooms out, and the browser's own Alt+← and Alt+→ already step through the same places.
+$("back").title = `Back (${IS_MAC ? "⌃-" : "Alt+←"})`;
+$("forward").title = `Forward (${IS_MAC ? "⌃⇧-" : "Alt+→"})`;
+// ⌘K (Ctrl+K) opens Jump to…; on a Mac ⌃- goes back and ⌃⇧- forward, as in an editor. The overlay keeps its own keys.
 document.addEventListener("keydown", (e) => {
   if (e.altKey) return;
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
     e.preventDefault();
     return openJump();
   }
-  if (e.ctrlKey && !e.metaKey && e.code === "Minus") {
+  if (IS_MAC && e.ctrlKey && !e.metaKey && e.code === "Minus") {
     e.preventDefault();
     if (e.shiftKey) goForward();
     else goBack();

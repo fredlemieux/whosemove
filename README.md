@@ -185,7 +185,7 @@ Change requests from bots (e.g. CodeRabbit) block like anyone's. On your own PRs
   - **Start with `>`** for commands, only those that make sense where you are: Refresh now, Check for updates (or Update when there is one), Restart server, Orbit or God's-eye, Fold the line, and Copy current URL.
   - **Tools** in the header opens it on just the tools. A tool on show is named there instead, lit.
   - **On a phone** the header has just a search button, and the overlay fills the screen.
-- **Back and Forward.** ‹ and › beside the name, or ⌃- and ⌃⇧-, step through the places you've been, the same steps as the browser's own Back and Forward.
+- **Back and Forward.** ‹ and › beside the name, or ⌃- and ⌃⇧- on a Mac (Alt+← and Alt+→ elsewhere), step through the places you've been, the same steps as the browser's own Back and Forward.
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/phone-dark.png">
