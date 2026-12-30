@@ -15,7 +15,6 @@ const ICONS = {
   factory: '<path d="M2.5 13.5v-6l3 2v-2l3 2v-2l3 2V2.5h2v11z"/>',
   orbit: '<circle cx="8" cy="8" r="2"/><ellipse cx="8" cy="8" rx="6" ry="2.6" transform="rotate(-25 8 8)"/>',
   command: '<path d="m4 5 3 3-3 3M8.5 11.5h4"/>',
-  place: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/>',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -26,12 +25,14 @@ const list = $("jump-list");
 const tally = $("jump-count");
 const scopeChip = $("jump-scope");
 
-let host = null; // what app.js lent when it opened: { mac, catalog() }
+let host = null; // what app.js lent when it opened: { commandKey(e), catalog() }
 let scope = null; // "tools" when opened from the Tools button: only tools, until the chip is cleared
 let opener = null; // where the focus goes back to
 let shown = []; // the entries on the list, in order
 let slots = []; // "section:id" for each of them, to find the lit one again after a redraw
 let active = 0; // the one Enter runs
+let pressed = false; // a finger or button is down on the list: a redraw now would take the row from under it
+let behind = false; // an update came while it was down
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -175,7 +176,7 @@ function onKey(e) {
     e.preventDefault();
     return f[(at + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
   }
-  if ((host.mac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "k") return e.preventDefault(), input.select();
+  if (host.commandKey(e) && e.key.toLowerCase() === "k") return e.preventDefault(), input.select();
   if (e.target !== input) return;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") return e.preventDefault(), step(e.key === "ArrowDown" ? 1 : -1);
   if (e.key === "Enter") return e.preventDefault(), run(active);
@@ -209,12 +210,25 @@ function close() {
   if (back && back !== document.body && back.isConnected && !back.closest("[hidden]")) back.focus({ preventScroll: true });
 }
 
-/** Draws it again with what there is now, keeping what's typed and the entry lit. */
+/** Draws it again with what there is now, keeping what's typed and the entry lit; after the tap, if one is under way. */
 function refresh() {
-  if (isOpen()) draw({ keep: true });
+  if (!isOpen()) return;
+  if (pressed) behind = true;
+  else draw({ keep: true });
+}
+
+function letGo() {
+  if (!pressed) return;
+  pressed = false;
+  if (!behind) return;
+  behind = false;
+  setTimeout(refresh); // after the click this press makes, which comes in the same go as the release
 }
 
 input.addEventListener("input", () => draw());
+list.addEventListener("pointerdown", () => (pressed = true));
+document.addEventListener("pointerup", letGo);
+document.addEventListener("pointercancel", letGo);
 root.addEventListener("keydown", onKey);
 root.querySelector(".jump-scrim").addEventListener("click", close);
 $("jump-close").addEventListener("click", close);

@@ -176,6 +176,24 @@ describe("Jump to…", () => {
     });
   });
 
+  describe("with a live update between pressing a row and letting go", () => {
+    beforeEach(async () => {
+      await open(TOOLS);
+      await toYourMoves();
+      await page.keyboard.press("Meta+k");
+      const row = await page.locator("#jump .g-recent .jump-opt").first().boundingBox();
+      await page.mouse.move(row!.x + row!.width / 2, row!.y + row!.height / 2);
+      await page.mouse.down();
+      await page.evaluate(() => (window as unknown as { jumpTo: { refresh(): void } }).jumpTo.refresh());
+      await page.mouse.up();
+    });
+
+    test("still goes where the row says", async () => {
+      await page.waitForFunction((hash) => location.hash === hash, CHECKOUT_HASH);
+      expect(await address()).toBe(CHECKOUT_HASH);
+    });
+  });
+
   describe("empty, after a factory was visited", () => {
     beforeEach(async () => {
       await open(TOOLS);
@@ -293,6 +311,14 @@ describe("Jump to…", () => {
 
       test("gives the focus back to the Tools button", async () => {
         expect(await focusedId()).toBe("tools-open");
+      });
+
+      describe("then the Tools button again", () => {
+        beforeEach(() => page.locator("#tools-open").click());
+
+        test("says the tool is on show", async () => {
+          expect(await option("Great Scott").locator(".jump-hint").textContent()).toBe("on show");
+        });
       });
     });
 
@@ -581,7 +607,7 @@ describe("Back and Forward", () => {
 
   describe("after going somewhere", () => {
     beforeEach(async () => {
-      await open({ ...TOOLS, platform: "MacIntel" });
+      await open(TOOLS);
       await toYourMoves();
     });
 
@@ -667,7 +693,7 @@ describe("Back and Forward", () => {
 
   describe("after following a link on the page", () => {
     beforeEach(async () => {
-      await open({ ...TOOLS, platform: "MacIntel" });
+      await open(TOOLS);
       await page.locator("#mode-factory").click();
       await page.locator(".frow-open").click();
       await page.locator(".fcrumb b").waitFor();
@@ -687,7 +713,7 @@ describe("Back and Forward", () => {
 
 describe("Back and Forward's shortcuts", () => {
   describe("on a Mac", () => {
-    beforeEach(() => open({ ...TOOLS, platform: "MacIntel" }));
+    beforeEach(() => open(TOOLS));
 
     test("Back's tooltip names ⌃-", async () => {
       expect(await page.locator("#back").getAttribute("title")).toBe("Back (⌃-)");

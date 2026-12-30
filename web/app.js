@@ -1295,7 +1295,9 @@ function showItem(key, list) {
 
 // ── Jump to…: what the overlay (web/jump.js) lists, built afresh each time it asks
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-const jumpHost = { mac: IS_MAC, catalog: () => ({ recent: recentEntries(), tools: toolEntries(), views: viewEntries(), tickets: ticketEntries(), commands: commandEntries() }) };
+/** ⌘ on a Mac, Ctrl elsewhere, alone: what ⌘K is pressed with. */
+const commandKey = (e) => (IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+const jumpHost = { commandKey, catalog: () => ({ recent: recentEntries(), tools: toolEntries(), views: viewEntries(), tickets: ticketEntries(), commands: commandEntries() }) };
 
 function openJump(scope = null) {
   window.jumpTo?.open(jumpHost, { scope });
@@ -1525,7 +1527,6 @@ $("back").title = `Back (${IS_MAC ? "⌃-" : "Alt+←"})`;
 $("forward").title = `Forward (${IS_MAC ? "⌃⇧-" : "Alt+→"})`;
 // ⌘K (Ctrl+K elsewhere) opens Jump to…; on a Mac ⌃- goes back and ⌃⇧- forward, as in an editor. A Mac's ⌃K is left
 // to text boxes, where it deletes to the end of the line. The overlay keeps its own keys.
-const commandKey = (e) => (IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
 document.addEventListener("keydown", (e) => {
   if (e.altKey) return;
   if (commandKey(e) && !e.shiftKey && e.key.toLowerCase() === "k") {
