@@ -108,6 +108,8 @@ export interface Session {
   updatedAt?: string;
   /** From the session-state hook: the agent's own session id, which tells apart agents outside cmux (no tab, no workspace). */
   hookSessionId?: string;
+  /** From the session-state hook: Claude Code's folder for the agent's transcript, named after where it started. */
+  project?: string;
   /** Set when the agent runs inside a desktop app (see src/adapters/apps.ts): a link that opens it there. */
   app?: { name: string; url: string; archived?: boolean };
 }

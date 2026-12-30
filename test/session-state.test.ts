@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type ApiError, endsWithQuestion, type HookInput, lastApiError, lastAssistantText, mayEndOnLimit, nextState, readStates,
-  removeState, resetTime, type SessionState, stateAt, writeState,
+  removeState, resetTime, type SessionState, stateAt, transcriptProject, writeState,
 } from "../src/session-state";
 
 const input = (over: Partial<HookInput>): HookInput => ({ hook_event_name: "Stop", session_id: "s1", cwd: "/wt", ...over });
@@ -91,6 +91,30 @@ describe("nextState", () => {
   describe("on Stop after a statement", () => {
     test("is finished", () => {
       expect(nextState(input({}), "Done.")?.state).toBe("finished");
+    });
+  });
+});
+
+describe("transcriptProject", () => {
+  let path: string | undefined;
+
+  describe("with a transcript path", () => {
+    beforeEach(() => {
+      path = "/Users/me/.claude/projects/-Users-me-app/abc-1.jsonl";
+    });
+
+    test("is the name of the folder the transcript is in", () => {
+      expect(transcriptProject(path)).toBe("-Users-me-app");
+    });
+  });
+
+  describe("without a transcript path", () => {
+    beforeEach(() => {
+      path = undefined;
+    });
+
+    test("is undefined", () => {
+      expect(transcriptProject(path)).toBeUndefined();
     });
   });
 });

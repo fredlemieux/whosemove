@@ -6,7 +6,7 @@
  */
 import { spawnSync } from "node:child_process";
 import {
-  type HookInput, lastApiError, lastAssistantText, mayEndOnLimit, nextState, readStates, removeState, writeState,
+  type HookInput, lastApiError, lastAssistantText, mayEndOnLimit, nextState, readStates, removeState, transcriptProject, writeState,
 } from "../src/session-state";
 
 function branchOf(cwd: string): string | undefined {
@@ -33,6 +33,7 @@ try {
           sessionId: input.session_id,
           ...next,
           cwd,
+          project: transcriptProject(input.transcript_path) ?? prev?.project,
           branch: prev?.cwd === cwd ? prev.branch : branchOf(cwd),
           workspaceId: process.env.CMUX_WORKSPACE_ID,
           surfaceId: process.env.CMUX_SURFACE_ID,

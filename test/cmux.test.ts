@@ -119,6 +119,11 @@ describe("mergeSessions", () => {
     expect(mergeSessions(cmux, hook).find((s) => s.workspaceId === "ws-1")?.updatedAt).toBe("2026-11-30T11:00:00Z");
   });
 
+  test("passes on the folder its transcript is in", () => {
+    const started = [{ ...hook[0]!, project: "-wt" }];
+    expect(mergeSessions(cmux, started).find((s) => s.workspaceId === "ws-1")?.project).toBe("-wt");
+  });
+
   test("uses the hook's real cwd", () => {
     expect(mergeSessions(cmux, hook).find((s) => s.workspaceId === "ws-1")?.cwd).toBe("/wt/DEV-1");
   });

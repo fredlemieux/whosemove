@@ -1,6 +1,6 @@
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 export const SESSIONS_DIR = process.env.WORK_SESSIONS_DIR ?? join(homedir(), ".cache/work/sessions");
 
@@ -14,6 +14,8 @@ export interface SessionState {
   /** While paused: when the limit resets (ISO), when it could be told. */
   resetsAt?: string;
   cwd: string;
+  /** Claude Code's folder for the session's transcript, named after where it started, which `cwd` can move away from. */
+  project?: string;
   branch?: string;
   workspaceId?: string;
   surfaceId?: string;
@@ -41,6 +43,9 @@ export interface ApiError {
   /** Unix seconds, from the record's rate-limit details. */
   resetsAt?: number;
 }
+
+/** The folder in ~/.claude/projects a transcript is filed in, or undefined without a transcript path. */
+export const transcriptProject = (transcriptPath?: string) => (transcriptPath ? basename(dirname(transcriptPath)) : undefined);
 
 const VOICE_LINE = /^\s*🗣️/u;
 const NUMBERED = /^\s*\d+\.\s+\S/;
