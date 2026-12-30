@@ -149,7 +149,7 @@ A **factory** is a feature whose tickets whosemove lays out in waves, showing wh
 
 Opening a factory reads it straight away and shows the **god's-eye view**: the whole factory as one picture.
 
-- **Layout.** A column per wave and a lane per group. Each ticket is coloured by its state, with its station, how many tickets it still waits on, and its points.
+- **Layout.** A column per wave and a lane per group. Each ticket is coloured by its state, with its station, how many tickets it still waits on, and its points. In a window wider than the picture needs, the waves move apart to fill it, up to twice their spacing, and the cards stay the size the window's height allows.
 - **The critical path** is drawn in gold. The heaviest chain by points is dotted when it's a different one.
 - **Four tiles** above the picture say whose move it is, what is stuck and why, what to start next (ready tickets, ranked by how many they free), and how long the critical path is.
 

@@ -40,7 +40,11 @@ export interface LaidEdge {
 export interface Laid {
   width: number;
   height: number;
+  /** The picture's size with its waves at their own spacing: what the camera fits to the stage. */
+  natural: Extent;
   size: CardSize;
+  /** How far apart the waves are in this picture: `size.column`, or more where a wide stage spread them. */
+  column: number;
   columns: { wave: number; x: number; count: number; points?: number }[];
   outsideColumn: { x: number; width: number } | null;
   lanes: { group: string; top: number; height: number; count: number; x: number; width: number }[];
@@ -49,6 +53,7 @@ export interface Laid {
 }
 
 export function groupsOf(view: FeatureView): string[];
-export function layout(view: FeatureView): Laid;
+export function spreadColumn(stageWidth: number, laid: Laid, scale: number): number;
+export function layout(view: FeatureView, spacing?: { column?: number }): Laid;
 export function walk(view: FeatureView, key: string): { up: Set<string>; down: Set<string> };
 export function frame(laid: Laid, keys: string[]): Box | null;

@@ -3,7 +3,7 @@
 // address); it draws once, then changes only what a live update changed, so the camera and the selection stay put.
 // Orbit (web/orbit.js) is a second picture of the same factory, with the same selection, tiles, line and ticket view.
 // All data is inserted with textContent: titles and reasons come from other people's tickets.
-import { detailAt, frame, insideAt, keyPad, labelAt, layout, pinchRange, startScale, walk, ZOOM } from "./factory-layout.js";
+import { detailAt, frame, insideAt, keyPad, labelAt, layout, pinchRange, spreadColumn, startScale, walk, ZOOM } from "./factory-layout.js";
 import { createNavigator, mark, wirePan } from "./navigator.js";
 import { createOrbit } from "./orbit.js";
 import { wirePinch } from "./pinch.js";
@@ -308,22 +308,40 @@ function stageHeight(asked) {
   return stage.clientHeight;
 }
 
+/**
+ * Lays the picture out again with its waves `column` apart: a stage wider than the picture at its start zoom has
+ * them spread to fill it, so the cards stay the size the height allows. Zooming leaves the spacing alone; only a
+ * stage that changed its size changes it. Gives how far across the picture the stage's middle was, for `fit` to
+ * put back, or nothing when the waves are that far apart already.
+ */
+function respread(column) {
+  const { stage, laid, scale } = S;
+  if (column === laid.column) return null;
+  const middle = (stage.scrollLeft + stage.clientWidth / 2) / (laid.width * scale);
+  drawPicture(column);
+  applyLight();
+  return middle;
+}
+
 /** The stage's size as the camera's sums want it. */
 const stageSize = () => ({ width: S.stage.clientWidth, height: S.stage.clientHeight });
 
 function fit() {
-  const { stage, laid } = S;
+  const { stage } = S;
   const width = stage.clientWidth;
-  if (!width || !laid || inOrbit()) return; // the orbit chart fits itself
+  if (!width || !S.laid || inOrbit()) return; // the orbit chart fits itself
   // Turned or resized: start again from the start. The width with its border, so only a real resize counts.
   if (S.fitWidth !== stage.offsetWidth) S.zoom = null;
   S.fitWidth = stage.offsetWidth;
-  const height = stageHeight(Math.round(laid.height * startScale({ width, height: Infinity }, laid, S.titles, S.insisted).start));
-  const { start, titles } = startScale({ width, height }, laid, S.titles, S.insisted);
+  const { natural } = S.laid;
+  const height = stageHeight(Math.round(natural.height * startScale({ width, height: Infinity }, natural, S.titles, S.insisted).start));
+  const { start, titles } = startScale({ width, height }, natural, S.titles, S.insisted);
   if (titles !== S.asTitles) {
     S.asTitles = titles;
     drawCards();
   }
+  const middle = respread(spreadColumn(width, S.laid, start));
+  const { laid } = S;
   const box = !S.zoom && S.region ? frame(laid, members(S.region).map((c) => c.key)) : null;
   let scale = S.zoom ?? start;
   let pad = 0;
@@ -332,6 +350,8 @@ function fit() {
     scale = clamp(Math.min((width - pad) / box.w, height / box.h), start, Math.max(start * 2.1, 1.05));
   }
   applyScale(scale, S.region && width >= 900 ? PANEL : 0);
+  // A reader zoomed in keeps the part of the picture they were on, though its waves have moved.
+  if (S.zoom && middle !== null) stage.scrollLeft = middle * laid.width * scale - width / 2;
   if (box) {
     stage.scrollTo({
       left: (box.x + box.w / 2) * scale - (width - pad) / 2,
@@ -349,7 +369,7 @@ function pictureAt(x, y) {
 
 /** Zooms to `scale`, keeping the picture's point `at` under the screen's point (x, y). */
 function zoomAt(scale, x, y, at) {
-  const { min, max } = pinchRange(stageSize(), S.laid, S.titles, S.insisted);
+  const { min, max } = pinchRange(stageSize(), S.laid.natural, S.titles, S.insisted);
   const to = clamp(scale, min, max);
   S.zoom = to;
   applyScale(to, S.region && S.stage.clientWidth >= 900 ? PANEL : 0);
@@ -1082,9 +1102,10 @@ function mount(container, name) {
   wirePinch(orbit.scroller, { live: () => live() && inOrbit(), ...orbit.camera });
 }
 
-function drawPicture() {
+/** Draws the picture on show. God's-eye keeps its waves as far apart as they were, unless `column` says otherwise. */
+function drawPicture(column = S.laid?.column) {
   if (inOrbit()) return S.orbit.draw(S.view, { heavy: S.heavy, region: S.region, labels: S.host.labels, titles: S.titles, who, url: safeUrl });
-  S.laid = layout(S.view); // one card size at every zoom, so zooming never moves a card
+  S.laid = layout(S.view, { column }); // one card size at every zoom, so zooming never moves a card
   drawDecor();
   drawNodes();
   drawEdges();
