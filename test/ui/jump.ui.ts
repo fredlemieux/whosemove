@@ -194,6 +194,47 @@ describe("Jump to…", () => {
     });
   });
 
+  describe("with a live update moving the rows while a finger is on one", () => {
+    beforeEach(async () => {
+      await open({ ...TOOLS, viewport: PHONE, touch: true });
+      await search("CHK");
+      const row = await option("CHK-5").first().boundingBox();
+      const finger = [{ x: row!.x + row!.width / 2, y: row!.y + row!.height / 2, id: 1 }];
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: finger });
+      await update((s) => {
+        s.features[0]!.cards = s.features[0]!.cards.filter((c) => c.key !== "CHK-1"); // the rows under it move up one
+      });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.detach();
+    });
+
+    test("opens the row the finger was on, not the one moved under it", async () => {
+      await page.waitForFunction(() => location.hash.includes("ticket="));
+      expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-5`);
+    });
+  });
+
+  describe("with a live update while a row that can't open is pressed", () => {
+    beforeEach(async () => {
+      await open(TOOLS);
+      await page.keyboard.press("Meta+k");
+      const row = await option("Logs").boundingBox();
+      await page.mouse.move(row!.x + row!.width / 2, row!.y + row!.height / 2);
+      await page.mouse.down();
+      await page.evaluate(() => {
+        localStorage.setItem("whosemove.recent", JSON.stringify([{ id: "view:factories", icon: "view", hash: "#factory", label: "Factory list" }]));
+        (window as unknown as { jumpTo: { refresh(): void } }).jumpTo.refresh();
+      });
+      await page.mouse.up();
+    });
+
+    test("shows the update once it's let go", async () => {
+      await page.locator("#jump .g-recent .jump-opt").first().waitFor();
+      expect(await labelsIn("recent")).toEqual(["Factory list"]);
+    });
+  });
+
   describe("empty, after a factory was visited", () => {
     beforeEach(async () => {
       await open(TOOLS);

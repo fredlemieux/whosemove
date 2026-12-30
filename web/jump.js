@@ -33,6 +33,7 @@ let slots = []; // "section:id" for each of them, to find the lit one again afte
 let active = 0; // the one Enter runs
 let pressed = false; // a finger or button is down on the list: a redraw now would take the row from under it
 let behind = false; // an update came while it was down
+let settling = 0; // the timer for a press that makes no click
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -203,6 +204,8 @@ function open(lent, { scope: only = null } = {}) {
 function close() {
   if (!isOpen()) return;
   root.hidden = true;
+  clearTimeout(settling);
+  pressed = behind = false;
   if (panel.contains(document.activeElement)) document.activeElement.blur(); // the browser would only drop it at its next frame
   host = null;
   const back = opener;
@@ -217,18 +220,27 @@ function refresh() {
   else draw({ keep: true });
 }
 
+// The click comes after the release: for a mouse at once, for a finger a moment later. Until then the rows stay put.
 function letGo() {
+  if (!pressed) return;
+  clearTimeout(settling);
+  settling = setTimeout(settle, 400); // a press that makes no click: dragged off, or on a row that can't open
+}
+
+function settle() {
+  clearTimeout(settling);
   if (!pressed) return;
   pressed = false;
   if (!behind) return;
   behind = false;
-  setTimeout(refresh); // after the click this press makes, which comes in the same go as the release
+  refresh();
 }
 
 input.addEventListener("input", () => draw());
 list.addEventListener("pointerdown", () => (pressed = true));
 document.addEventListener("pointerup", letGo);
 document.addEventListener("pointercancel", letGo);
+list.addEventListener("click", settle); // bubbled up from the row, once the row's own click has run
 root.addEventListener("keydown", onKey);
 root.querySelector(".jump-scrim").addEventListener("click", close);
 $("jump-close").addEventListener("click", close);

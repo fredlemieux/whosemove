@@ -184,7 +184,7 @@ Change requests from bots (e.g. CodeRabbit) block like anyone's. On your own PRs
   - **Type** to find a ticket by its key or title, on Your moves or on any factory's line, or a tool or a view. ↑ ↓ pick one and Enter goes there.
   - **Start with `>`** for commands, only those that make sense where you are: Refresh now, Check for updates (or Update when there is one), Restart server, Orbit or God's-eye, Fold the line, and Copy current URL.
   - **Tools** in the header opens it on just the tools. A tool on show is named there instead, lit.
-  - **On a phone** the header has just a search button, and the overlay fills the screen.
+  - **On a phone** the search field shrinks to its icon and the Tools button leaves the header (tools are still in the overlay), and the overlay fills the screen.
 - **Back and Forward.** ‹ and › beside the name, or ⌃- and ⌃⇧- on a Mac (Alt+← and Alt+→ elsewhere), step through the places you've been, the same steps as the browser's own Back and Forward.
 
 <p align="center"><picture>
