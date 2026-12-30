@@ -556,6 +556,247 @@ describe("myPrStatus", () => {
   });
 });
 
+describe("myPrStatus when reviewers comment without approving or asking for changes", () => {
+  const PUSHED = "2026-11-29T00:00:00Z";
+  const comment = (author: string, at: string, bot?: boolean) => ({ author, at, ...(bot && { bot }) });
+  const talked = (comments: NonNullable<PullRequest["comments"]>, over: Partial<PullRequest> = {}) =>
+    myPrStatus("DEV-1", pr({ requestedReviewers: [], lastCommitAt: PUSHED, comments, ...over }));
+  let status: MyPrStatus;
+
+  describe("a reviewer wrote a review's body after my last push", () => {
+    beforeEach(() => {
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z")], { openThreads: 0 });
+    });
+
+    test("is my move", () => {
+      expect(status.waitingOn).toBe("me");
+    });
+
+    test("names the reviewer and asks for a reply", () => {
+      expect(status.status).toBe("sam-lee commented, reply");
+    });
+
+    test("counts the wait from their comment", () => {
+      expect(status.since).toBe("2026-11-29T10:00:00Z");
+    });
+  });
+
+  describe("a reviewer left inline threads, still unresolved, after my last push", () => {
+    beforeEach(() => {
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z")], { openThreads: 2 });
+    });
+
+    test("asks for a reply, as for a review written in its body", () => {
+      expect(status.status).toBe("sam-lee commented, reply");
+    });
+  });
+
+  describe("a reviewer commented after my last reply", () => {
+    beforeEach(() => {
+      status = talked([comment("me", "2026-11-29T10:00:00Z"), comment("sam-lee", "2026-11-29T11:00:00Z")]);
+    });
+
+    test("is my move", () => {
+      expect(status.waitingOn).toBe("me");
+    });
+  });
+
+  describe("a reviewer commented again after my reply", () => {
+    beforeEach(() => {
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z"), comment("me", "2026-11-29T11:00:00Z"), comment("sam-lee", "2026-11-29T12:00:00Z")]);
+    });
+
+    test("is my move", () => {
+      expect(status.waitingOn).toBe("me");
+    });
+
+    test("counts the wait from their latest comment", () => {
+      expect(status.since).toBe("2026-11-29T12:00:00Z");
+    });
+  });
+
+  describe("my replies listed out of order, the latest after the reviewer's comment", () => {
+    beforeEach(() => {
+      status = talked([comment("me", "2026-11-29T12:00:00Z"), comment("sam-lee", "2026-11-29T11:00:00Z"), comment("me", "2026-11-29T10:00:00Z")]);
+    });
+
+    test("is waiting on the reviewer", () => {
+      expect(status.waitingOn).toBe("reviewers");
+    });
+  });
+
+  describe("two reviewers commented since my last push", () => {
+    beforeEach(() => {
+      status = talked([comment("alex-kim", "2026-11-29T12:00:00Z"), comment("sam-lee", "2026-11-29T10:00:00Z")]);
+    });
+
+    test("names both, the first to comment first", () => {
+      expect(status.status).toBe("sam-lee, alex-kim commented, reply");
+    });
+
+    test("counts the wait from the first comment", () => {
+      expect(status.since).toBe("2026-11-29T10:00:00Z");
+    });
+  });
+
+  describe("I replied after the reviewer's comment", () => {
+    beforeEach(() => {
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z"), comment("me", "2026-11-29T11:00:00Z")]);
+    });
+
+    test("is waiting on reviewers", () => {
+      expect(status.waitingOn).toBe("reviewers");
+    });
+
+    test("names the reviewer and says I replied", () => {
+      expect(status.status).toBe("waiting on sam-lee after your reply");
+    });
+
+    test("counts the wait from my reply", () => {
+      expect(status.since).toBe("2026-11-29T11:00:00Z");
+    });
+  });
+
+  describe("I pushed after the reviewer's comment", () => {
+    beforeEach(() => {
+      status = talked([comment("sam-lee", "2026-11-28T10:00:00Z")]);
+    });
+
+    test("names the reviewer and says I pushed", () => {
+      expect(status.status).toBe("waiting on sam-lee after your push");
+    });
+
+    test("counts the wait from my push", () => {
+      expect(status.since).toBe(PUSHED);
+    });
+  });
+
+  describe("I answered a reviewer who is asked to review again", () => {
+    beforeEach(() => {
+      status = talked([comment("sam-lee", "2026-11-28T10:00:00Z")], { requestedReviewers: ["sam-lee"] });
+    });
+
+    test("is still a pending review from them", () => {
+      expect(status.status).toBe("review pending from sam-lee");
+    });
+  });
+
+  describe("I answered a reviewer, after pushing for another's older change request", () => {
+    beforeEach(() => {
+      const reviews = [{ author: "alex-kim", state: "CHANGES_REQUESTED", submittedAt: "2026-11-28T00:00:00Z" }];
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z"), comment("me", "2026-11-29T11:00:00Z")], { reviews, reviewDecision: "CHANGES_REQUESTED" });
+    });
+
+    test("is a re-review pending from who asked for changes", () => {
+      expect(status.status).toBe("re-review pending from alex-kim");
+    });
+  });
+
+  describe("I answered a reviewer, and only a bot has approved or asked for changes", () => {
+    beforeEach(() => {
+      const reviews = [{ author: "coderabbitai", state: "CHANGES_REQUESTED", submittedAt: "2026-11-28T00:00:00Z", bot: true }];
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z"), comment("me", "2026-11-29T11:00:00Z")], { reviews });
+    });
+
+    test("is waiting on the reviewer", () => {
+      expect(status.status).toBe("waiting on sam-lee after your reply");
+    });
+  });
+
+  describe("a reviewer commented after their own older change request, which I pushed for", () => {
+    beforeEach(() => {
+      const reviews = [{ author: "sam-lee", state: "CHANGES_REQUESTED", submittedAt: "2026-11-28T00:00:00Z" }];
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z")], { reviews, reviewDecision: "CHANGES_REQUESTED" });
+    });
+
+    test("asks for a reply to the comment", () => {
+      expect(status.status).toBe("sam-lee commented, reply");
+    });
+  });
+
+  describe("only a bot commented after my last push", () => {
+    beforeEach(() => {
+      status = talked([comment("coderabbitai", "2026-11-29T10:00:00Z", true)]);
+    });
+
+    test("still has no reviewer assigned", () => {
+      expect(status.status).toBe("no reviewer assigned");
+    });
+  });
+
+  describe("a bot commented after I answered a reviewer", () => {
+    beforeEach(() => {
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z"), comment("me", "2026-11-29T11:00:00Z"), comment("coderabbitai", "2026-11-29T12:00:00Z", true)]);
+    });
+
+    test("is still waiting on the reviewer", () => {
+      expect(status.status).toBe("waiting on sam-lee after your reply");
+    });
+  });
+
+  describe("a reviewer commented, then approved, with another approval still needed", () => {
+    beforeEach(() => {
+      const reviews = [{ author: "sam-lee", state: "APPROVED", submittedAt: "2026-11-29T11:00:00Z" }];
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z")], { reviews, requestedReviewers: ["alex-kim"] });
+    });
+
+    test("doesn't ask me to reply", () => {
+      expect(status.status).toBe("review pending from alex-kim");
+    });
+  });
+
+  describe("with an empty list of comments", () => {
+    beforeEach(() => {
+      status = talked([]);
+    });
+
+    test("has no reviewer assigned", () => {
+      expect(status.status).toBe("no reviewer assigned");
+    });
+  });
+
+  describe("a reviewer commented while CI is running", () => {
+    beforeEach(() => {
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z")], { ci: "PENDING" });
+    });
+
+    test("says CI is running too", () => {
+      expect(status.status).toBe("sam-lee commented, reply · CI running");
+    });
+  });
+
+  describe("a reviewer commented, and CI is failing", () => {
+    beforeEach(() => {
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z")], { ci: "FAILURE" });
+    });
+
+    test("asks to fix CI first", () => {
+      expect(status.status).toBe("CI failing, fix before review");
+    });
+  });
+
+  describe("a reviewer asked for changes since my last push, then commented", () => {
+    beforeEach(() => {
+      const reviews = [{ author: "alex-kim", state: "CHANGES_REQUESTED", submittedAt: "2026-11-29T09:00:00Z" }];
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z")], { reviews, reviewDecision: "CHANGES_REQUESTED" });
+    });
+
+    test("says changes were requested", () => {
+      expect(status.status).toBe("changes requested by alex-kim");
+    });
+  });
+
+  describe("a draft a reviewer commented on", () => {
+    beforeEach(() => {
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z")], { draft: true });
+    });
+
+    test("is still a draft", () => {
+      expect(status.status).toBe("draft");
+    });
+  });
+});
+
 describe("mergeBlocker", () => {
   const approved = (over: Partial<PullRequest> = {}) => pr({ reviewDecision: "APPROVED", ci: "SUCCESS", ...over });
 
