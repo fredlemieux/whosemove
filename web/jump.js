@@ -1,0 +1,225 @@
+// "Jump to…": one overlay for getting anywhere from the keyboard, or with a tap. Empty, it's a hub: the places
+// visited last, the tools and the views. Typing searches tickets, tools and views; ">" first turns it to commands.
+// app.js lends it what there is (`host.catalog()`) and asks again on every keystroke and every live update, so what it
+// lists is never stale. Everything is written with textContent: titles come from other people's tickets.
+import { rank } from "./jump-rank.js";
+
+const SECTIONS = { recent: "Recent", views: "Views", tools: "Tools", tickets: "Tickets", commands: "Commands" };
+/** What a search lists, in this order when two sections find something equally good. */
+const SEARCHED = ["views", "tools", "tickets"];
+const TICKETS_SHOWN = 40; // a short query can match hundreds: the best of them are enough to pick from
+const ICONS = {
+  ticket: '<path d="M2.5 4.5h11v2a1.5 1.5 0 0 0 0 3v2h-11v-2a1.5 1.5 0 0 0 0-3z"/>',
+  tool: '<path d="M9 2.5 4.5 9H8l-1 4.5L11.5 7H8z"/>',
+  view: '<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 6h11"/>',
+  factory: '<path d="M2.5 13.5v-6l3 2v-2l3 2v-2l3 2V2.5h2v11z"/>',
+  orbit: '<circle cx="8" cy="8" r="2"/><ellipse cx="8" cy="8" rx="6" ry="2.6" transform="rotate(-25 8 8)"/>',
+  command: '<path d="m4 5 3 3-3 3M8.5 11.5h4"/>',
+  place: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/>',
+};
+
+const $ = (id) => document.getElementById(id);
+const root = $("jump");
+const panel = root.querySelector(".jump-box");
+const input = $("jump-q");
+const list = $("jump-list");
+const tally = $("jump-count");
+const scopeChip = $("jump-scope");
+
+let host = null; // what app.js lent when it opened
+let scope = null; // "tools" when opened from the Tools button: only tools, until the chip is cleared
+let opener = null; // where the focus goes back to
+let shown = []; // the entries on the list, in order
+let active = 0; // the one Enter runs
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function icon(kind) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "jump-icon");
+  svg.innerHTML = ICONS[kind] ?? ICONS.view; // fixed shapes, never data
+  return svg;
+}
+
+/** `text` with the characters at `marks` underlined. */
+function marked(cls, text, marks) {
+  const out = el("span", cls);
+  if (!marks.length) return (out.textContent = text), out;
+  const at = new Set(marks);
+  let run = "";
+  let lit = false;
+  const flush = () => run && out.append(lit ? el("mark", null, run) : run);
+  [...text].forEach((ch, i) => {
+    if (at.has(i) !== lit) {
+      flush();
+      run = "";
+      lit = !lit;
+    }
+    run += ch;
+  });
+  flush();
+  return out;
+}
+
+const none = { key: [], label: [] };
+const plain = (entries) => entries.map((entry) => ({ entry, marks: none }));
+
+/** What the list shows for what's typed: sections of { entry, marks }, with no empty ones. */
+function sections() {
+  const all = host.catalog();
+  const text = input.value;
+  if (text.trimStart().startsWith(">")) return [["commands", rank(text.trimStart().slice(1), all.commands)]];
+  if (scope === "tools") return [["tools", rank(text, all.tools)]];
+  if (!text.trim()) return [["recent", plain(all.recent)], ["tools", plain(all.tools)], ["views", plain(all.views)]].filter(([name, hits]) => hits.length || name === "recent");
+  const found = SEARCHED.map((name) => [name, rank(text, all[name]).slice(0, name === "tickets" ? TICKETS_SHOWN : undefined)]).filter(([, hits]) => hits.length);
+  return found.sort((a, b) => b[1][0].score - a[1][0].score);
+}
+
+function option(hit, i) {
+  const { entry, marks } = hit;
+  const o = el("div", `jump-opt${entry.disabled ? " off" : ""}${entry.here ? " here" : ""}`);
+  o.id = `jump-opt-${i}`;
+  o.setAttribute("role", "option");
+  o.setAttribute("aria-selected", "false");
+  if (entry.disabled) o.setAttribute("aria-disabled", "true");
+  const main = el("span", "jump-main");
+  if (entry.key) main.append(marked("jump-key", entry.key, marks.key));
+  main.append(marked("jump-label", entry.label, marks.label));
+  o.append(icon(entry.icon), main);
+  if (entry.hint) o.append(el("span", "jump-hint", entry.hint));
+  if (entry.dot) o.append(el("span", `jump-dot ${entry.dot}`));
+  if (entry.badge) o.append(el("span", `jump-badge ${entry.badge.tone}`, entry.badge.text));
+  o.addEventListener("pointermove", () => i !== active && light(i, false));
+  o.addEventListener("click", () => run(i));
+  return o;
+}
+
+function draw() {
+  if (!host) return;
+  const groups = sections();
+  shown = [];
+  const parts = groups.map(([name, hits]) => {
+    const group = el("div", `jump-group g-${name}`);
+    group.setAttribute("role", "group");
+    const title = el("div", "jump-title", SECTIONS[name]);
+    title.id = `jump-title-${name}`;
+    group.setAttribute("aria-labelledby", title.id);
+    group.append(title);
+    if (!hits.length) group.append(el("div", "jump-empty", name === "recent" ? "Places you visit show up here." : "Nothing here."));
+    for (const hit of hits) group.append(option(hit, shown.push(hit.entry) - 1));
+    return group;
+  });
+  const searching = !!input.value.trim() || scope === "tools";
+  if (!shown.length && searching) parts.push(el("div", "jump-none", input.value.trimStart().startsWith(">") ? "No command by that name here." : "Nothing matches that."));
+  list.replaceChildren(...parts);
+  scopeChip.hidden = scope !== "tools";
+  input.placeholder = scope === "tools" ? "Open a tool…" : "Jump to a ticket, tool or view…  > for commands";
+  tally.textContent = searching ? `${shown.length} result${shown.length === 1 ? "" : "s"}` : "type > for commands";
+  light(Math.min(active, shown.length - 1), true);
+}
+
+/** Lights entry `i` as the one Enter runs, skipping any that can't be opened. */
+function light(i, scroll) {
+  list.querySelector('[aria-selected="true"]')?.setAttribute("aria-selected", "false");
+  active = Math.max(0, i);
+  const o = shown.length ? $(`jump-opt-${active}`) : null;
+  if (!o) return input.removeAttribute("aria-activedescendant");
+  o.setAttribute("aria-selected", "true");
+  input.setAttribute("aria-activedescendant", o.id);
+  if (scroll) o.scrollIntoView({ block: "nearest" });
+}
+
+function step(by) {
+  if (!shown.length) return;
+  let i = active;
+  for (let n = 0; n < shown.length; n++) {
+    i = (i + by + shown.length) % shown.length;
+    if (!shown[i].disabled) break;
+  }
+  light(i, true);
+}
+
+function run(i) {
+  const entry = shown[i];
+  if (!entry || entry.disabled) return;
+  close();
+  entry.run();
+}
+
+/** The focusable things inside, for keeping Tab in here. */
+const focusables = () => [...panel.querySelectorAll("input, button")].filter((e) => !e.hidden && !e.disabled);
+
+function onKey(e) {
+  e.stopPropagation(); // the page under it, and the god's-eye picture, don't see keys meant for this
+  if (e.key === "Escape") return e.preventDefault(), close();
+  if (e.key === "Tab") {
+    const f = focusables();
+    const at = f.indexOf(document.activeElement);
+    e.preventDefault();
+    return f[(at + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") return e.preventDefault(), input.select();
+  if (e.target !== input) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") return e.preventDefault(), step(e.key === "ArrowDown" ? 1 : -1);
+  if (e.key === "Enter") return e.preventDefault(), run(active);
+  if (e.key === "Backspace" && !input.value && scope) {
+    scope = null;
+    active = 0;
+    draw();
+  }
+}
+
+const isOpen = () => !root.hidden;
+
+/** Opens it, or with it already open, starts it over: `scope` "tools" lists only the tools. */
+function open(lent, { scope: only = null } = {}) {
+  host = lent;
+  if (!isOpen()) opener = document.activeElement;
+  scope = only;
+  input.value = "";
+  active = 0;
+  root.hidden = false;
+  draw();
+  input.focus();
+}
+
+/** Closes it and gives the focus back to whatever opened it. */
+function close() {
+  if (!isOpen()) return;
+  root.hidden = true;
+  host = null;
+  const back = opener;
+  opener = null;
+  if (back && back !== document.body && back.isConnected && !back.closest("[hidden]")) back.focus({ preventScroll: true });
+}
+
+/** Draws it again with what there is now, keeping what's typed and the entry lit. */
+function refresh() {
+  if (isOpen()) draw();
+}
+
+input.addEventListener("input", () => {
+  active = 0;
+  draw();
+});
+root.addEventListener("keydown", onKey);
+root.querySelector(".jump-scrim").addEventListener("click", close);
+$("jump-close").addEventListener("click", close);
+scopeChip.addEventListener("click", () => {
+  scope = null;
+  draw();
+  input.focus();
+});
+// Focus can't wander out to the page under it: a click on the page goes through the scrim, which closes it.
+document.addEventListener("focusin", (e) => {
+  if (isOpen() && !panel.contains(e.target)) input.focus();
+});
+
+window.jumpTo = { open, close, refresh, isOpen };

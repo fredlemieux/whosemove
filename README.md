@@ -179,6 +179,13 @@ Change requests from bots (e.g. CodeRabbit) block like anyone's. On your own PRs
 - **Live.** Sessions update the moment the Claude Code hook records a change; PRs and tickets refresh every `serve.refreshSeconds`.
 - **Light or dark.** It follows the device's theme. The button at the right of the header steps through system, light and dark, and each device remembers its own choice.
 - **Upright or on a phone.** At 820px wide or less (an iPad held upright, a phone), the panels stack into one column.
+- **Jump to… (⌘K).** The search field in the header, or ⌘K (Ctrl+K), opens one overlay for getting anywhere:
+  - **Empty**, it lists the last places you visited on this device, every [tool](docs/ADAPTERS.md#tools-other-local-apps-one-tap-away) with whether it's answering, and the views: Your moves, the factory list, each factory, and Orbit on a factory's picture.
+  - **Type** to find a ticket by its key or title, on Your moves or on any factory's line, or a tool or a view. ↑ ↓ pick one and Enter goes there.
+  - **Start with `>`** for commands, only those that make sense where you are: Refresh now, Check for updates (or Update when there is one), Restart server, Orbit or God's-eye, Fold the line, and Copy current URL.
+  - **Tools** in the header opens it on just the tools. A tool on show is named there instead, lit.
+  - **On a phone** the header has just a search button, and the overlay fills the screen.
+- **Back and Forward.** ‹ and › beside the name, or ⌃- and ⌃⇧-, step through the places you've been, the same steps as the browser's own Back and Forward.
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/phone-dark.png">

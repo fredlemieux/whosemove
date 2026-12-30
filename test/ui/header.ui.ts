@@ -139,7 +139,12 @@ const name = () => page.locator("#home");
 const counters = () => page.locator("#counters .counter");
 const shownCounters = () => page.locator("#counters .counter:visible");
 const counter = (label: string) => page.locator("#counters .counter", { hasText: label });
-const tool = (label: string) => page.locator("#tools .tool-tab", { hasText: label });
+const toolsButton = () => page.locator("#tools-open");
+/** Opens a tool from the Tools button, as a tap on it, then on the tool, does. */
+async function pickTool(label: string) {
+  await toolsButton().click();
+  await page.locator("#jump .jump-opt", { hasText: label }).click();
+}
 /** What a counter says on screen, without the words it's keeping for a roomier bar. */
 const said = (l: Locator) => l.evaluate((e) => (e as HTMLElement).innerText.replace(/\s+/g, " ").trim());
 /** How many counters each line of them holds, top line first. */
@@ -192,16 +197,16 @@ describe("the header", () => {
         });
       });
 
-      describe("the tools", () => {
-        test("are on the view switch's line", async () => {
-          expect(await sameLine(page.locator("#tools"), page.locator("#mode"))).toBe(true);
+      describe("Jump to…", () => {
+        test("is on the view switch's line", async () => {
+          expect(await sameLine(page.locator("#jump-open"), page.locator("#mode"))).toBe(true);
         });
 
-        test("come straight after the view switch", async () => {
-          expect((await left(tool("Great Scott"))) - (await right(page.locator("#mode-factory")))).toBeWithin(1, NEXT_TO);
+        test("comes straight after the view switch", async () => {
+          expect((await left(page.locator("#jump-open"))) - (await right(page.locator("#mode")))).toBeWithin(1, NEXT_TO);
         });
 
-        test("are in a strip that stays inside the window", async () => {
+        test("is in a strip that stays inside the window", async () => {
           expect(await right(page.locator(".nav"))).toBeLessThanOrEqual(width);
         });
       });
@@ -226,8 +231,8 @@ describe("the header", () => {
   describe("the navigation", () => {
     beforeEach(() => open(1512));
 
-    test("holds the view switch and the tools in one strip", async () => {
-      expect(await page.locator(".nav").evaluate((nav) => [...nav.children].map((c) => c.id))).toEqual(["mode", "tools"]);
+    test("holds Back and Forward, the view switch, Jump to… and Tools, in that order", async () => {
+      expect(await page.locator(".nav").evaluate((nav) => [...nav.children].map((c) => c.id || c.className))).toEqual(["steps", "mode", "jump-open", "tools-open"]);
     });
 
     test("starts beside the name", async () => {
@@ -242,22 +247,26 @@ describe("the header", () => {
       expect(await right(page.locator(".nav"))).toBeLessThanOrEqual(await left(counters().first()));
     });
 
-    test("names a tool shown as a tab like a view", async () => {
-      expect(await tool("Great Scott").textContent()).toBe("Great Scott");
+    test("calls the tools' button Tools", async () => {
+      expect(await page.locator("#tools-name").textContent()).toBe("Tools");
     });
 
-    test("marks a tool that opens on its own with an arrow", async () => {
-      expect(await tool("Review").textContent()).toBe("Review ↗");
+    test("doesn't list the tools in the header", async () => {
+      expect(await page.locator("header").getByText("Great Scott").count()).toBe(0);
     });
 
     describe("with a tool's tab on show", () => {
       beforeEach(async () => {
-        await tool("Great Scott").click();
+        await pickTool("Great Scott");
         await page.locator("#tool-view").waitFor();
       });
 
-      test("lights the tool's tab", async () => {
-        expect(await tool("Great Scott").getAttribute("class")).toContain("active");
+      test("lights the Tools button", async () => {
+        expect(await toolsButton().getAttribute("class")).toContain("active");
+      });
+
+      test("names the tool on show on the Tools button", async () => {
+        expect(await page.locator("#tools-name").textContent()).toBe("Great Scott");
       });
 
       test("stops lighting Your moves", async () => {
@@ -276,8 +285,8 @@ describe("the header", () => {
         });
       });
 
-      describe("then the tool's tab tapped again", () => {
-        beforeEach(() => tool("Great Scott").click());
+      describe("then the tool picked again", () => {
+        beforeEach(() => pickTool("Great Scott"));
 
         test("lights Your moves again", async () => {
           expect(await page.locator("#mode-moves").getAttribute("class")).toContain("on");
@@ -288,7 +297,7 @@ describe("the header", () => {
     describe("with a tool's tab on show, opened from Factory", () => {
       beforeEach(async () => {
         await page.locator("#mode-factory").click();
-        await tool("Great Scott").click();
+        await pickTool("Great Scott");
         await page.locator("#tool-view").waitFor();
       });
 
@@ -327,8 +336,12 @@ describe("the header", () => {
     const width = 620;
     beforeEach(() => open(width, { bare: true }));
 
-    test("draws no navigation strip", async () => {
-      expect(await page.locator(".nav").isVisible()).toBe(false);
+    test("draws no Tools button", async () => {
+      expect(await toolsButton().isVisible()).toBe(false);
+    });
+
+    test("still offers Jump to…", async () => {
+      expect(await page.locator("#jump-open").isVisible()).toBe(true);
     });
 
     test("keeps the counters inside the window", async () => {

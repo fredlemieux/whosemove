@@ -127,7 +127,9 @@ Other web apps running on your computer, such as a session replayer or a diff re
 
 **`show`:**
 
-- **`"tab"`** puts the tool in the header. Tapping it shows the tool under whosemove's own header, so **whosemove** (top left, outlined while a tool is open) or any counter takes you straight back, and the tool stays loaded behind it.
+Every tool is listed under **Tools** in the header, which opens [Jump to…](../README.md#the-dashboard-work-serve) on the tools, and in Jump to…'s own list.
+
+- **`"tab"`** shows the tool under whosemove's own header, which names it on the Tools button. **whosemove** (top left, outlined while a tool is open), any counter, or picking the tool again takes you straight back, and the tool stays loaded behind it.
 - **`"button"`** (the default) opens it in a browser tab of its own instead.
 
 **`links`** put a chip on rows that takes you to the right page in the tool. The server builds each link from your config and what it collected, never from the request.
@@ -138,7 +140,7 @@ Other web apps running on your computer, such as a session replayer or a diff re
 | `worktree` | each PR with a worktree here | `{path}`, `{branch}`; `{pathHash}`: the first 12 hex digits of the path's SHA-1 |
 | `ticket` | a factory ticket's own view, as **Open in &lt;tool&gt;** | `{feature}`: the factory's name; `{key}`: the ticket's key |
 
-**A tool only appears while it answers**, so a colleague without it never sees it.
+**A tool that isn't answering** is greyed out in the list, saying so, and its chips on rows only appear while it answers.
 
 **On a phone or tablet**, a tool's address on your computer means nothing, so by default its tab, button and links open it **on your computer** instead. Add **`"remote": true`** to use it on the tablet too:
 
