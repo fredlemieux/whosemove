@@ -156,6 +156,11 @@ async function open({ factories = [GRAPH, UNREAD], hash, pairingHash, readFails,
 
 const address = () => page.evaluate(() => location.hash);
 const visible = (selector: string) => page.locator(selector).isVisible();
+/** Opens a tool from the header's Tools button, as a tap on it, then on the tool, does. */
+async function pickTool(name: string) {
+  await page.locator("#tools-open").click();
+  await page.locator("#jump .jump-opt", { hasText: name }).click();
+}
 const toggle = () => page.locator("#mode");
 const row = (name: string): Locator => page.locator(`.frow[data-factory="${name}"]`);
 const card = (key: string): Locator => page.locator(`#factory-view [data-key="${key}"]`);
@@ -650,7 +655,7 @@ describe("a tool opened from Factory mode", () => {
   beforeEach(async () => {
     await open({ tool: true });
     await openOverview();
-    await page.locator("#tools .tool-tab", { hasText: "Review" }).click();
+    await pickTool("Review");
     await page.locator("#tool-view").waitFor();
   });
 
@@ -667,7 +672,7 @@ describe("a tool opened from Factory mode", () => {
   });
 
   describe("then its tab tapped again", () => {
-    beforeEach(() => page.locator("#tools .tool-tab", { hasText: "Review" }).click());
+    beforeEach(() => pickTool("Review"));
 
     test("shows the factory view again", async () => {
       expect(await visible("#factory-view")).toBe(true);

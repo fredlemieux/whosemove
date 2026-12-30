@@ -180,7 +180,8 @@ function openAgent(s) {
   else api("/api/focus", { session: sessionId(s) }).then((r) => toast(r.ok ? "Shown on your Mac" : r.error, !r.ok));
 }
 
-// ── other tools (config "tools"): a tab shows one under this header, a button opens one on its own
+// ── other tools (config "tools"): a tab shows one under this header, a button opens one on its own. The header's
+// Tools button lists them in the Jump to… overlay.
 const upTools = (link) => (state?.tools ?? []).filter((t) => t.up && (!link || t.links[link]));
 
 // target: {} for its home page, { agent } or { pr, repo } for the page about that agent or PR, { feature, ticket } for
@@ -196,6 +197,13 @@ async function openTool(t, target = {}) {
   }
   if (t.show === "tab") showTool(t.id, src);
   else window.open(src, `whosemove-${t.id}`);
+}
+
+/** Where openTool will open `t`, in words, decided the same way. */
+function howToolOpens(t) {
+  if (LOCAL && t.ownOpen) return "opens in its own app";
+  if (!LOCAL && !t.remote) return "opens on your computer";
+  return t.show === "tab" ? "opens here" : "opens on its own ↗";
 }
 
 function showTool(id, src) {
@@ -222,15 +230,15 @@ function showPanes() {
   document.querySelector("main").hidden = !!toolView || inFactory();
 }
 
+// The Tools button names the tool on show, lit, so it's clear what's under the header.
 function renderTools() {
-  const tabs = upTools().map((t) => {
-    const b = el("button", `tool-tab${t.show === "tab" ? "" : " external"}${toolView === t.id ? " active" : ""}`, t.show === "tab" ? t.name : `${t.name} ↗`);
-    b.onclick = () => (toolView === t.id ? showDashboard() : openTool(t));
-    return b;
-  });
-  if (toolView && !tabs.length) showDashboard();
-  $("tools").replaceChildren(...tabs);
-  $("tools").hidden = !tabs.length;
+  const tools = state?.tools ?? [];
+  if (toolView && !upTools().length) showDashboard();
+  const on = tools.find((t) => t.id === toolView);
+  $("tools-open").hidden = !tools.length;
+  $("tools-open").classList.toggle("active", !!on);
+  $("tools-name").textContent = on ? on.name : "Tools";
+  $("tools-open").setAttribute("aria-label", on ? `Tools: ${on.name} on show` : "Tools");
   $("home").classList.toggle("away", !!toolView);
 }
 
@@ -390,6 +398,7 @@ function needTile(n) {
   const canAgent = state.playbookKinds.includes(n.kind);
   const pr = relatedPr(n);
   const t = el("button", `tile k-${n.kind}`);
+  t.dataset.item = n.itemKey;
   const top = el("div", "top");
   top.append(el("span", "badge", BADGE[n.kind] ?? n.kind.toUpperCase()), el("span", "key", itemName(n.itemKey)));
   t.append(top, el("div", "sub", n.summary), el("div", "sub", n.detail), el("div", "dest", destination(n)));
@@ -645,6 +654,7 @@ function renderPrs(snap) {
     const failing = !queued && (p.pr.ci === "FAILURE" || p.pr.ci === "ERROR");
     const conflicts = !queued && p.pr.mergeState === "DIRTY";
     const t = el("button", `tile${p.stack ? " in-stack" : ""}${depth ? " stacked" : ""}${p.ready ? " ready" : ""}${failing ? " failing" : ""}${conflicts ? " conflicts" : ""}${queued ? " queued" : ""}${p.pr.openThreads ? " threads" : ""}${p.waitingOn === "me" ? " on-me" : " on-them"}`);
+    t.dataset.item = p.itemKey;
     if (depth) t.style.setProperty("--depth", String(Math.min(depth, 4)));
     // The PR's own title says what it is; its status says what's next.
     const text = el("div", "pr-text");
@@ -713,7 +723,10 @@ const openWarnings = new Set(); // overview rows whose warnings are unfolded
 // still closes a tool, as the home button always has.
 function navigate(hash) {
   toolView = null;
-  if (hash !== location.hash) history.pushState(null, "", hash || location.pathname + location.search);
+  if (hash !== location.hash) {
+    history.pushState({ whosemove: entry + 1 }, "", hash || location.pathname + location.search);
+    topEntry(entry + 1);
+  }
   applyRoute();
 }
 
@@ -732,8 +745,56 @@ function applyRoute() {
   }
   route = next;
   readOpened();
+  if (changed) remember(placeHere());
   render();
 }
+
+// ── Back and Forward: the browser's own history. Each of this page's entries is numbered in its state, so the
+// header's arrows know whether there is anywhere to go, and the browser's own Back still works as it always has.
+const FURTHEST_KEY = "whosemove.furthest"; // in sessionStorage, so a reload keeps it: the furthest entry forward
+let entry = 0; // the number of the entry on show
+let furthest = 0;
+
+function renderSteps() {
+  $("back").disabled = entry <= 0;
+  $("forward").disabled = entry >= furthest;
+}
+
+/** Entry `n` is new, on top: anything that was forward of it is gone, as in the browser. */
+function topEntry(n) {
+  entry = furthest = n;
+  try { sessionStorage.setItem(FURTHEST_KEY, String(furthest)); } catch {}
+  renderSteps();
+}
+
+// The address changed by Back, Forward or a link. A link's entry has no number yet: it's a new one on top.
+// Both popstate and hashchange call it, so it does nothing the second time.
+function numberEntry() {
+  const n = history.state?.whosemove;
+  if (!Number.isInteger(n)) {
+    history.replaceState({ whosemove: entry + 1 }, "");
+    return topEntry(entry + 1);
+  }
+  entry = n;
+  furthest = Math.max(furthest, n);
+  renderSteps();
+}
+
+function firstEntry() {
+  const n = history.state?.whosemove;
+  if (!Number.isInteger(n)) {
+    history.replaceState({ whosemove: 0 }, "");
+    return topEntry(0);
+  }
+  let kept = 0;
+  try { kept = Number(sessionStorage.getItem(FURTHEST_KEY)) || 0; } catch {}
+  entry = n;
+  furthest = Math.max(kept, n);
+  renderSteps();
+}
+
+const goBack = () => entry > 0 && history.back();
+const goForward = () => entry < furthest && history.forward();
 
 // Reads the factory the address names, once per opening: when the address changes, and when the first state says
 // which factories there are.
@@ -1037,6 +1098,7 @@ function render() {
   fitHeader(); // after the Refresh label is set: its width counts towards which layout fits
   renderFactory(); // once the header is final: a ticket's address scrolls the board against its height
   if (openSession) updateInboxHeader();
+  window.jumpTo?.refresh();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
   document.title = waiting ? `(${waiting}) whosemove` : "whosemove";
 }
@@ -1123,16 +1185,19 @@ function renderUpdate(u) {
   const b = $("update");
   b.hidden = !u;
   if (!u) return;
-  const n = u.behind === 1 ? "1 new commit" : `${u.behind} new commits`;
   b.disabled = !!changing;
   b.textContent = changing ?? (u.kind === "restart" ? "⬆ Restart work serve" : "⬆ Update");
-  b.onclick = () => {
-    if (u.kind === "restart" && state.can?.restart) changeServer("Restarting…", "/api/restart");
-    else if (u.kind === "update" && state.can?.update) changeServer("Updating…", "/api/update");
-    else toast(u.kind === "restart"
-      ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
-      : `${n}: on your Mac, run work update, then restart work serve`);
-  };
+  b.onclick = () => applyUpdate(u);
+}
+
+/** Installs update `u` and restarts into it, or just restarts; a server that can't says how to by hand. */
+function applyUpdate(u) {
+  if (u.kind === "restart" && state.can?.restart) return changeServer("Restarting…", "/api/restart");
+  if (u.kind === "update" && state.can?.update) return changeServer("Updating…", "/api/update");
+  const n = u.behind === 1 ? "1 new commit" : `${u.behind} new commits`;
+  toast(u.kind === "restart"
+    ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
+    : `${n}: on your Mac, run work update, then restart work serve`);
 }
 
 // Asks the server to restart, or to update and then restart. It goes away for a moment; the connection comes back by
@@ -1183,6 +1248,158 @@ function renderWhatsNew(w) {
     try { localStorage.setItem(SEEN_KEY, w.version); } catch {}
     $("whats-new").hidden = true;
   };
+}
+
+// ── Recent: the last places visited on this device, for the Jump to… hub
+const RECENT_KEY = "whosemove.recent";
+const RECENT_KEPT = 9; // the hub shows eight: it leaves out the place on show
+
+function readRecent() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(kept) ? kept.filter((p) => p && typeof p.id === "string" && typeof p.label === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function remember(place) {
+  const kept = [place, ...readRecent().filter((p) => p.id !== place.id)].slice(0, RECENT_KEPT);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(kept)); } catch { /* private browsing: nothing is kept */ }
+}
+
+/** The place the address shows, as Recent keeps it: a view, a factory, or one of its tickets. */
+function placeHere() {
+  if (!inFactory()) return { id: "view:moves", icon: "view", hash: "", label: "Your moves" };
+  const name = route.factory;
+  if (!name) return { id: "view:factories", icon: "view", hash: factoryHash(), label: "Factory list" };
+  if (!route.ticket) return { id: `factory:${name}`, icon: "factory", hash: factoryHash(name), label: name, hint: "factory" };
+  const card = factories().find((f) => f.name === name)?.cards.find((c) => c.key === route.ticket);
+  return { id: `ticket:${name}:${route.ticket}`, icon: "ticket", hash: factoryHash(name, route.ticket), key: route.ticket, label: card?.title ?? "", hint: name };
+}
+
+// A ticket or PR on Your moves, picked in Jump to…: the page goes there, unnarrowed, and its tile lights up a moment.
+// `list` is "needs" or "prs", the list it's on.
+function showItem(key, list) {
+  filter = null;
+  navigate("");
+  const tile = [...document.querySelectorAll(`#${list} [data-item]`)].find((t) => t.dataset.item === key);
+  if (!tile) return toast(`${key} isn't on Your moves any more`, true);
+  const label = list === "prs" ? tile.querySelector(".pr-title")?.textContent : tile.querySelector(".sub")?.textContent;
+  remember({ id: `item:${list}:${key}`, icon: "ticket", item: key, list, key, label: label ?? "", hint: "Your moves" });
+  tile.scrollIntoView({ block: "center", behavior: "smooth" });
+  tile.classList.remove("flash");
+  void tile.offsetWidth; // restarts the animation
+  tile.classList.add("flash");
+}
+
+// ── Jump to…: what the overlay (web/jump.js) lists, built afresh each time it asks
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+/** ⌘ on a Mac, Ctrl elsewhere, alone: what ⌘K is pressed with. */
+const commandKey = (e) => (IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+const jumpHost = { commandKey, catalog: () => ({ recent: recentEntries(), tools: toolEntries(), views: viewEntries(), tickets: ticketEntries(), commands: commandEntries() }) };
+
+function openJump(scope = null) {
+  window.jumpTo?.open(jumpHost, { scope });
+}
+
+const goPlace = (p) => (p.item ? showItem(p.item, p.list) : navigate(p.hash));
+const hereId = () => (toolView ? null : placeHere().id);
+
+function recentEntries() {
+  const here = hereId();
+  return readRecent().filter((p) => p.id !== here).slice(0, RECENT_KEPT - 1).map((p) => ({ ...p, run: () => goPlace(p) }));
+}
+
+// Every configured tool, with whether it answers: one that doesn't is listed, greyed out, so it's plain why it won't open.
+function toolEntries() {
+  return (state?.tools ?? []).map((t) => {
+    const on = toolView === t.id;
+    const how = !t.up ? "not answering" : on ? "on show" : howToolOpens(t);
+    return { id: `tool:${t.id}`, icon: "tool", label: t.name, also: t.id, hint: how, dot: t.up ? "up" : "down", disabled: !t.up, here: on, run: () => (on ? showDashboard() : openTool(t)) };
+  });
+}
+
+/** What the factory picture on show lets Jump to… change: nothing when there's none. */
+const pictureControls = () => (!toolView && inFactory() && route.factory ? window.godsEye?.controls?.() ?? null : null);
+
+function viewEntries() {
+  const here = hereId();
+  const view = (id, label, hash, hint, icon = "view") => ({ id, icon, label, hint, here: here === id, run: () => navigate(hash) });
+  const fs = factories();
+  const out = [view("view:moves", "Your moves", "", "whose move it is")];
+  if (fs.length) out.push(view("view:factories", "Factory list", factoryHash(), `${fs.length} configured`));
+  for (const f of fs) out.push(view(`factory:${f.name}`, f.name, factoryHash(f.name), f.cards.length ? `factory · ${f.counts.done}/${f.cards.length} done` : "factory", "factory"));
+  const picture = pictureControls();
+  if (picture && picture.orbit !== null) {
+    const to = picture.orbit ? "gods-eye" : "orbit";
+    out.push({ id: "view:picture", icon: "orbit", label: picture.orbit ? "God's-eye" : "Orbit", hint: `${route.factory} as ${picture.orbit ? "a map" : "an orbit"}`, run: () => picture.setPicture(to) });
+  }
+  return out;
+}
+
+const WAITING_ON = { me: ["YOU", "s-needs-you"], reviewers: ["THEM", "s-in-review"] };
+
+// Tickets wherever they show: on Your moves (each need, and each of your PRs) and on every factory's line.
+function ticketEntries() {
+  const snap = state?.snapshot;
+  if (!snap) return [];
+  const title = (key) => snap.items.find((i) => i.key === key)?.title;
+  const needs = [];
+  const seen = new Set();
+  for (const n of snap.needs) {
+    if (n.kind === "agent" || n.kind === "stale" || seen.has(n.itemKey)) continue;
+    seen.add(n.itemKey);
+    needs.push({
+      id: `need:${n.itemKey}`, icon: "ticket", key: n.itemKey, label: title(n.itemKey) || n.summary, also: itemName(n.itemKey), hint: "needs you",
+      badge: { text: BADGE[n.kind] ?? n.kind.toUpperCase(), tone: "s-needs-you" }, run: () => showItem(n.itemKey, "needs"),
+    });
+  }
+  const prs = snap.myPrs.map((p) => {
+    const [text, tone] = p.pr.inMergeQueue ? ["QUEUED", "s-done"] : WAITING_ON[p.waitingOn] ?? WAITING_ON.reviewers;
+    return { id: `pr:${p.pr.repo}#${p.pr.number}`, icon: "ticket", key: `#${p.pr.number}`, label: p.pr.title, also: p.itemKey, hint: "your PR", badge: { text, tone }, run: () => showItem(p.itemKey, "prs") };
+  });
+  const cards = factories().flatMap((f) => f.cards.map((c) => ({
+    id: `card:${f.name}:${c.key}`, icon: "ticket", key: c.key, label: c.title, hint: f.name,
+    badge: { text: LINE_LABEL[c.state], tone: `s-${c.state}` }, run: () => navigate(factoryHash(f.name, c.key)),
+  })));
+  return [...needs, ...prs, ...cards];
+}
+
+// `>` in Jump to…: what can be done from here, and only that.
+function commandEntries() {
+  const can = state?.can ?? {};
+  const u = state?.update;
+  const cmd = (id, label, hint, run) => ({ id: `cmd:${id}`, icon: "command", label, hint, run });
+  const out = [];
+  if (can.refresh) out.push(cmd("refresh", "Refresh now", "read everything again", refreshNow));
+  if (u && !changing) out.push(cmd("update", u.kind === "restart" ? "Restart work serve" : "Update", u.kind === "restart" ? "into the version installed" : "install the new version, then restart", () => applyUpdate(u)));
+  else if (!u && can.refresh) out.push(cmd("check", "Check for updates", "and read everything again", checkForUpdates));
+  if (can.restart && !changing && u?.kind !== "restart") out.push(cmd("restart", "Restart server", "work serve starts again in place", restartServer));
+  const picture = pictureControls();
+  if (picture && picture.orbit !== null) out.push(cmd("picture", picture.orbit ? "Show God's-eye" : "Show Orbit", route.factory, () => picture.setPicture(picture.orbit ? "gods-eye" : "orbit")));
+  if (picture) out.push(cmd("line", picture.folded ? "Unfold the line" : "Fold the line", "the bays under the picture", () => picture.setFolded(!picture.folded)));
+  out.push(cmd("copy", "Copy current URL", "this page's address, without the token", copyUrl));
+  return out;
+}
+
+function restartServer() {
+  toast("Restarting work serve…"); // with no update, the header has no button to say so
+  changeServer("Restarting…", "/api/restart");
+}
+
+async function checkForUpdates() {
+  toast("Checking for a new version…");
+  await refreshNow();
+}
+
+async function copyUrl() {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    toast("Copied this page's address");
+  } catch {
+    toast(`This browser won't copy here: ${location.href}`, true); // e.g. over plain http, where there's no clipboard
+  }
 }
 
 // ── agent inbox
@@ -1257,6 +1474,7 @@ function showPair() {
 
 let backoff = 500;
 let boot = null; // which start of the server this page came from
+let placed = false; // the place the page opened on is in Recent
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
@@ -1273,6 +1491,8 @@ function connect() {
       receiveState(msg);
       readOpened();
       render();
+      if (!placed) remember(placeHere());
+      placed = true;
     }
     // A read started or ended. One that changed nothing pushes no state, so its time comes with the clock.
     if (msg.type === "clock" && state) {
@@ -1293,7 +1513,32 @@ else connect();
 $("home").onclick = () => navigate("");
 $("mode-moves").onclick = () => navigate("");
 $("mode-factory").onclick = () => navigate(factoryHash());
-window.addEventListener("hashchange", applyRoute); // a link, a typed address, Back and Forward
+window.addEventListener("hashchange", () => (numberEntry(), applyRoute())); // a link, a typed address, Back and Forward
+window.addEventListener("popstate", numberEntry); // Back or Forward to an entry with the same address
+firstEntry();
+$("back").onclick = goBack;
+$("forward").onclick = goForward;
+$("jump-open").onclick = () => openJump();
+$("tools-open").onclick = () => openJump("tools");
+$("jump-kbd").textContent = IS_MAC ? "⌘K" : "Ctrl K";
+$("jump-open").title = `Jump to a ticket, tool or view (${IS_MAC ? "⌘K" : "Ctrl+K"})`;
+// Elsewhere Ctrl+- zooms out, and the browser's own Alt+← and Alt+→ already step through the same places.
+$("back").title = `Back (${IS_MAC ? "⌃-" : "Alt+←"})`;
+$("forward").title = `Forward (${IS_MAC ? "⌃⇧-" : "Alt+→"})`;
+// ⌘K (Ctrl+K elsewhere) opens Jump to…; on a Mac ⌃- goes back and ⌃⇧- forward, as in an editor. A Mac's ⌃K is left
+// to text boxes, where it deletes to the end of the line. The overlay keeps its own keys.
+document.addEventListener("keydown", (e) => {
+  if (e.altKey) return;
+  if (commandKey(e) && !e.shiftKey && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    return openJump();
+  }
+  if (IS_MAC && e.ctrlKey && !e.metaKey && e.code === "Minus") {
+    e.preventDefault();
+    if (e.shiftKey) goForward();
+    else goBack();
+  }
+});
 WIDE.addEventListener("change", () => render()); // turned, or resized across where the picture stops fitting
 window.addEventListener("godseye", () => render()); // factory.js is a module: it can arrive after the first state
 $("refresh").onclick = refreshNow;

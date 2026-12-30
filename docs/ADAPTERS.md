@@ -125,9 +125,11 @@ Other web apps running on your computer, such as a session replayer or a diff re
 }
 ```
 
+Every tool is listed under **Tools** in the header, which opens [Jump to…](../README.md#the-dashboard-work-serve) on the tools, and in Jump to…'s own list.
+
 **`show`:**
 
-- **`"tab"`** puts the tool in the header. Tapping it shows the tool under whosemove's own header, so **whosemove** (top left, outlined while a tool is open) or any counter takes you straight back, and the tool stays loaded behind it.
+- **`"tab"`** shows the tool under whosemove's own header, which names it on the Tools button. **whosemove** (top left, outlined while a tool is open), any counter, or picking the tool again takes you straight back, and the tool stays loaded behind it.
 - **`"button"`** (the default) opens it in a browser tab of its own instead.
 
 **`open`** (for a `"button"` tool) is a shell command that opens the tool on your computer in place of a browser tab, for a tool you've installed as a web app. `{url}` is filled with the page to open, quoted, so don't put quotes around it yourself. The command has to return within ten seconds, as macOS `open` does. For a web app installed from Chrome on macOS: `"open": "open -na 'Google Chrome' --args --app-id=<the app's id> --app-launch-url-for-shortcuts-menu-item={url}"`, where the id is `CrAppModeShortcutID` in the app's `Info.plist` under `~/Applications/Chrome Apps.localized/`. On a phone or tablet a `remote` tool still opens there, through the pass-through.
@@ -140,7 +142,7 @@ Other web apps running on your computer, such as a session replayer or a diff re
 | `worktree` | each PR with a worktree here | `{path}`, `{branch}`; `{pathHash}`: the first 12 hex digits of the path's SHA-1 |
 | `ticket` | a factory ticket's own view, as **Open in &lt;tool&gt;** | `{feature}`: the factory's name; `{key}`: the ticket's key |
 
-**A tool only appears while it answers**, so a colleague without it never sees it.
+**A tool that isn't answering** is greyed out in the list, saying so, and its chips on rows only appear while it answers.
 
 **On a phone or tablet**, a tool's address on your computer means nothing, so by default its tab, button and links open it **on your computer** instead. Add **`"remote": true`** to use it on the tablet too:
 
