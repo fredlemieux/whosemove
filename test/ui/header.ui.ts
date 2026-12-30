@@ -82,6 +82,7 @@ async function open(width: number, { bare = false, quiet = false } = {}) {
     go: async () => ({ ok: false, error: "unused" }),
     sessions: { adapter, ctx: { now: NOW, env: {} }, label: "sessions (stub)" },
     openUrl: async () => {},
+    runOpen: async () => {},
     changed: () => {},
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),
@@ -89,7 +90,7 @@ async function open(width: number, { bare = false, quiet = false } = {}) {
     ...(!bare && {
       tools: {
         config: toolConfig,
-        list: () => TOOLS.map((t) => ({ ...t, remote: false, up: true, links: { agent: false, worktree: false, ticket: false, session: false } })),
+        list: () => TOOLS.map((t) => ({ ...t, remote: false, ownOpen: false, up: true, links: { agent: false, worktree: false, ticket: false, session: false } })),
       },
     }),
   };

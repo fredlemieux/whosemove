@@ -74,6 +74,8 @@ export let page: Page;
 export let snapshot: Snapshot;
 /** The addresses the page asked the server to open on the Mac: a PR's. */
 export let openedOnMac: string[];
+/** The command lines the page asked the server to run on the Mac: a tool's own `open`. */
+export let ranOnMac: string[];
 /** The agent sessions the page asked to bring forward. */
 export let focused: string[];
 /** Sends the dashboard the state again, as a read that changed something would. */
@@ -109,8 +111,8 @@ interface Opening {
   orbit?: boolean;
   /** A reader who hasn't asked for less motion, so the orbit's rings drift. */
   motion?: boolean;
-  /** A tool named Great Scott: with a page for a factory's ticket, without one, or shown as a tab in the dashboard. */
-  tool?: "ticket" | "plain" | "tab";
+  /** A tool named Great Scott: with a page for a factory's ticket, the same opened by its own command, without one, or shown as a tab in the dashboard. */
+  tool?: "ticket" | "own-open" | "plain" | "tab";
   /** More tools, each with a page for an agent or a PR's worktree as its config's links say: running unless `up` is false. */
   linkTools?: LinkTool[];
   /** The work whosemove sees, in place of the neutral factory's: PRs #12 and #15, one agent on CHK-2, and no worktrees. */
@@ -137,9 +139,11 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
     features: [buildFeature(graph, items, needs, STATIONS, pastSessionMatcher(history, { keyPattern: KEY_PATTERN, defaultBranches: ["main"] }))], errors: [],
   };
   openedOnMac = [];
+  ranOnMac = [];
   focused = [];
+  const hasTicketPage = tool === "ticket" || tool === "own-open";
   const config: Record<string, ToolConfig> = {
-    ...(tool && { "great-scott": { name: "Great Scott", url: TOOL_URL, show: tool === "tab" ? "tab" : "button", ...(tool === "ticket" && { links: { ticket: "/#run={feature}&ticket={key}" } }) } }),
+    ...(tool && { "great-scott": { name: "Great Scott", url: TOOL_URL, show: tool === "tab" ? "tab" : "button", ...(hasTicketPage && { links: { ticket: "/#run={feature}&ticket={key}" } }), ...(tool === "own-open" && { open: "launch {url}" }) } }),
     ...Object.fromEntries(linkTools.map((t) => [t.id, { name: t.name, url: TOOL_URL, show: "button" as const, links: t.links }])),
   };
   const up = Object.fromEntries([...(tool ? [["great-scott", true]] : []), ...linkTools.map((t) => [t.id, t.up ?? true])]);
@@ -151,6 +155,7 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
     go: async () => ({ ok: false, error: "unused" }),
     sessions: { adapter, ctx: { now: NOW, env: {} }, label: "sessions (stub)" },
     openUrl: async (url) => void openedOnMac.push(url),
+    runOpen: async (line) => void ranOnMac.push(line),
     changed: () => {},
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),

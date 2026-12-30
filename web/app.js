@@ -189,7 +189,8 @@ const upTools = (link) => (state?.tools ?? []).filter((t) => t.up && (!link || t
 async function openTool(t, target = {}) {
   const r = await api("/api/tool", { tool: t.id, ...target });
   if (!r.ok) return toast(r.error, true);
-  const src = LOCAL ? r.url : r.proxied;
+  // A tool with its own open command is opened by the server when this page is on that computer.
+  const src = LOCAL ? (t.ownOpen ? undefined : r.url) : r.proxied;
   if (!src) {
     const m = await api("/api/tool", { tool: t.id, ...target, onMac: true });
     return toast(m.ok ? m.note || `Opened ${t.name} on your Mac` : m.error, !m.ok);
@@ -1034,7 +1035,7 @@ function factoryPage(name, f) {
 }
 
 // A tool as God's-eye is lent it: what it needs to draw a button for it.
-const lentTools = (link) => upTools(link).map(({ id, name, show }) => ({ id, name, show }));
+const lentTools = (link) => upTools(link).map(({ id, name, show, ownOpen }) => ({ id, name, show, ownOpen }));
 
 // God's-eye (web/factory.js) is the picture of a factory wherever it fits; the wave board is for a phone.
 const WIDE = matchMedia("(min-width: 700px) and (min-height: 500px)");
