@@ -68,6 +68,7 @@ export interface ReadScope {
   features: "all" | "none" | readonly string[];
 }
 
+/** The ports a read's scope names. Not `history`: that is read with the factories (see collectInputs). */
 export const ALL_PORTS: readonly PortName[] = ["worktrees", "codeHost", "tickets", "sessions"];
 /** Every port and every feature: a full Refresh now. */
 export const EVERYTHING: ReadScope = { ports: ALL_PORTS, features: "all" };

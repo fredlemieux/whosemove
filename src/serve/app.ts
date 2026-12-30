@@ -354,7 +354,8 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
           // Only a past session the snapshot lists on that factory's ticket: the folder in the link is the history's.
           const card = deps.snapshot().features.find((f) => f.name === b.feature)?.cards.find((c) => c.key === b.ticket);
           const past = card?.pastSessions.find((p) => p.id === b.session);
-          const s = past && deps.history?.().find((h) => h.sessionId === past.id);
+          // A session found in two folders opens in the one written last, as the ticket lists it.
+          const s = past && deps.history?.().filter((h) => h.sessionId === past.id).sort((a, b) => b.endedAt.localeCompare(a.endedAt))[0];
           url = s && sessionLink(tool, s);
           if (!url) return fail(404, past ? `${tool.name ?? b.tool} has no page for that session` : "no such session on a ticket here");
         } else if (b.ticket !== undefined) {
