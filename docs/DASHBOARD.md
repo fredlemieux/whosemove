@@ -4,7 +4,7 @@
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/dashboard-dark.png">
-  <img src="../assets/readme/dashboard-light.png" width="800" alt="The whosemove dashboard on a tablet: an agent waiting on you glows with its question, needs as tiles, your PRs below, counters across the top">
+  <img src="../assets/readme/dashboard-light.png" width="800" alt="The whosemove dashboard on a tablet: an agent waiting on you glows with its question, another is paused on a usage limit, needs as tiles, your PRs below, counters across the top">
 </picture></p>
 
 - [Agents](#agents)
@@ -191,7 +191,7 @@ A ticket's **›** opens its own view: its way down the line, what it needs and 
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/ticket-dark.png">
-  <img src="../assets/readme/ticket-light.png" width="800" alt="One ticket's view: its stations from Build to Review to Merge, whose move it is, what it needs and unblocks, its PR and its agent">
+  <img src="../assets/readme/ticket-light.png" width="800" alt="One ticket's view: its stations from Build to Review to Merge, whose move it is, what it needs and unblocks, its PR, then its agent and the session that built it, each with a chip that opens it in Great Scott">
 </picture></p>
 
 ### Orbit

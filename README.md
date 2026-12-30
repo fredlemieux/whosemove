@@ -36,7 +36,7 @@ The same list runs live on a tablet next to your keyboard, with [`work serve`](#
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dashboard-dark.png">
-  <img src="assets/readme/dashboard-light.png" width="800" alt="The whosemove dashboard on a tablet: an agent waiting on you glows with its question, needs as tiles, your PRs below, counters across the top">
+  <img src="assets/readme/dashboard-light.png" width="800" alt="The whosemove dashboard on a tablet: an agent waiting on you glows with its question, another is paused on a usage limit, needs as tiles, your PRs below, counters across the top">
 </picture></p>
 
 **Everything is joined on the ticket key** in the branch name (`ABC-12-paginate` → `ABC-12`). A ticket, its worktrees, its PRs and the agent working in it become one item. A worktree whose branch has no key (an app's generated name, like `user/f3lm5`) joins the item of the PR it's working on: the one whose head commit is among its latest commits (`git` worktrees), so even unpushed commits on top keep it there.
@@ -262,11 +262,11 @@ With at least one factory configured, the dashboard's header gains a **Your move
   <img src="assets/readme/gods-eye-hover-light.png" width="800" alt="The god's-eye view with one ticket selected: its blockers and the tickets it blocks stay lit while the rest dims">
 </picture></p>
 
-**A ticket's ›** opens its own view: its way down the line, what it needs and unblocks, its PRs and its agents:
+**A ticket's ›** opens its own view: its way down the line, what it needs and unblocks, its PRs and its agents, and the past sessions that worked on it:
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/ticket-dark.png">
-  <img src="assets/readme/ticket-light.png" width="800" alt="One ticket's view: its stations from Build to Review to Merge, whose move it is, what it needs and unblocks, its PR and its agent">
+  <img src="assets/readme/ticket-light.png" width="800" alt="One ticket's view: its stations from Build to Review to Merge, whose move it is, what it needs and unblocks, its PR, then its agent and the session that built it, each with a chip that opens it in Great Scott">
 </picture></p>
 
 **Orbit** is an Easter egg, off until you set `"serve": { "orbit": true }`. It charts the same factory as a solar system: shipping is the sun, each wave a ring falling inward, each ticket a planet as big as its points, and the critical path a gold spiral:
