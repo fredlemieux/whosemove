@@ -220,13 +220,13 @@ export function spreadColumn(stageWidth, laid, scale) {
  * picture's size at their own spacing, which is what the camera fits to the stage.
  */
 export function layout(view, { column = CARD_SIZE.column } = {}) {
-  const size = { ...CARD_SIZE, column };
+  const size = CARD_SIZE;
   const waves = waveCount(view);
   const hasOutside = view.outside.length > 0;
   const firstX = LEFT + (hasOutside ? size.outsideWidth + 38 : 10);
-  const columnX = (wave) => firstX + Math.round((wave - 1) * size.column);
-  const widthAt = (pitch) => firstX + Math.round((Math.max(waves, 1) - 1) * pitch) + size.width + RIGHT;
-  const width = widthAt(size.column);
+  const columnX = (wave) => firstX + Math.round((wave - 1) * column);
+  const widthAt = (apart) => firstX + Math.round((Math.max(waves, 1) - 1) * apart) + size.width + RIGHT;
+  const width = widthAt(column);
 
   const placed = placeLanes(view, size);
   const { centre, bottom } = placed;
@@ -283,7 +283,7 @@ export function layout(view, { column = CARD_SIZE.column } = {}) {
     };
   });
 
-  return { width, height, natural: { width: widthAt(CARD_SIZE.column), height }, size, columns, outsideColumn: hasOutside ? { x: LEFT, width: size.outsideWidth } : null, lanes, nodes, edges };
+  return { width, height, natural: { width: widthAt(CARD_SIZE.column), height }, size, column, columns, outsideColumn: hasOutside ? { x: LEFT, width: size.outsideWidth } : null, lanes, nodes, edges };
 }
 
 /**

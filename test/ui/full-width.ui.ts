@@ -74,7 +74,7 @@ describe("A factory too deep for a laptop's window, in the god's-eye picture", (
   });
 
   test("is as wide as its stage", async () => {
-    expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(2);
+    expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(1);
   });
 
   test("is as tall as its stage", async () => {
@@ -162,6 +162,29 @@ describe("A factory too deep for a laptop's window, in the god's-eye picture", (
       expect(map.inView.width / map.width).toBeCloseTo((await room()).width / (await drawn()).width, 2);
     });
 
+    describe("then the line under it folded", () => {
+      let on: { zoom: number; share: number };
+      /** How far across the picture the stage's middle is. */
+      const middle = async () => {
+        const [frame, picture] = [(await stage().boundingBox())!, (await sizer().boundingBox())!];
+        return (frame.x + frame.width / 2 - picture.x) / picture.width;
+      };
+
+      beforeEach(async () => {
+        on = { zoom: await scale(), share: await middle() };
+        await page.locator(".ge-linehead").click();
+        await settled();
+      });
+
+      test("keeps the zoom the reader chose", async () => {
+        expect(await scale()).toBe(on.zoom);
+      });
+
+      test("keeps the stage's middle on the same part of the picture", async () => {
+        expect(await middle()).toBeCloseTo(on.share, 2);
+      });
+    });
+
     test("boxes on the navigator the share of the picture down that is in view", async () => {
       const map = await onMap(stageMap());
       expect(map.inView.height / map.height).toBeCloseTo((await room()).height / (await drawn()).height, 2);
@@ -175,7 +198,7 @@ describe("A factory too deep for a laptop's window, in the god's-eye picture", (
       });
 
       test("is as wide as its stage again", async () => {
-        expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(2);
+        expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(1);
       });
     });
   });
@@ -194,7 +217,7 @@ describe("A factory too deep for a laptop's window, in the god's-eye picture", (
     });
 
     test("is still as wide as its stage", async () => {
-      expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(2);
+      expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(1);
     });
 
     test("moves its waves closer, as its bigger cards leave less width to fill", async () => {
@@ -218,7 +241,7 @@ describe("A factory too deep for a laptop's window, in the god's-eye picture", (
     });
 
     test("is still as wide as its stage", async () => {
-      expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(2);
+      expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(1);
     });
   });
 
@@ -244,7 +267,7 @@ describe("A factory too deep for a laptop's window, in the god's-eye picture", (
     });
 
     test("is as wide as its stage", async () => {
-      expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(2);
+      expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(1);
     });
   });
 });
@@ -256,7 +279,7 @@ describe("A factory too deep for a wide screen's window, in the god's-eye pictur
   });
 
   test("is as wide as its stage", async () => {
-    expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(2);
+    expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(1);
   });
 
   test("is zoomed no further in than the stage's height allows", async () => {
@@ -289,7 +312,7 @@ describe("A deep factory in a window narrower than its picture", () => {
     });
 
     test("spreads its waves to the stage's width", async () => {
-      expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(2);
+      expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(1);
     });
   });
 });
@@ -305,7 +328,7 @@ describe("A long factory that a window's width limits, not its height", () => {
   });
 
   test("is as wide as its stage, as it always was", async () => {
-    expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(2);
+    expect(Math.abs(await widthToSpare())).toBeLessThanOrEqual(1);
   });
 });
 

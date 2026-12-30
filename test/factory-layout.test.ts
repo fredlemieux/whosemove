@@ -38,6 +38,36 @@ const ends = (d: string) => {
   return { start: { x: n[0], y: n[1] }, end: { x: n.at(-2), y: n.at(-1) } };
 };
 
+/** The points along a link's path: its curves sampled, and its straight runs' ends. Finer than a card is wide, which is all the tests ask. */
+const along = (d: string) => {
+  const points: { x: number; y: number }[] = [];
+  let at = { x: 0, y: 0 };
+  for (const [, command, rest] of d.matchAll(/([MCH])([^MCH]*)/g)) {
+    const n = rest!.match(/-?\d+(\.\d+)?/g)!.map(Number);
+    if (command === "C") {
+      const [x1, y1, x2, y2, x, y] = n as [number, number, number, number, number, number];
+      for (let i = 1; i < 24; i++) {
+        const t = i / 24;
+        const u = 1 - t;
+        points.push({
+          x: u * u * u * at.x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x,
+          y: u * u * u * at.y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y,
+        });
+      }
+      at = { x, y };
+    } else {
+      at = command === "H" ? { x: n[0]!, y: at.y } : { x: n[0]!, y: n[1]! };
+    }
+  }
+  return points;
+};
+/** The links that pass behind a card that is neither of their ends. */
+const behindACard = (of: Laid) =>
+  of.edges.filter((e) => !e.critical).filter((e) => {
+    const others = Object.entries(of.nodes).filter(([key]) => key !== e.from && key !== e.to).map(([, box]) => box);
+    return along(e.d).some((p) => others.some((b) => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h));
+  });
+
 let view: FeatureView;
 let laid: Laid;
 
@@ -573,36 +603,6 @@ describe("the god's-eye camera", () => {
 describe("the god's-eye layout with its waves spread apart", () => {
   const WIDE = 300;
   let own: Laid;
-  /** The points along a link's path: its curves sampled, and its straight runs' ends. */
-  const along = (d: string) => {
-    const points: { x: number; y: number }[] = [];
-    let at = { x: 0, y: 0 };
-    for (const [, command, rest] of d.matchAll(/([MCH])([^MCH]*)/g)) {
-      const n = rest!.match(/-?\d+(\.\d+)?/g)!.map(Number);
-      if (command === "C") {
-        const [x1, y1, x2, y2, x, y] = n as [number, number, number, number, number, number];
-        for (let i = 1; i < 24; i++) {
-          const t = i / 24;
-          const u = 1 - t;
-          points.push({
-            x: u * u * u * at.x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x,
-            y: u * u * u * at.y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y,
-          });
-        }
-        at = { x, y };
-      } else {
-        at = command === "H" ? { x: n[0]!, y: at.y } : { x: n[0]!, y: n[1]! };
-      }
-    }
-    return points;
-  };
-  /** The links that pass behind a card that is neither of their ends. */
-  const behindACard = (of: Laid) =>
-    of.edges.filter((e) => !e.critical).filter((e) => {
-      const others = Object.entries(of.nodes).filter(([key]) => key !== e.from && key !== e.to).map(([, box]) => box);
-      return along(e.d).some((p) => others.some((b) => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h));
-    });
-
   beforeEach(() => {
     view = buildFeature(DEEP_GRAPH, [], []);
     own = layout(view);

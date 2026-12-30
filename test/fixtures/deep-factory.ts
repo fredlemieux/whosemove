@@ -1,11 +1,10 @@
 // A made-up factory that is deep as well as long: 191 tickets in 21 waves and 10 groups, most of which run for many
 // waves, so their lanes stack. A laptop's window is too short for it before it is too narrow. Nothing in it comes
 // from a real board.
-import { buildFactory } from "./big-factory";
+import { buildFactory } from "./build-factory";
 
 export const DEEP = "Tidal barrage";
 export const DEEP_HASH = "#factory=Tidal%20barrage";
-export const DEEP_WAVES = 21;
 
 export const DEEP_GRAPH = buildFactory({
   name: DEEP,

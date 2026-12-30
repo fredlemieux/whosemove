@@ -42,8 +42,9 @@ export interface Laid {
   height: number;
   /** The picture's size with its waves at their own spacing: what the camera fits to the stage. */
   natural: Extent;
-  /** The card's size, and in `column` how far apart the waves are in this picture. */
   size: CardSize;
+  /** How far apart the waves are in this picture: `size.column`, or more where a wide stage spread them. */
+  column: number;
   columns: { wave: number; x: number; count: number; points?: number }[];
   outsideColumn: { x: number; width: number } | null;
   lanes: { group: string; top: number; height: number; count: number; x: number; width: number }[];
