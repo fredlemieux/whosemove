@@ -7,6 +7,7 @@ import { rank } from "./jump-rank.js";
 const SECTIONS = { recent: "Recent", views: "Views", tools: "Tools", tickets: "Tickets", commands: "Commands" };
 /** What a search lists, in this order when two sections find something equally good. */
 const SEARCHED = ["views", "tools", "tickets"];
+const NO_CLICK_MS = 400; // how long a press waits for its click before giving up: dragged off, or on a row that can't open
 const TICKETS_SHOWN = 40; // a short query can match hundreds: the best of them are enough to pick from
 const ICONS = {
   ticket: '<path d="M2.5 4.5h11v2a1.5 1.5 0 0 0 0 3v2h-11v-2a1.5 1.5 0 0 0 0-3z"/>',
@@ -224,7 +225,7 @@ function refresh() {
 function letGo() {
   if (!pressed) return;
   clearTimeout(settling);
-  settling = setTimeout(settle, 400); // a press that makes no click: dragged off, or on a row that can't open
+  settling = setTimeout(settle, NO_CLICK_MS);
 }
 
 function settle() {
@@ -237,7 +238,11 @@ function settle() {
 }
 
 input.addEventListener("input", () => draw());
-list.addEventListener("pointerdown", () => (pressed = true));
+list.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return; // a right-click's menu can swallow the release
+  clearTimeout(settling); // an earlier press's wait mustn't end this one
+  pressed = true;
+});
 document.addEventListener("pointerup", letGo);
 document.addEventListener("pointercancel", letGo);
 list.addEventListener("click", settle); // bubbled up from the row, once the row's own click has run
