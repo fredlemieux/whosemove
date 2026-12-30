@@ -61,7 +61,7 @@ const along = (d: string) => {
   }
   return points;
 };
-/** The links that pass behind a card that is neither of their ends. */
+/** The links that pass behind a card that is neither of their ends. Not the critical path's: those are drawn straight, on purpose. */
 const behindACard = (of: Laid) =>
   of.edges.filter((e) => !e.critical).filter((e) => {
     const others = Object.entries(of.nodes).filter(([key]) => key !== e.from && key !== e.to).map(([, box]) => box);

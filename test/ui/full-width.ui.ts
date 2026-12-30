@@ -162,6 +162,11 @@ describe("A factory too deep for a laptop's window, in the god's-eye picture", (
       expect(map.inView.width / map.width).toBeCloseTo((await room()).width / (await drawn()).width, 2);
     });
 
+    test("boxes on the navigator the share of the picture down that is in view", async () => {
+      const map = await onMap(stageMap());
+      expect(map.inView.height / map.height).toBeCloseTo((await room()).height / (await drawn()).height, 2);
+    });
+
     describe("then the line under it folded", () => {
       let on: { zoom: number; share: number };
       /** How far across the picture the stage's middle is. */
@@ -183,11 +188,6 @@ describe("A factory too deep for a laptop's window, in the god's-eye picture", (
       test("keeps the stage's middle on the same part of the picture", async () => {
         expect(await middle()).toBeCloseTo(on.share, 2);
       });
-    });
-
-    test("boxes on the navigator the share of the picture down that is in view", async () => {
-      const map = await onMap(stageMap());
-      expect(map.inView.height / map.height).toBeCloseTo((await room()).height / (await drawn()).height, 2);
     });
 
     describe("then zoomed back out as far as it goes", () => {
