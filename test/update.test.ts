@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../src/adapters/exec";
 import {
-  CHECK_EVERY_MS, type CloneFacts, checkForUpdate, noticeLine, readUpdateState, runUpdate, serveUpdate, serveUpdateLine, shouldCheck, updateBlocker,
+  changeLines, CHECK_EVERY_MS, type CloneFacts, checkForUpdate, noteServed, noticeLine, readUpdateState, runUpdate, servedChanges, serveUpdate, serveUpdateLine,
+  shouldCheck, updateBlocker, whatsNew,
 } from "../src/update";
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
@@ -134,12 +135,14 @@ let root: string;
 let maintainer: string;
 const git = (dir: string, ...args: string[]) => run(["git", "-C", dir, ...args]);
 
-async function publish(file: string, content = "x") {
+async function publish(file: string, content = "x", subject = `change ${file}`) {
   writeFileSync(join(maintainer, file), content);
   await git(maintainer, "add", "-A");
-  await git(maintainer, "commit", "-q", "-m", `change ${file}`);
+  await git(maintainer, "commit", "-q", "-m", subject);
   await git(maintainer, "push", "-q", "origin", "main");
 }
+/** Publishes a commit with this subject. */
+const commit = (subject: string) => publish(`f-${Math.random()}.txt`, "x", subject);
 
 async function freshInstall(): Promise<string> {
   const dir = mkdtempSync(join(root, "install-"));
@@ -188,6 +191,10 @@ describe("runUpdate", () => {
       expect((await update()).commits).toHaveLength(1);
     });
 
+    test("finds nothing a person would notice in a commit that is neither a feature nor a fix", async () => {
+      expect((await update()).changes).toEqual({ added: [], fixed: [] });
+    });
+
     test("skips the dependency install when package files didn't change", async () => {
       await update();
       expect(installs).toEqual([]);
@@ -196,6 +203,18 @@ describe("runUpdate", () => {
     test("records that it is now up to date", async () => {
       await update();
       expect(readUpdateState(statePath)?.behind).toBe(0);
+    });
+  });
+
+  describe("when a feature and a fix are published", () => {
+    beforeEach(async () => {
+      await commit("feat(web): a what's new panel (#21)");
+      await commit("fix: the port is let go before the copy takes it");
+      await commit("chore: bump the lockfile");
+    });
+
+    test("says what's new and what's fixed", async () => {
+      expect((await update()).changes).toEqual({ added: [{ text: "A what's new panel", pr: 21 }], fixed: [{ text: "The port is let go before the copy takes it" }] });
     });
   });
 
@@ -218,6 +237,179 @@ describe("runUpdate", () => {
     test("refuses", async () => {
       await git(install, "checkout", "-q", "-b", "mine");
       await expect(update()).rejects.toThrow(`"mine"`);
+    });
+  });
+});
+
+describe("whatsNew", () => {
+  describe("a feat commit", () => {
+    test("goes under what's new", () => {
+      expect(whatsNew(["feat: the tools join the view switch"]).added).toEqual([{ text: "The tools join the view switch" }]);
+    });
+
+    test("isn't listed as a fix", () => {
+      expect(whatsNew(["feat: the tools join the view switch"]).fixed).toEqual([]);
+    });
+  });
+
+  describe("a fix commit", () => {
+    test("goes under what's fixed", () => {
+      expect(whatsNew(["fix: count only each check's latest run"]).fixed).toEqual([{ text: "Count only each check's latest run" }]);
+    });
+
+    test("isn't listed as new", () => {
+      expect(whatsNew(["fix: count only each check's latest run"]).added).toEqual([]);
+    });
+  });
+
+  describe("a subject with a scope", () => {
+    test("loses the scope", () => {
+      expect(whatsNew(["feat(serve): a button tool can open with its own command"]).added[0]?.text).toBe("A button tool can open with its own command");
+    });
+  });
+
+  describe("a subject that names its PR", () => {
+    test("keeps the PR's number", () => {
+      expect(whatsNew(["fix(github): count only each check's latest run (#17)"]).fixed[0]?.pr).toBe(17);
+    });
+
+    test("takes the number out of the text", () => {
+      expect(whatsNew(["fix(github): count only each check's latest run (#17)"]).fixed[0]?.text).toBe("Count only each check's latest run");
+    });
+  });
+
+  describe("a subject that names no PR", () => {
+    test("has no PR", () => {
+      expect(whatsNew(["feat: orbit is an Easter egg"]).added[0]).toEqual({ text: "Orbit is an Easter egg" });
+    });
+  });
+
+  describe("a breaking change", () => {
+    test("is still listed", () => {
+      expect(whatsNew(["feat(config)!: tools take a show"]).added).toEqual([{ text: "Tools take a show" }]);
+    });
+  });
+
+  for (const subject of ["chore: bump playwright", "docs: a shorter README", "refactor(features): name refresh sources", "test(ui): the orbit's stillness tests", "Merge pull request #11 from someone/ai/readme", "Fix the thing"]) {
+    describe(`"${subject}"`, () => {
+      test("is left out", () => {
+        expect(whatsNew([subject])).toEqual({ added: [], fixed: [] });
+      });
+    });
+  }
+
+  describe("several commits", () => {
+    test("keep the order they came in", () => {
+      expect(whatsNew(["feat: second", "fix: a fix", "feat: first"]).added.map((c) => c.text)).toEqual(["Second", "First"]);
+    });
+  });
+});
+
+describe("changeLines", () => {
+  const added = [{ text: "A what's new panel", pr: 21 }];
+  const fixed = [{ text: "The port is let go" }];
+
+  test("lists what's new under New, with the PR", () => {
+    expect(changeLines({ added, fixed: [] })).toEqual(["New:", "  - A what's new panel (#21)"]);
+  });
+
+  test("lists what's fixed under Fixed", () => {
+    expect(changeLines({ added: [], fixed })).toEqual(["Fixed:", "  - The port is let go"]);
+  });
+
+  test("puts New before Fixed", () => {
+    expect(changeLines({ added, fixed }).filter((l) => l.endsWith(":"))).toEqual(["New:", "Fixed:"]);
+  });
+
+  test("prints nothing when there is nothing a person would notice", () => {
+    expect(changeLines({ added: [], fixed: [] })).toEqual([]);
+  });
+});
+
+describe("noteServed", () => {
+  let path: string;
+  beforeEach(() => {
+    path = join(root, `served-${Math.random()}.json`);
+  });
+
+  describe("the first time a server starts", () => {
+    test("has no version before", () => {
+      expect(noteServed("aaa", path)).toEqual({ head: "aaa" });
+    });
+  });
+
+  describe("when a server starts on a new version", () => {
+    beforeEach(() => void noteServed("aaa", path));
+
+    test("says which version was served before", () => {
+      expect(noteServed("bbb", path)).toEqual({ head: "bbb", previous: "aaa" });
+    });
+  });
+
+  describe("when a server starts again on the same version", () => {
+    beforeEach(() => {
+      noteServed("aaa", path);
+      noteServed("bbb", path);
+    });
+
+    test("still says which version came before it", () => {
+      expect(noteServed("bbb", path)).toEqual({ head: "bbb", previous: "aaa" });
+    });
+  });
+
+  describe("when the version can't be read", () => {
+    beforeEach(() => void noteServed("aaa", path));
+
+    test("keeps what it had noted", () => {
+      noteServed("", path);
+      expect(noteServed("aaa", path)).toEqual({ head: "aaa" });
+    });
+  });
+});
+
+describe("servedChanges", () => {
+  let install: string;
+  let before: string;
+  let after: string;
+
+  beforeEach(async () => {
+    install = await freshInstall();
+    before = (await git(install, "rev-parse", "HEAD")).trim();
+  });
+
+  describe("after a restart into a version with a feature", () => {
+    beforeEach(async () => {
+      await commit("feat: a what's new panel (#21)");
+      await git(install, "pull", "-q");
+      after = (await git(install, "rev-parse", "HEAD")).trim();
+    });
+
+    test("says what changed, under the version now served", async () => {
+      expect(await servedChanges({ head: after, previous: before }, install)).toEqual({ version: after, added: [{ text: "A what's new panel", pr: 21 }], fixed: [] });
+    });
+  });
+
+  describe("after a restart into a version with nothing a person would notice", () => {
+    beforeEach(async () => {
+      await commit("chore: tidy");
+      await git(install, "pull", "-q");
+      after = (await git(install, "rev-parse", "HEAD")).trim();
+    });
+
+    test("has nothing to show", async () => {
+      expect(await servedChanges({ head: after, previous: before }, install)).toBeNull();
+    });
+  });
+
+  describe("on a server's first start", () => {
+    test("has nothing to show", async () => {
+      expect(await servedChanges({ head: before }, install)).toBeNull();
+    });
+  });
+
+  describe("when the version before is no longer in the clone", () => {
+    test("has nothing to show", async () => {
+      expect(await servedChanges({ head: before, previous: "0000000000000000000000000000000000000000" }, install)).toBeNull();
     });
   });
 });

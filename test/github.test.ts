@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, test } from "bun:test";
-import { ciState, decisionOf, mergeAsync, rerunFailed, retarget, toPr } from "../src/adapters/github";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { ciState, decisionOf, mergeAsync, needsRuns, rerunFailed, retarget, toPr, withRuns } from "../src/adapters/github";
 import type { PullRequest } from "../src/types";
 
 const pr = { repo: "acme/app", number: 7 } as PullRequest;
@@ -183,6 +183,14 @@ describe("ciState", () => {
     test("is GitHub's rollup state", () => {
       expect(ciState(rollup("FAILURE", gate, passed), [])).toBe("FAILURE");
     });
+
+    describe("when a check failed and its rerun passed", () => {
+      test("is green", () => {
+        const stale = { ...passed, conclusion: "FAILURE", startedAt: "2026-12-28T21:35:42Z" };
+        const rerun = { ...passed, startedAt: "2026-12-28T21:49:03Z" };
+        expect(ciState(rollup("FAILURE", stale, rerun), [])).toBe("SUCCESS");
+      });
+    });
   });
 
   describe("when only an ignored check fails and the rest passed", () => {
@@ -215,9 +223,217 @@ describe("ciState", () => {
     });
   });
 
+  describe("when a counted check failed and its rerun passed", () => {
+    const stale = { ...passed, name: "PR rules", conclusion: "FAILURE", startedAt: "2026-12-28T21:35:42Z" };
+    const rerun = { ...passed, name: "PR rules", startedAt: "2026-12-28T21:49:03Z" };
+
+    test("is green", () => {
+      expect(ciState(rollup("FAILURE", gate, stale, rerun, passed), ignore)).toBe("SUCCESS");
+    });
+
+    test("is green whichever order GitHub lists the runs in", () => {
+      expect(ciState(rollup("FAILURE", gate, rerun, stale, passed), ignore)).toBe("SUCCESS");
+    });
+  });
+
+  describe("when a counted check passed and its rerun failed", () => {
+    test("is failing", () => {
+      const old = { ...passed, startedAt: "2026-12-28T21:35:42Z" };
+      const rerun = { ...passed, conclusion: "FAILURE", startedAt: "2026-12-28T21:49:03Z" };
+      expect(ciState(rollup("FAILURE", gate, old, rerun), ignore)).toBe("FAILURE");
+    });
+  });
+
+  describe("when a counted check failed and its rerun is queued", () => {
+    test("is running", () => {
+      const failed = { ...passed, conclusion: "FAILURE", startedAt: "2026-12-28T21:35:42Z" };
+      const queued = { name: "build", status: "QUEUED", conclusion: null, startedAt: null };
+      expect(ciState(rollup("PENDING", gate, failed, queued), ignore)).toBe("PENDING");
+    });
+  });
+
+  describe("when two workflows each have a check of the same name", () => {
+    const suite = (workflow: string) => ({ workflowRun: { event: "pull_request", workflow: { name: workflow } } });
+
+    test("is failing when the earlier one failed and the later one passed", () => {
+      const ci = { ...passed, conclusion: "FAILURE", startedAt: "2026-12-28T21:35:00Z", checkSuite: suite("CI") };
+      const release = { ...passed, startedAt: "2026-12-28T21:36:00Z", checkSuite: suite("Release") };
+      expect(ciState(rollup("FAILURE", gate, ci, release), ignore)).toBe("FAILURE");
+    });
+  });
+
+  describe("when GitHub returned only some of the commit's runs", () => {
+    test("is GitHub's rollup state", () => {
+      const stale = { ...passed, conclusion: "FAILURE", startedAt: "2026-12-28T21:35:42Z" };
+      const rerun = { ...passed, startedAt: "2026-12-28T21:49:03Z" };
+      expect(ciState({ state: "FAILURE", contexts: { totalCount: 150, nodes: [stale, rerun] } }, [])).toBe("FAILURE");
+    });
+  });
+
   describe("with no CI at all", () => {
     test("is none", () => {
       expect(ciState(null, ignore)).toBeNull();
+    });
+  });
+});
+
+describe("needsRuns", () => {
+  const build = { name: "build", status: "COMPLETED", conclusion: "SUCCESS" };
+  const lint = { name: "lint", status: "COMPLETED", conclusion: "SUCCESS" };
+  const gate = { name: "Approval Gate", status: "COMPLETED", conclusion: "FAILURE" };
+  const red = (...nodes: object[]) => ({ state: "FAILURE", contexts: { nodes } });
+
+  describe("without each check's result", () => {
+    test("is needed when the rollup is failing", () => {
+      expect(needsRuns({ state: "FAILURE" }, [])).toBe(true);
+    });
+
+    test("is needed when the rollup is an error", () => {
+      expect(needsRuns({ state: "ERROR" }, [])).toBe(true);
+    });
+
+    test("isn't needed when the rollup is green", () => {
+      expect(needsRuns({ state: "SUCCESS" }, [])).toBe(false);
+    });
+  });
+
+  describe("with each check's result", () => {
+    test("is needed when a check name appears twice and one of its runs failed", () => {
+      expect(needsRuns(red(build, { ...build, conclusion: "FAILURE" }), [])).toBe(true);
+    });
+
+    test("isn't needed when a check name appears twice and all its runs passed", () => {
+      expect(needsRuns(red(gate, build, build), ["Approval Gate"])).toBe(false);
+    });
+
+    test("isn't needed when every check name appears once", () => {
+      expect(needsRuns(red(build, lint), [])).toBe(false);
+    });
+
+    test("isn't needed when only an ignored check appears twice", () => {
+      expect(needsRuns(red(gate, gate, build), ["Approval Gate"])).toBe(false);
+    });
+
+    test("isn't needed when the rollup is green", () => {
+      expect(needsRuns({ state: "SUCCESS", contexts: { nodes: [build, build] } }, [])).toBe(false);
+    });
+
+    test("isn't needed when GitHub returned only some of the runs", () => {
+      expect(needsRuns({ state: "FAILURE", contexts: { totalCount: 150, nodes: [build, { ...build, conclusion: "FAILURE" }] } }, [])).toBe(false);
+    });
+  });
+
+  describe("with no CI at all", () => {
+    test("isn't needed", () => {
+      expect(needsRuns(null, [])).toBe(false);
+    });
+  });
+});
+
+describe("withRuns", () => {
+  const stale = { name: "PR rules", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-12-28T21:35:42Z" };
+  const rerun = { ...stale, conclusion: "SUCCESS", startedAt: "2026-12-28T21:49:03Z" };
+  const fresh = { state: "FAILURE", contexts: { nodes: [stale, rerun] } };
+  let pr: any;
+  let asked: string[];
+
+  beforeEach(() => {
+    pr = { commits: { nodes: [{ commit: { id: "C_1", statusCheckRollup: { state: "FAILURE" } } }] } };
+    asked = [];
+  });
+
+  const answer = (nodes: (object | null)[]) => async (query: string) => {
+    asked.push(query);
+    return JSON.stringify({ data: { nodes } });
+  };
+
+  describe("when a head commit's rollup is red", () => {
+    test("asks for that commit's runs", async () => {
+      await withRuns([pr], [], answer([{ id: "C_1", statusCheckRollup: fresh }]));
+      expect(asked[0]).toContain('nodes(ids:["C_1"])');
+    });
+
+    test("gives the commit the rollup with each run", async () => {
+      await withRuns([pr], [], answer([{ id: "C_1", statusCheckRollup: fresh }]));
+      expect(pr.commits.nodes[0].commit.statusCheckRollup).toEqual(fresh);
+    });
+
+    test("makes the PR green when the failed check's rerun passed", async () => {
+      await withRuns([pr], [], answer([{ id: "C_1", statusCheckRollup: fresh }]));
+      expect(ciState(pr.commits.nodes[0].commit.statusCheckRollup, [])).toBe("SUCCESS");
+    });
+  });
+
+  describe("when the query fails", () => {
+    const fail = async (): Promise<string> => { throw new Error("gh exited 1"); };
+    const gate = { name: "Approval Gate", status: "COMPLETED", conclusion: "FAILURE" };
+    const push = { name: "build", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-12-28T21:35:00Z" };
+    const pull = { ...push, conclusion: "SUCCESS", startedAt: "2026-12-28T21:36:00Z" };
+    let error: typeof console.error;
+
+    beforeEach(() => {
+      error = console.error;
+      console.error = () => {};
+    });
+
+    afterEach(() => {
+      console.error = error;
+    });
+
+    test("keeps GitHub's rollup state", async () => {
+      await withRuns([pr], [], fail);
+      expect(pr.commits.nodes[0].commit.statusCheckRollup).toEqual({ state: "FAILURE" });
+    });
+
+    test("keeps the PR red when same-named runs can't be told apart", async () => {
+      pr.commits.nodes[0].commit.statusCheckRollup = { state: "FAILURE", contexts: { nodes: [gate, push, pull] } };
+      await withRuns([pr], ["Approval Gate"], fail);
+      expect(ciState(pr.commits.nodes[0].commit.statusCheckRollup, ["Approval Gate"])).toBe("FAILURE");
+    });
+
+    test("says so", async () => {
+      const said: string[] = [];
+      console.error = (m: string) => said.push(m);
+      await withRuns([pr], [], fail);
+      expect(said[0]).toContain("couldn't read check runs");
+    });
+  });
+
+  describe("with several PRs, of which one needs its runs", () => {
+    let green: any;
+
+    beforeEach(() => {
+      green = { commits: { nodes: [{ commit: { id: "C_2", statusCheckRollup: { state: "SUCCESS" } } }] } };
+    });
+
+    test("asks only for that commit", async () => {
+      await withRuns([green, pr], [], answer([{ id: "C_1", statusCheckRollup: fresh }]));
+      expect(asked[0]).toContain('nodes(ids:["C_1"])');
+    });
+
+    test("leaves the other commits as they were", async () => {
+      const before = green.commits.nodes[0].commit.statusCheckRollup;
+      await withRuns([green, pr], [], answer([{ id: "C_1", statusCheckRollup: fresh }]));
+      expect(green.commits.nodes[0].commit.statusCheckRollup).toBe(before);
+    });
+  });
+
+  describe("when GitHub doesn't return the commit", () => {
+    test("keeps the PR red when same-named runs can't be told apart", async () => {
+      const gate = { name: "Approval Gate", status: "COMPLETED", conclusion: "FAILURE" };
+      const push = { name: "build", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-12-28T21:35:00Z" };
+      const pull = { ...push, conclusion: "SUCCESS", startedAt: "2026-12-28T21:36:00Z" };
+      pr.commits.nodes[0].commit.statusCheckRollup = { state: "FAILURE", contexts: { nodes: [gate, push, pull] } };
+      await withRuns([pr], ["Approval Gate"], answer([null]));
+      expect(ciState(pr.commits.nodes[0].commit.statusCheckRollup, ["Approval Gate"])).toBe("FAILURE");
+    });
+  });
+
+  describe("when no head commit needs its runs", () => {
+    test("asks nothing", async () => {
+      pr.commits.nodes[0].commit.statusCheckRollup = { state: "SUCCESS" };
+      await withRuns([pr], [], answer([]));
+      expect(asked).toEqual([]);
     });
   });
 });

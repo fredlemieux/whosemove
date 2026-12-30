@@ -1,7 +1,7 @@
 /* God's-eye: one factory drawn whole, like a plate in a field guide. Colours come from style.css's palette: a
    ticket's state sets --sc (the .s-* classes there), gold is the critical path, blue what a ticket needs, violet
    what it frees. */
-.factory-view.eye { --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; gap: 12px; }
+.factory-view.eye { --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; gap: 12px; transition-property: none; }
 .ge-head { flex-wrap: wrap; row-gap: 8px; }
 .ge-head .ge-up { color: var(--ink-3); }
 .ge-at { color: var(--ink-2); white-space: nowrap; }
@@ -50,8 +50,15 @@
 .ge-it {
   display: grid; min-width: 0; max-width: 100%; padding: 5px 10px 6px; border: 1px solid transparent; border-radius: var(--radius-sm);
   background: color-mix(in oklab, var(--ink) 5%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer;
-  transition: border-color .15s, background .15s;
+  position: relative; transition: border-color .15s, background .15s;
 }
+:is(.ge-it, .ge-tok):has(> .ge-hit:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* A ticket's key, where the box around it is the way into the ticket: the key itself is a link to its tracker, a finger's width tall. */
+.ge-keylink { position: relative; color: inherit; text-decoration: none; pointer-events: none; }
+a.ge-keylink { pointer-events: auto; }
+a.ge-keylink::before { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; height: 24px; transform: translateY(-50%); }
+a.ge-keylink:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+.ge-it :is(small, u) { position: relative; pointer-events: none; }
 .ge-it b { font: 700 12.5px var(--mono); color: color-mix(in oklab, var(--sc) 70%, var(--ink)); }
 .ge-it small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--ink-2); }
 .ge-it u { display: block; height: 2px; margin-top: 4px; border-radius: 1px; background: var(--ink); opacity: .65; text-decoration: none; }
@@ -69,13 +76,21 @@
 .ge-heaviest { margin-left: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--ink-2); }
 
 /* ── the plate: the stage the picture is drawn on, and what floats over it ── */
+/* The plate, and the picture in it, give way when the view is taller than the window: the picture pans, so the page needn't scroll. */
+.factory-view.eye > .ge-plate { flex: 0 1 auto; display: flex; flex-direction: column; min-height: calc(var(--stage-least, 0px) + 2px); } /* its picture's least, and its own border */
+.factory-view.eye > .ge-plate.orbit { --stage-least: min(360px, calc(100vw - 56px)) !important; }
+:is(.ge-stage, .go-stage, .go-scroll) { flex: 0 1 auto; }
 .ge-plate { position: relative; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); box-shadow: inset 0 0 0 4px var(--bg), inset 0 0 0 5px color-mix(in oklab, var(--line) 70%, transparent); overflow: hidden; }
 .ge-stage {
-  position: relative; overflow: auto; touch-action: pan-x pan-y; /* a pinch here zooms the picture (factory.js), not the page */ -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  position: relative; overflow: auto; touch-action: pan-x pan-y; /* a pinch here zooms the picture (factory.js), not the page */ -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  scrollbar-width: none; /* it pans by a drag, a wheel or a finger, and the navigator says where it is */ cursor: grab;
   background-image: radial-gradient(color-mix(in oklab, var(--ink) 6%, transparent) 1px, transparent 1px); background-size: 22px 22px;
 }
+.ge-stage::-webkit-scrollbar, .go-scroll::-webkit-scrollbar { display: none; }
+:is(.ge-stage, .go-scroll).panning { cursor: grabbing; }
 /* Its size must be there the moment it's set, for the camera to scroll to: the reduced-motion rule would ease it in. */
 .ge-sizer { position: relative; margin: 0 auto; transition-property: none; }
+.ge-plate, .ge-stage { transition-property: none; } /* and so must the stage's height, which the camera reads as soon as it's set */
 .ge-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform .5s var(--ease); }
 .ge-world.zooming { transition: none; } /* under the fingers, not easing after them */
 .ge-world > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
@@ -87,9 +102,10 @@
 }
 button.ge-wave { cursor: pointer; }
 .ge-wave.on { background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); }
+.ge-wave i { font-style: normal; }
 .ge-wave small { font-size: 10px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-3); }
 .ge-lane { position: absolute; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in oklab, var(--ink) 1.5%, transparent); }
-.ge-lane span { position: absolute; left: 14px; top: 6px; font: italic 13px var(--serif); letter-spacing: .01em; color: var(--ink-2); white-space: nowrap; }
+.ge-lane span { position: absolute; left: 14px; top: 6px; max-width: calc(100% - 22px); overflow: hidden; text-overflow: ellipsis; font: italic 13px var(--serif); letter-spacing: .01em; color: var(--ink-2); white-space: nowrap; }
 .ge-lane span em { margin-left: 8px; font: 500 10px var(--mono); color: var(--ink-3); }
 .ge-critlabel {
   position: absolute; transform: translateY(-50%); writing-mode: vertical-rl; font-size: 9.5px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase;
@@ -137,6 +153,7 @@ button.ge-wave { cursor: pointer; }
   font: 700 11.5px var(--mono); color: var(--ink); transition: background .15s, box-shadow .15s;
 }
 .ge-key i { font-style: normal; font-weight: 500; color: var(--ink-3); }
+a.ge-key { padding-block: var(--key-pad, 1px); margin-block: calc(1px - var(--key-pad, 1px)); } /* as tall to click as a finger needs, whatever the zoom */
 .ge-wait { flex: none; font: 600 10px var(--mono); color: var(--hl-up); }
 .ge-pts { flex: none; margin-left: auto; font: 10.5px var(--mono); color: var(--ink-3); white-space: nowrap; }
 .ge-open {
@@ -179,6 +196,23 @@ button.ge-wave { cursor: pointer; }
 .ge-node.critical:not(.s-held) { box-shadow: 0 0 16px -2px color-mix(in oklab, var(--st-critical) 45%, transparent); }
 .ge-node.heavy:not(.critical) { outline: 1.5px dotted var(--st-critical); outline-offset: 2px; }
 
+/* Far out, a card is its key, and the names of the waves and lanes are drawn bigger so they can still be read */
+.ge-world:is([data-detail="keys"], [data-detail="far"]) .ge-wave { top: 4px; font-size: calc(11px * var(--label, 1)); letter-spacing: .04em; transform-origin: 0 0; }
+.ge-world:is([data-detail="keys"], [data-detail="far"]) .ge-wave :is(i, small) { display: none; }
+.ge-world:is([data-detail="keys"], [data-detail="far"]) .ge-lane span { top: 2px; font-size: calc(13px * min(var(--label, 1), 1.7)); }
+.ge-world:is([data-detail="keys"], [data-detail="far"]) .ge-lane span em { display: none; }
+/* Further out still, a card is its number in its state's colour, and a lane's name lies under its cards like a region's on a map */
+.ge-world[data-detail="far"] .ge-in { grid-template-rows: 1fr; align-content: center; justify-items: center; padding: 0 4px; }
+.ge-world[data-detail="far"] :is(.ge-title, .ge-sub, .ge-pts, .ge-wait, .ge-open, .ge-glyph, .ge-station, .ge-key.same i) { display: none; }
+.ge-world[data-detail="far"] .ge-r1 { height: auto; justify-content: center; }
+.ge-world[data-detail="far"] .ge-key { margin: 0; font-size: 13px; letter-spacing: -.02em; }
+.ge-world[data-detail="far"] .ge-node { border-width: 2.5px; background: color-mix(in oklab, var(--sc) 26%, var(--card)); }
+.ge-world[data-detail="far"] .ge-node.s-blocked { background: color-mix(in oklab, var(--sc) 7%, var(--card)); }
+.ge-world[data-detail="far"] .ge-node.s-done { background: color-mix(in oklab, var(--sc) 14%, var(--card)); }
+.ge-world[data-detail="far"] .ge-node.critical { outline-width: 5px; outline-offset: 3px; }
+.ge-world[data-detail="far"] .ge-lane span { display: none; }
+.ge-world[data-detail="far"] .ge-edge { stroke-width: 2.5; }
+.ge-world[data-detail="far"] .ge-edge.critical { stroke-width: 7; }
 /* Far out, a card is its key; close in, it has room for everything */
 .ge-world[data-detail="keys"] .ge-in { grid-template-rows: 1fr; align-content: center; padding: 0 8px 0 10px; }
 .ge-world[data-detail="keys"] :is(.ge-title, .ge-sub, .ge-pts, .ge-wait, .ge-open, .ge-key.same i) { display: none; } /* the dock has Ticket view */
@@ -224,6 +258,7 @@ button.ge-wave { cursor: pointer; }
 .ge-row.s-blocked i { background: none; border: 1.5px dashed var(--sc); }
 .ge-row b { font-family: var(--mono); font-weight: 700; }
 .ge-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.ge-row.s-paused em { max-width: 230px; color: var(--sc); } /* "paused · usage limit, resets 22:00" in full */
 .ge-row em { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 11px; color: var(--ink-3); }
 .ge-dock {
   position: absolute; right: 14px; bottom: 14px; z-index: 7; display: grid; gap: 7px; width: 290px; max-width: calc(100% - 28px); padding: 12px 13px;
@@ -232,6 +267,23 @@ button.ge-wave { cursor: pointer; }
 }
 .ge-dock.on { opacity: 1; transform: none; visibility: visible; transition: opacity .25s, transform .35s var(--ease); }
 .ge-region.on ~ .ge-dock { right: 314px; }
+/* the navigator: the whole picture, small, with a box round what's in view */
+.ge-map {
+  position: absolute; left: 14px; bottom: 14px; z-index: 5; box-sizing: content-box; padding: 5px; border: 1px solid var(--line-2); border-radius: 10px;
+  background: color-mix(in oklab, var(--bg-2) 92%, transparent); backdrop-filter: blur(10px); box-shadow: var(--shadow-high); cursor: crosshair; touch-action: none;
+}
+.ge-map svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ge-map-marks :is(rect, circle) { fill: color-mix(in oklab, var(--sc, var(--ink-3)) 75%, var(--bg-2)); }
+.ge-map-marks .s-blocked { fill: color-mix(in oklab, var(--ink-3) 55%, var(--bg-2)); }
+.ge-map-marks .critical { fill: var(--st-critical); }
+.ge-map-marks .lane { fill: color-mix(in oklab, var(--ink) 5%, transparent); stroke: var(--line-2); stroke-width: calc(1px * var(--map-unit, 1)); }
+.ge-map-marks :is(.limb, .ring) { fill: none; stroke: var(--line-2); stroke-width: calc(1px * var(--map-unit, 1)); }
+.ge-map-marks .limb { fill: color-mix(in oklab, var(--ink) 4%, transparent); }
+.ge-map-marks .sun { fill: var(--st-critical); }
+.ge-map-view {
+  fill: color-mix(in oklab, var(--ink) 12%, transparent); stroke: var(--ink); stroke-width: calc(1.5px * var(--map-unit, 1)); rx: calc(2px * var(--map-unit, 1));
+  filter: drop-shadow(0 0 calc(1px * var(--map-unit, 1)) var(--bg));
+}
 .ge-d1 { display: flex; align-items: center; gap: 8px; }
 .ge-d1 .ge-key, .ge-t1 .ge-key { margin-left: 0; overflow: visible; }
 .ge-dtitle { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 1.3; }
@@ -250,8 +302,20 @@ button.ge-wave { cursor: pointer; }
 
 /* ── the line: a bay per station, tickets as tokens ── */
 .ge-line { padding: 2px 2px 0; }
-.ge-linehead { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 8px; font-size: 10px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
+.ge-linehead {
+  display: flex; align-items: baseline; gap: 10px; width: 100%; min-width: 0; margin: 0 0 8px; padding: 2px; border: 0; border-radius: 6px; background: none;
+  font: inherit; font-size: 10px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); text-align: left; cursor: pointer;
+}
+.ge-linehead:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Its fold mark: pointing down while the bays are out, to the right once they're folded away. */
+.ge-linename { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.ge-linename::before { content: "▾"; content: "▾" / ""; display: inline-block; font-size: 11px; transition: transform .2s var(--ease); }
+.ge-line.folded .ge-linename::before { transform: rotate(-90deg); }
 .ge-linehead em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.ge-linesum { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11.5px var(--mono); letter-spacing: 0; text-transform: none; color: var(--ink-2); }
+.ge-line.folded .ge-linehead { margin-bottom: 0; }
+.ge-line.folded .ge-linesum { display: block; }
+.ge-line.folded .ge-linehead em { display: none; }
 .ge-bays { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .ge-bay {
   position: relative; flex: 1 1 120px; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 86px; padding: 8px 10px 9px; border: 1px solid var(--line-2);
@@ -270,7 +334,9 @@ button.ge-wave { cursor: pointer; }
 .ge-tok {
   padding: 2px 7px; border: 1.3px solid var(--sc); border-radius: 6px; background: color-mix(in oklab, var(--sc) 12%, var(--bg)); color: var(--ink);
   font: 700 11px var(--mono); cursor: pointer; transition: transform .15s, opacity .2s;
+  position: relative; display: inline-flex; align-items: center; gap: 5px;
 }
+.ge-tok::after { content: "›"; font-weight: 500; color: var(--ink-3); pointer-events: none; }
 .ge-tok.s-held { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--st-held) 26%, var(--bg)) 0 4px, color-mix(in oklab, var(--st-held) 10%, var(--bg)) 4px 8px); }
 .ge-bay small { margin-top: auto; font-size: 10px; line-height: 1.25; color: var(--ink-3); }
 .ge-line.lit .ge-tok:not(.me):not(.up):not(.down) { opacity: .3; }
@@ -302,7 +368,6 @@ button.ge-wave { cursor: pointer; }
 .ge-whose > span { display: block; font-size: 10px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
 .ge-whose > b { display: block; font-size: 17px; letter-spacing: -.01em; color: color-mix(in oklab, var(--sc) 80%, var(--ink)); }
 .ge-whose > small { font-size: 12px; color: var(--ink-2); }
-.ge-whose .ge-btn { margin-top: 8px; }
 .ge-panel { min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in oklab, var(--card) 80%, transparent); }
 .ge-where { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .ge-rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 14px 0 4px; }
@@ -338,6 +403,16 @@ button.ge-wave { cursor: pointer; }
 .ge-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; }
 .ge-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
 .ge-check::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sc); }
+/* A PR's or an agent's row, with a chip for each tool that has a page for it at its right. */
+.ge-linked { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.ge-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.ge-chips .row-chip { font-family: inherit; cursor: pointer; }
+/* A past session's row: what it did and when; only its chips act. */
+.ge-pasts { margin-top: 2px; }
+.ge-row.ge-past { cursor: default; }
+.ge-past b { font-family: inherit; }
+.ge-past em { max-width: none; font-variant-numeric: tabular-nums; }
+.ge-copy { position: fixed; top: -100px; opacity: 0; }
 .ge-handoff { border-color: color-mix(in oklab, var(--hl-down) 45%, var(--line)); background: color-mix(in oklab, var(--hl-down) 6%, var(--card)); }
 .ge-handoff .ge-eye { color: var(--hl-down); }
 .ge-handoff p { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-2); }
@@ -352,9 +427,12 @@ button.ge-wave { cursor: pointer; }
   .ge-node:hover { z-index: 3; filter: brightness(1.14); }
   .ge-node:hover .ge-open { color: var(--ink-2); }
   .ge-open:hover { background: color-mix(in oklab, var(--ink) 14%, transparent); color: var(--ink) !important; transform: translateX(1px); }
-  a.ge-key:hover { background: color-mix(in oklab, var(--ink) 11%, transparent); box-shadow: 0 0 0 1px color-mix(in oklab, var(--ink) 19%, transparent); }
+  a.ge-key:hover { background: linear-gradient(color-mix(in oklab, var(--ink) 14%, transparent) 0 0) center / 100% 17px no-repeat; }
+  a.ge-keylink:hover { text-decoration: underline; }
   .ge-x:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); }
-  .ge-row:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); }
+  .ge-row:not(.ge-past):hover { background: color-mix(in oklab, var(--ink) 7%, transparent); }
+  .ge-linehead:hover { color: var(--ink-2); }
+  .ge-chips .row-chip:hover { color: var(--ink); border-color: var(--ink-3); }
   .ge-btn:hover { border-color: var(--ink-3); transform: translateY(-1px); }
   .ge-bay:hover { border-color: var(--ink-3); transform: translateY(-2px); }
   .ge-tok:hover { transform: scale(1.08); }
@@ -386,9 +464,11 @@ button.ge-wave { cursor: pointer; }
 /* ── Orbit: the same factory as a chart of the heavens. Shipping is the sun, a wave is a ring, a ticket a planet ── */
 .ge-plate.orbit { background: radial-gradient(closest-side, color-mix(in oklab, var(--st-critical) 5%, var(--bg)) 0, var(--bg) 62%); }
 .go-stage { position: relative; padding: 8px; }
-.go-scroll { height: min(clamp(600px, calc(100vh - 124px), 940px), calc(100vw - 56px)); overflow: hidden; touch-action: pan-x pan-y; /* a pinch zooms the chart (pinch.js) */ }
-.go-scroll.zoomed { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
-.go-sky { display: block; width: calc(100% * var(--zoom, 1)); height: calc(100% * var(--zoom, 1)); overflow: visible; user-select: none; -webkit-user-select: none; }
+.go-stage { display: flex; flex-direction: column; min-height: 0; }
+.go-stage > :not(.go-scroll) { flex: none; }
+.go-scroll { height: min(clamp(600px, calc(100vh - 124px), 940px), calc(100vw - 56px)); min-height: min(360px, calc(100vw - 56px)); overflow: hidden; touch-action: pan-x pan-y; /* a pinch zooms the chart (pinch.js) */ }
+.go-scroll.zoomed { overflow: auto; overscroll-behavior: contain; scrollbar-width: none; cursor: grab; }
+.go-sky { display: block; width: 100%; height: 100%; transition-property: none; /* the camera reads its box as soon as it's set */ overflow: visible; user-select: none; -webkit-user-select: none; }
 .go-pause {
   position: absolute; left: 14px; top: 14px; min-height: 30px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 99px;
   background: color-mix(in oklab, var(--bg-2) 85%, transparent); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 550; cursor: pointer;
@@ -404,11 +484,12 @@ button.ge-wave { cursor: pointer; }
 .go-legend svg { display: block; overflow: visible; }
 /* a window wider than it is tall leaves margins either side of the chart: the key and the caption go there */
 @media (min-width: 1000px) and (min-aspect-ratio: 5/4) {
-  .go-legend { position: absolute; right: 16px; top: 14px; display: grid; gap: 7px; width: 178px; margin: 0; }
+  .go-legend { position: absolute; right: 16px; top: 14px; display: grid; gap: 7px; width: 178px; margin: 0; transition: opacity .2s; }
   .go-legend li { grid-template-columns: 26px 1fr; }
   .go-legend li:first-child { margin-bottom: 2px; }
   .ge-plate.paneled .go-legend { display: none; }
-  .go-caption { position: absolute; left: 16px; bottom: 12px; max-width: 190px; margin: 0; }
+  .go-scroll.zoomed ~ :is(.go-legend, .go-caption) { opacity: 0; } /* zoomed in, the chart needs the corners more than its key does */
+  .go-caption { position: absolute; left: 16px; bottom: 12px; max-width: 190px; margin: 0; transition: opacity .2s; }
 }
 
 /* the ground: stars, sectors, the limb's scale, the rings and the sun */
@@ -423,8 +504,11 @@ button.ge-wave { cursor: pointer; }
 .go-ticks { fill: none; stroke: var(--ink-3); stroke-width: 6; stroke-dasharray: .14 1.86; opacity: .55; }
 .go-ticks.major { stroke-width: 12; stroke-dasharray: .2 9.8; opacity: .8; }
 .go-namepath { fill: none; }
-.go-name { font: italic 17px var(--serif); letter-spacing: .06em; fill: var(--ink-2); }
-.go-name tspan { font: 500 11.5px var(--mono); letter-spacing: 0; fill: var(--ink-3); }
+/* Names are written at one size on screen: --unit is how many of the chart's units a pixel is at this zoom. */
+.go-name { font: italic 17px var(--serif); font-size: min(calc(13px * var(--unit, 1.3)), 24px); letter-spacing: .06em; fill: var(--ink-2); }
+.go-name .go-count { font: 500 11.5px var(--mono); font-size: min(calc(10px * var(--unit, 1.15)), 18px); letter-spacing: 0; fill: var(--ink-3); }
+/* Lines keep their weight on screen however far in the chart is. */
+:is(.go-divide, .go-limb, .go-ring, .go-edge, .go-spiral, .go-body, .go-halo, .go-station, .go-mark, .go-shadow, .go-sun line, .go-sun circle, .go-wave circle) { vector-effect: non-scaling-stroke; }
 .go-ring { fill: none; stroke: color-mix(in oklab, var(--ink-3) 55%, transparent); stroke-width: 1; stroke-dasharray: 1.5 5; stroke-linecap: round; }
 .go-ring.outer { stroke-dasharray: none; stroke: var(--line-2); }
 .go-wave { cursor: pointer; outline: none; }
@@ -441,6 +525,8 @@ button.ge-wave { cursor: pointer; }
 /* links, and the critical path's spiral */
 .go-edge { fill: none; stroke: var(--ink-3); stroke-width: 1; opacity: .36; transition: opacity .25s, stroke .25s; }
 .go-edge.fed { stroke: var(--st-done); opacity: .45; }
+/* far out the links are a haze behind the planets; closer in, each can be followed */
+.go-sky[data-detail="keys"]:not(.lit) .go-edge:not(.heaviest, .holding) { opacity: .2; }
 .go-edge.holding { stroke: var(--st-held); stroke-width: 1.3; stroke-dasharray: 2 4; opacity: .85; }
 .go-edge.heaviest { stroke: var(--st-critical); stroke-width: 1.7; stroke-dasharray: .1 5; stroke-linecap: round; opacity: .9; }
 .go-edge.critical { opacity: 0; } /* the spiral draws it */
@@ -456,6 +542,7 @@ button.ge-wave { cursor: pointer; }
 
 /* a planet */
 .go-planet { cursor: pointer; outline: none; transition: opacity .25s; }
+.go-disc, .go-label { transition-property: none; } /* sized by the zoom, at once */
 .go-hit { fill: var(--bg); fill-opacity: 0; }
 .go-body { fill: color-mix(in oklab, var(--sc) 62%, var(--card)); stroke: var(--sc); stroke-width: 1.4; transition: stroke .2s; }
 .go-shade { fill: url(#go-shade); pointer-events: none; }
@@ -463,19 +550,28 @@ button.ge-wave { cursor: pointer; }
 .go-shade-mid { stop-color: var(--orbit-shade); stop-opacity: 0; }
 .go-shade-dark { stop-color: var(--orbit-shade); stop-opacity: .55; }
 .go-halo { fill: none; stroke: var(--st-critical); stroke-width: 1.5; filter: drop-shadow(0 0 3px color-mix(in oklab, var(--st-critical) 60%, transparent)); }
+.go-sky[data-detail="keys"] .go-halo { stroke-width: 1; filter: none; opacity: .75; } /* far out the gold path says it; the rings mustn't clot */
 .go-planet.heavy .go-halo { stroke-dasharray: .1 4; stroke-linecap: round; filter: none; }
 .go-station { fill: none; stroke: var(--sc); stroke-width: 1.1; opacity: .8; }
 .go-planet.s-in-review .go-station { stroke-dasharray: 5 3.5; }
 .go-planet.s-needs-you .go-station { stroke-width: 1.8; opacity: 1; }
 .go-mark { fill: none; stroke: none; stroke-width: 2; pointer-events: none; }
-.go-key { font: 700 18px var(--mono); fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+/* A name is laid out in pixels (orbit.js keeps it that size at any zoom), and written only where it has room: its
+   key, then its title, then where it is on the line and whose move it is. A lit planet always says its title. */
+.go-key { font: 700 12px var(--mono); fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 .go-key tspan { font-weight: 500; fill: var(--ink-3); }
-.go-title { font: italic 15px var(--serif); fill: var(--ink-2); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
-.go-sky.by-key:not(.close) .go-title, .go-sky.crowded:not(.close) .go-planet:not(.me) .go-title { display: none; }
-.go-sky.crowded .go-key { font-size: 16px; }
+.go-keylink { cursor: pointer; outline: none; }
+.go-label[data-squeezed] .go-hit { pointer-events: none; }
+.go-keylink:focus-visible .go-key { fill: var(--focus); }
+.go-title { font: italic 12.5px var(--serif); fill: var(--ink-2); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.go-extra { font: 10.5px var(--sans); fill: var(--ink-3); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.go-extra + .go-extra { fill: color-mix(in oklab, var(--sc) 55%, var(--ink-2)); }
+.go-label[data-lines="0"], .go-label:not([data-lines="2"], [data-lines="3"]) .go-title, .go-label:not([data-lines="3"]) .go-extra { display: none; }
+.go-planet:is(.me, .selected, :focus-within) .go-label { display: inline; }
+.go-planet:is(.me, .selected) .go-label .go-title { display: inline; }
 .go-open { opacity: 0; pointer-events: none; transition: opacity .15s; }
 .go-open circle { fill: var(--card-2); stroke: var(--line-2); stroke-width: 1; }
-.go-open text { font: 600 19px var(--mono); fill: var(--ink); }
+.go-open text { font: 600 15px var(--mono); fill: var(--ink); }
 .go-planet.me .go-open, .go-planet.selected .go-open, .go-planet:focus-within .go-open { opacity: 1; pointer-events: auto; }
 .go-planet:focus-visible .go-mark { stroke: var(--focus); }
 .go-open { outline: none; }
@@ -501,7 +597,7 @@ button.ge-wave { cursor: pointer; }
 .go-tail-to { stop-color: var(--st-done); stop-opacity: 0; }
 .go-tail-from.open { stop-color: var(--st-held); stop-opacity: .8; }
 .go-tail-to.open { stop-color: var(--st-held); }
-.go-comet .go-key { font-size: 15.5px; fill: color-mix(in oklab, var(--sc) 70%, var(--ink)); }
+.go-comet .go-key { font-size: 11px; fill: color-mix(in oklab, var(--sc) 70%, var(--ink)); }
 .go-comet .go-key tspan { fill: color-mix(in oklab, var(--sc) 55%, var(--ink-3)); }
 
 /* lit: the ticket under the pointer or the one selected, what it needs and what it frees */

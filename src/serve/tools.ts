@@ -1,5 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import { fillTemplate } from "../adapters/exec";
+import type { PastSession } from "../adapters/types";
 import type { Session, Snapshot } from "../types";
 
 /**
@@ -25,9 +26,10 @@ export interface ToolConfig {
    */
   open?: string;
   /**
-   * Where in it to go, appended to `url`. `agent`: {sessionId} {project} (Claude Code's folder name for the agent's
-   * directory) {cwd}. `worktree`: {path} {pathHash} (first 12 hex digits of the path's SHA-1) {branch}. `ticket`: {feature}
-   * (the factory's name) {key}.
+   * Where in it to go, appended to `url`. `agent`: {sessionId} {project} (the folder in ~/.claude/projects that
+   * holds the agent's transcript) {cwd}; a past session's page is built from it too, unless it needs {cwd}, which the
+   * history doesn't keep. `worktree`: {path} {pathHash} (first 12 hex digits of the path's SHA-1) {branch}. `ticket`:
+   * {feature} (the factory's name) {key}.
    */
   links?: { agent?: string; worktree?: string; ticket?: string };
 }
@@ -43,7 +45,7 @@ export interface ToolInfo {
   /** Opened by its own command on this computer, so the page asks the server rather than opening a tab. */
   ownOpen: boolean;
   up: boolean;
-  links: { agent: boolean; worktree: boolean; ticket: boolean };
+  links: { agent: boolean; worktree: boolean; ticket: boolean; session: boolean };
 }
 
 /** Checks and fills defaults; throws on a tool that can't work. */
@@ -85,9 +87,18 @@ const fill = (template: string, values: Record<string, string>) =>
   template.replace(/\{(\w+)\}/g, (m, k: string) => (k in values ? encodeURIComponent(values[k]!) : m));
 
 /** The tool's page for an agent, or undefined when it has no agent link or the agent has no session id. */
-export function agentLink(tool: ToolConfig, s: Pick<Session, "hookSessionId" | "cwd">): string | undefined {
+export function agentLink(tool: ToolConfig, s: Pick<Session, "hookSessionId" | "cwd" | "project">): string | undefined {
   if (!tool.links?.agent || !s.hookSessionId) return undefined;
-  return tool.url + fill(tool.links.agent, { sessionId: s.hookSessionId, project: projectDir(s.cwd), cwd: s.cwd });
+  return tool.url + fill(tool.links.agent, { sessionId: s.hookSessionId, project: s.project ?? projectDir(s.cwd), cwd: s.cwd });
+}
+
+/** A tool's agent link, when it can be filled for a past session: the history keeps no folder, so not one that needs {cwd}. */
+const sessionTemplate = (tool: ToolConfig) => (tool.links?.agent?.includes("{cwd}") ? undefined : tool.links?.agent);
+
+/** The tool's page for a past session, from its agent link, with the folder its transcript is really in as {project}. */
+export function sessionLink(tool: ToolConfig, s: Pick<PastSession, "sessionId" | "project">): string | undefined {
+  const template = sessionTemplate(tool);
+  return template && tool.url + fill(template, { sessionId: s.sessionId, project: s.project });
 }
 
 /** The tool's page for a worktree, or undefined when it has no worktree link. */
@@ -142,7 +153,7 @@ export function toolInfo(tools: ToolsConfig, up: Record<string, boolean>): ToolI
     remote: !!t.remote,
     ownOpen: !!t.open,
     up: !!up[id],
-    links: { agent: !!t.links?.agent, worktree: !!t.links?.worktree, ticket: !!t.links?.ticket },
+    links: { agent: !!t.links?.agent, worktree: !!t.links?.worktree, ticket: !!t.links?.ticket, session: !!sessionTemplate(t) },
   }));
 }
 

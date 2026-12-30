@@ -1,4 +1,6 @@
-import { readStates, type SessionState } from "../session-state";
+import { accessSync, constants, statSync } from "node:fs";
+import { expandHome } from "../paths";
+import { readStates, type SessionState, stateAt } from "../session-state";
 import type { Session } from "../types";
 import { run } from "./exec";
 import type { AdapterOptions, SessionHandle, SessionSource } from "./types";
@@ -29,15 +31,60 @@ export function waitingWorkspaces(notes: CmuxNotification[], now: number, recent
   return new Set(ids);
 }
 
+/** Runs the cmux CLI with these arguments and returns its stdout. */
+export type CmuxRun = (args: string[], env?: Record<string, string | undefined>) => Promise<string>;
+
+/** How `resolveCmux` looks for the CLI: a PATH search and an executable-file check. */
+export interface CmuxLookup {
+  which(name: string): string | null;
+  isExecutable(path: string): boolean;
+}
+
+/** Where the cmux app keeps its CLI. cmux only puts it on PATH inside its own terminals. */
+const CMUX_APP_CLIS = ["/Applications/cmux.app/Contents/Resources/bin/cmux", "~/Applications/cmux.app/Contents/Resources/bin/cmux"];
+
+const isExecutableFile = (path: string) => {
+  try {
+    accessSync(path, constants.X_OK);
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
+const systemLookup: CmuxLookup = { which: (name) => Bun.which(name), isExecutable: isExecutableFile };
+
+/** What the adapter runs and reads, swappable in tests. */
+export interface CmuxDeps {
+  run: typeof run;
+  lookup: CmuxLookup;
+  readStates: () => SessionState[];
+}
+
+const defaultDeps: CmuxDeps = { run, lookup: systemLookup, readStates: () => readStates() };
+
+/**
+ * The cmux CLI to run: the `cmuxPath` option when set, else `cmux` on PATH, else the one inside the cmux app.
+ * Throws with what to do when there is none.
+ */
+export function resolveCmux(cmuxPath: unknown, lookup: CmuxLookup): string {
+  if (cmuxPath !== undefined) {
+    if (typeof cmuxPath !== "string" || !cmuxPath) throw new Error(`"cmuxPath" in the sessions block of your config must be the path to the cmux CLI`);
+    const configured = expandHome(cmuxPath);
+    if (!lookup.isExecutable(configured)) throw new Error(`cmux not found at "${configured}": fix "cmuxPath" in the sessions block of your config, or remove it`);
+    return configured;
+  }
+  const found = lookup.which("cmux") ?? CMUX_APP_CLIS.map(expandHome).find((p) => lookup.isExecutable(p));
+  if (!found) throw new Error(`cmux not found: install cmux (https://cmux.dev), or set "cmuxPath" in the sessions block of your config to its CLI`);
+  return found;
+}
+
 /** cmux workspaces + which ones have an agent waiting. Returns [] when cmux isn't available. */
-export async function collectSessions(now: number, recentMs: number, env?: Record<string, string | undefined>): Promise<Session[]> {
+export async function collectSessions(cmux: CmuxRun, now: number, recentMs: number, env?: Record<string, string | undefined>): Promise<Session[]> {
   let ws: any[];
   let notes: any[];
   try {
-    const [w, n] = await Promise.all([
-      run(["cmux", "--json", "workspace", "list"], { env }),
-      run(["cmux", "list-notifications", "--json"], { env }),
-    ]);
+    const [w, n] = await Promise.all([cmux(["--json", "workspace", "list"], env), cmux(["list-notifications", "--json"], env)]);
     ws = JSON.parse(w).workspaces ?? [];
     notes = JSON.parse(n) ?? [];
   } catch {
@@ -95,28 +142,36 @@ export function liveStates(states: SessionState[], tabs: Map<string, string> | n
   return tabs ? states.filter((s) => !s.surfaceId || tabs.has(s.surfaceId)) : states;
 }
 
+/** The agent's turn is over and nothing will carry it on: it finished, or paused on a limit with no reset time. */
+const turnOver = (h: Pick<SessionState, "state" | "resetsAt">) => h.state === "finished" || (h.state === "paused" && !h.resetsAt);
+
 /**
  * Hook-recorded sessions replace cmux's guess for any workspace they cover.
  * Workspaces with no hook state (sessions started before the hook) keep the cmux fallback.
  * A hook session is named after its own tab when known, since several can share a workspace.
  * A finished agent is waiting when cmux says its workspace needs input (Claude Code's "waiting for your
- * input" notice), so it waits exactly as long as cmux shows it, not for every turn that ever ended.
+ * input" notice), so it waits exactly as long as cmux shows it, not for every turn that ever ended. A paused agent
+ * isn't, until its limit has reset at `now` with nothing carrying it on: then it has finished. One paused with no reset
+ * time has nothing to wait for, so it is waiting just as a finished one is.
  */
-export function mergeSessions(cmux: Session[], hook: SessionState[], tabs: Map<string, string> = new Map()): Session[] {
+export function mergeSessions(cmux: Session[], hookStates: SessionState[], tabs: Map<string, string> = new Map(), now = Date.now()): Session[] {
   const titles = new Map(cmux.map((s) => [s.workspaceId, s.title]));
   const needsInput = new Set(cmux.filter((s) => s.waiting).map((s) => s.workspaceId));
+  const hook = hookStates.map((h) => ({ ...h, state: stateAt(h, now) }));
   const fromHook: Session[] = hook.map((h) => ({
     workspaceRef: h.workspaceId ?? "",
     surfaceId: h.surfaceId,
     workspaceId: h.workspaceId,
     title: cleanTitle((h.surfaceId && tabs.get(h.surfaceId)) || (h.workspaceId && titles.get(h.workspaceId)) || h.branch || h.cwd),
     cwd: h.cwd,
-    waiting: h.state === "asking" || h.state === "blocked" || (h.state === "finished" && !!h.workspaceId && needsInput.has(h.workspaceId)),
+    waiting: h.state === "asking" || h.state === "blocked" || (turnOver(h) && !!h.workspaceId && needsInput.has(h.workspaceId)),
     question: h.question ?? (h.state === "blocked" ? "needs permission" : undefined),
     source: "hook",
     state: h.state,
+    ...(h.state === "paused" && h.resetsAt && { resetsAt: h.resetsAt }),
     updatedAt: h.updatedAt,
     hookSessionId: h.sessionId,
+    project: h.project,
   }));
   const covered = new Set(hook.map((h) => h.workspaceId).filter(Boolean));
   return [...fromHook, ...cmux.filter((s) => !covered.has(s.workspaceId)).map((s) => ({ ...s, title: cleanTitle(s.title) }))];
@@ -126,9 +181,13 @@ export function mergeSessions(cmux: Session[], hook: SessionState[], tabs: Map<s
  * `cmux` adapter. Workspaces + waiting notifications, upgraded by the Claude Code
  * session-state hook where it has run. Options: agentRecentHours (default 24),
  * claudeHook (default true), agentProcesses (default ["claude"]: what `work serve` accepts
- * as an agent in the foreground before typing into a tab).
+ * as an agent in the foreground before typing into a tab), cmuxPath (the CLI, see `resolveCmux`).
  */
-export function cmuxAdapter(opts: AdapterOptions): SessionSource {
+export function cmuxAdapter(opts: AdapterOptions, deps: CmuxDeps = defaultDeps): SessionSource {
+  let cli: string | undefined;
+  /** Looked up on first use and kept once found; until then every call looks again, so installing cmux needs no restart. */
+  const cmuxCli = () => (cli ??= resolveCmux(opts.cmuxPath, deps.lookup));
+  const cmux: CmuxRun = async (args, env) => deps.run([cmuxCli(), ...args], { env });
   const recentMs = (typeof opts.agentRecentHours === "number" ? opts.agentRecentHours : 24) * 3_600_000;
   const useHook = opts.claudeHook !== false;
   const agentNames = Array.isArray(opts.agentProcesses) ? (opts.agentProcesses as string[]) : ["claude"];
@@ -136,55 +195,57 @@ export function cmuxAdapter(opts: AdapterOptions): SessionSource {
   /** Refuses unless an agent is in the foreground of that tab, checked right before typing. */
   async function assertAgent(surface: string | undefined, env: Record<string, string | undefined>) {
     if (!surface) throw new Error("only an agent's own tab can be typed into, and this session's tab isn't known");
-    const tty = tabTtys(JSON.parse(await run(["cmux", "--json", "tree", "--id-format", "both"], { env }))).get(surface);
+    const tty = tabTtys(JSON.parse(await cmux(["--json", "tree", "--id-format", "both"], env))).get(surface);
     if (!tty || !/^ttys?\d+$/.test(tty)) throw new Error("couldn't find that tab's terminal");
-    const ps = await run(["ps", "-t", tty, "-o", "stat=,comm="], { env }).catch(() => "");
+    const ps = await deps.run(["ps", "-t", tty, "-o", "stat=,comm="], { env }).catch(() => "");
     if (!agentInForeground(ps, agentNames)) {
       throw new Error(`no agent (${agentNames.join(", ")}) is running in that tab any more, so the text would go to the shell. Nothing was sent.`);
     }
   }
   return {
     async collect(ctx) {
-      const cmux = await collectSessions(ctx.now, recentMs, ctx.env);
-      if (!useHook) return mergeSessions(cmux, []);
+      // cmux not being installed just means no workspaces, but a cmuxPath that's wrong is shown as an error.
+      if (opts.cmuxPath !== undefined) cmuxCli();
+      const sessions = await collectSessions(cmux, ctx.now, recentMs, ctx.env);
+      if (!useHook) return mergeSessions(sessions, []);
       let tabs: Map<string, string> | null = null;
       try {
-        tabs = tabTitles(JSON.parse(await run(["cmux", "--json", "tree", "--id-format", "both"], { env: ctx.env })));
+        tabs = tabTitles(JSON.parse(await cmux(["--json", "tree", "--id-format", "both"], ctx.env)));
       } catch {
         // can't list tabs: keep every hook state, and fall back to workspace titles
       }
-      return mergeSessions(cmux, liveStates(readStates(), tabs), tabs ?? new Map());
+      return mergeSessions(sessions, liveStates(deps.readStates(), tabs), tabs ?? new Map());
     },
     async focus(ref, ctx, surface) {
-      await run(["cmux", "select-workspace", "--workspace", ref], { env: ctx.env });
+      await cmux(["select-workspace", "--workspace", ref], ctx.env);
       // Several agents can share a workspace: bring the right tab forward too.
-      if (surface) await run(["cmux", "focus-panel", "--panel", surface, "--workspace", ref], { env: ctx.env });
+      if (surface) await cmux(["focus-panel", "--panel", surface, "--workspace", ref], ctx.env);
       // Selecting only changes what cmux shows: bring the workspace's window, then cmux itself, to the front.
       try {
-        const win = windowOf(JSON.parse(await run(["cmux", "--json", "tree", "--id-format", "both"], { env: ctx.env })), ref);
-        if (win) await run(["cmux", "focus-window", "--window", win], { env: ctx.env });
+        const win = windowOf(JSON.parse(await cmux(["--json", "tree", "--id-format", "both"], ctx.env)), ref);
+        if (win) await cmux(["focus-window", "--window", win], ctx.env);
       } catch {
         // can't tell which window: cmux keeps showing the one it has
       }
-      if (process.platform === "darwin") await run(activateCommand(ctx.env)).catch(() => {});
+      if (process.platform === "darwin") await deps.run(activateCommand(ctx.env)).catch(() => {});
     },
     async read(ref, ctx, surface, lines) {
-      return run(["cmux", "read-screen", "--workspace", ref, ...(surface ? ["--surface", surface] : []), "--lines", String(lines)], { env: ctx.env });
+      return cmux(["read-screen", "--workspace", ref, ...(surface ? ["--surface", surface] : []), "--lines", String(lines)], ctx.env);
     },
     async send(ref, ctx, surface, input) {
       await assertAgent(surface, ctx.env);
       const target = ["--workspace", ref, ...(surface ? ["--surface", surface] : [])];
-      if ("text" in input) await run(["cmux", "send", ...target, "--", input.text], { env: ctx.env });
-      else await run(["cmux", "send-key", ...target, "--", input.key], { env: ctx.env });
+      if ("text" in input) await cmux(["send", ...target, "--", input.text], ctx.env);
+      else await cmux(["send-key", ...target, "--", input.key], ctx.env);
     },
     async open(path, name, ctx, opts = {}) {
-      const args = ["cmux", "new-workspace", "--cwd", path, "--name", name, "--focus", "true"];
+      const args = ["new-workspace", "--cwd", path, "--name", name, "--focus", "true"];
       if (opts.description) args.push("--description", opts.description);
       if (opts.command) args.push("--command", opts.command);
-      const ref = parseCreatedRef(await run(args, { env: ctx.env }));
+      const ref = parseCreatedRef(await cmux(args, ctx.env));
       if (!ref) return;
       try {
-        const list = JSON.parse(await run(["cmux", "--json", "workspace", "list"], { env: ctx.env }));
+        const list = JSON.parse(await cmux(["--json", "workspace", "list"], ctx.env));
         return { ref, id: (list.workspaces ?? []).find((w: any) => w.ref === ref)?.id };
       } catch {
         return { ref };

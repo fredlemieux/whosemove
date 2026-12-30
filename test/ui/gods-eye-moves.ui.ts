@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { Locator } from "playwright";
 import {
-  address, BODY, CHECKOUT_HASH, classes, crumb, focused, IPAD_SIDE, node, nodesWith, open, openedOnMac, openedTabs, page, ranOnMac, scale, served, update, world,
+  address, BODY, catchLinks, CHECKOUT_HASH, classes, crumb, focused, followed, IPAD_SIDE, node, nodesWith, open, openedOnMac, openedTabs, page, ranOnMac, scale, served, update, world,
 } from "./gods-eye.harness";
 
 const PR_12 = "https://code.test/acme/app/pull/12";
@@ -16,18 +16,6 @@ const wave = (n: number) => page.locator(`.ge-wave[data-wave="${n}"]`);
 const bay = (name: string) => page.locator(name === "Hold" ? ".ge-bay[data-hold]" : `.ge-bay[data-bay="${name}"]`);
 const rowKeys = (within: string) => page.locator(`${within} .ge-row b`).allTextContents();
 
-/** Stops a real link from leaving the page, and notes where it would have gone. */
-async function catchLinks() {
-  await page.evaluate(() => {
-    document.addEventListener("click", (e) => {
-      const a = (e.target as Element).closest("a[target=_blank]") as HTMLAnchorElement | null;
-      if (!a) return;
-      e.preventDefault();
-      (window as unknown as { followed?: string }).followed = a.href;
-    }, { capture: true });
-  });
-}
-const followed = () => page.evaluate(() => (window as unknown as { followed?: string }).followed);
 /** Opens a ticket's view by its ›. */
 async function openTicketView(key: string) {
   await node(key).locator(".ge-open").click();
@@ -44,27 +32,34 @@ describe("clicking a node with a mouse", () => {
   describe("whose ticket has a PR", () => {
     beforeEach(async () => {
       await node("CHK-2").click({ position: BODY });
-      await page.locator("#toast:not([hidden])").filter({ hasText: "#12" }).waitFor();
+      await ticketView().waitFor();
     });
 
-    test("opens the PR, the way Your moves does", () => {
-      expect(openedOnMac).toEqual([PR_12]);
+    test("shows the ticket's view", async () => {
+      expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-2`);
     });
 
-    test("opens no ticket", async () => {
+    test("opens no PR", () => {
+      expect(openedOnMac).toEqual([]);
+    });
+
+    test("opens no ticket in its tracker", async () => {
       expect(await openedTabs()).toEqual([]);
-    });
-
-    test("stays on the picture", async () => {
-      expect(await address()).toBe(CHECKOUT_HASH);
     });
   });
 
   describe("whose ticket has no PR", () => {
-    beforeEach(() => node("CHK-3").click({ position: BODY }));
+    beforeEach(async () => {
+      await node("CHK-3").click({ position: BODY });
+      await ticketView().waitFor();
+    });
 
-    test("opens its ticket", async () => {
-      expect(await openedTabs()).toEqual([ticketUrl("CHK-3")]);
+    test("shows the ticket's view", async () => {
+      expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-3`);
+    });
+
+    test("opens no ticket in its tracker", async () => {
+      expect(await openedTabs()).toEqual([]);
     });
 
     test("opens no PR", () => {
@@ -98,11 +93,11 @@ describe("clicking a node with a mouse", () => {
         served("CHK-2").url = "ftp://tracker.test/CHK-2";
       });
       await node("CHK-2").locator(".ge-key").click();
-      await page.locator("#toast:not([hidden])").filter({ hasText: "#12" }).waitFor();
+      await ticketView().waitFor();
     });
 
-    test("does what a click on the card does", () => {
-      expect(openedOnMac).toEqual([PR_12]);
+    test("does what a click on the card does", async () => {
+      expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-2`);
     });
   });
 
@@ -167,11 +162,11 @@ describe("tapping a node on a touch screen", () => {
     describe("then again", () => {
       beforeEach(async () => {
         await tapBody(node("CHK-2"));
-        await page.locator("#toast:not([hidden])").filter({ hasText: "#12" }).waitFor();
+        await ticketView().waitFor();
       });
 
-      test("opens its PR", () => {
-        expect(openedOnMac).toEqual([PR_12]);
+      test("shows the ticket's view", async () => {
+        expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-2`);
       });
     });
 

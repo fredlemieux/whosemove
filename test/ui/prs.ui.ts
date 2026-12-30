@@ -159,6 +159,22 @@ describe("Your PRs rows", () => {
     });
   });
 
+  describe("a PR whose agent is paused on a usage limit", () => {
+    beforeEach(() => open({ prs: [pr(1)], sessions: [agent("ABC-1", { state: "paused", resetsAt: new Date(Date.now() + 3_600_000).toISOString() })] }));
+
+    test("says the agent is paused", async () => {
+      expect(await chip(1, "Agent paused").count()).toBe(1);
+    });
+
+    test("colours the chip paused, not waiting", async () => {
+      expect(await chip(1, "Agent paused").getAttribute("class")).toBe("row-chip paused");
+    });
+
+    test("leaves the PR on its reviewers", async () => {
+      expect(await classes(1)).toContain("on-them");
+    });
+  });
+
   describe("a PR with two agents", () => {
     beforeEach(() => open({ prs: [pr(1)], sessions: [agent("ABC-1"), agent("ABC-1", { surfaceId: "SF-2", workspaceRef: "WS-2" })] }));
 

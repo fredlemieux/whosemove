@@ -83,8 +83,10 @@ work update
 
 This fast-forwards your clone to the latest version and reinstalls dependencies if they changed. It refuses, and changes nothing, if the clone is on another branch, has uncommitted edits or has local commits that aren't on GitHub.
 
-- **You're told when there's a new version.** Once a day `work next` and `work board` check in the background (never waiting on the network) and show a dim `⬆ update available` line. `work serve` checks when it starts and then daily, and the dashboard shows **⬆ Update** in its header.
-- **A running server keeps its version.** After you update, the header says **⬆ Restart work serve** (within five minutes) until you restart it.
+- **You're told when there's a new version.** Once a day `work next` and `work board` check in the background (never waiting on the network) and show a dim `⬆ update available` line. `work serve` checks when it starts, then daily and whenever you press **Refresh**, and the dashboard shows **⬆ Update** in its header.
+- **A running server keeps its version.** After you update, the header says **⬆ Restart work serve** (within five minutes). Press it and the server restarts in place, with the same arguments, port and pairing; the page reconnects by itself. A server restarted this way has no terminal: it writes to `~/.cache/work/serve.log`, and `work serve stop` stops it.
+- **⬆ Update installs it for you.** When a newer version is published the header says **⬆ Update**: press it and the server does what `work update` does, then restarts into the new version. If the install can't be updated (uncommitted changes, another branch, no network) it says why and carries on as it was.
+- **What's new.** `work update` lists what the new version brings under "New" and "Fixed", and after a restart into a new version the dashboard shows the same list once per device.
 - **Turn the checks off** with `"updateCheck": false` or `WORK_NO_UPDATE_CHECK=1`. The restart reminder stays, since it needs no network.
 
 Your config, secrets and caches live outside the clone (`~/.config/work`, your `.env` files, `~/.cache/work`), so updating never touches them.
@@ -102,6 +104,8 @@ work go <...> --session | -s    find or start an agent session for it, with its 
      --new                      start a fresh session even if one is already running for the item
 work status --json [--refresh]  the full snapshot, for other tools and agents
 work serve [--host H] [--port P] live dashboard for a tablet or phone
+work serve stop [--port P]      stop a running work serve, even one whose terminal is closed
+work serve restart [--port P]   restart one in place: same arguments, port and pairing
 work update                     update this install to the latest version
 ```
 
@@ -222,7 +226,7 @@ The full list of safeguards is in the [dashboard guide](docs/DASHBOARD.md#securi
 
 ## Factories: a feature, laid out
 
-A **factory** is a feature whose tickets whosemove lays out in waves, showing who holds each next step. Point it at a Jira query (or any source, through a `command` adapter):
+A **factory** is a feature whose tickets whosemove lays out in waves, showing who holds each next step. Point it at a Jira query, a Shortcut objective, or any other source through a `command` adapter:
 
 ```json
 "features": [
@@ -258,7 +262,7 @@ With at least one factory configured, the dashboard's header gains a **Your move
   <img src="assets/readme/ticket-light.png" width="800" alt="One ticket's view: its stations from Build to Review to Merge, whose move it is, what it needs and unblocks, its PR and its agent">
 </picture></p>
 
-**Orbit** charts the same factory as a solar system: shipping is the sun, each wave a ring falling inward, each ticket a planet as big as its points, and the critical path a gold spiral:
+**Orbit** is an Easter egg, off until you set `"serve": { "orbit": true }`. It charts the same factory as a solar system: shipping is the sun, each wave a ring falling inward, each ticket a planet as big as its points, and the critical path a gold spiral:
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/orbit-dark.png">
@@ -296,7 +300,7 @@ Placeholders, checkout details and the config check are all in the [agents guide
 
 ## Adapters
 
-`work` reads from four **ports**. Each port names an **adapter** in config; everything else in that block is the adapter's options.
+`work` reads from five **ports**. Each port names an **adapter** in config; everything else in that block is the adapter's options.
 
 | Port | What it supplies | Built-in adapters |
 |------|------------------|-------------------|
@@ -304,6 +308,7 @@ Placeholders, checkout details and the config check are all in the [agents guide
 | `codeHost` | your open PRs and reviews requested from you | `github`, `command`, `none` |
 | `tickets` | tickets assigned to you | `jira`, `command`, `none` |
 | `sessions` | coding-agent sessions and whether they wait on you | `cmux`, `claude-hook`, `command`, `none` |
+| `history` | past agent sessions, so a factory ticket lists the ones that worked on it | `claude-transcripts` (default), `none` |
 
 A failing adapter never stops the others: its error is shown under the list and the rest still works.
 
@@ -323,11 +328,12 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 - [session apps](docs/ADAPTERS.md#session-apps) such as Conductor
 - [tools](docs/ADAPTERS.md#tools-other-local-apps-one-tap-away): other local web apps, one tap away
 - [factories](docs/ADAPTERS.md#factories)
+- [history](docs/ADAPTERS.md#history-past-agent-sessions): past agent sessions on a factory's tickets
 - [writing a built-in adapter](docs/ADAPTERS.md#writing-a-built-in-adapter)
 
 ## Claude Code hook (optional)
 
-`hooks/session-state.ts` records each Claude Code session's state (working, asking, blocked on a permission, finished) so `work next` can show what an agent is asking. Register it in `~/.claude/settings.json`:
+`hooks/session-state.ts` records each Claude Code session's state (working, asking, blocked on a permission, paused on a usage limit, finished) so `work next` can show what an agent is asking. Register it in `~/.claude/settings.json`:
 
 ```json
 {
@@ -337,6 +343,7 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
     "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts", "async": true }] }],
     "Notification": [{ "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts" }] }],
     "Stop":        [{ "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts" }] }],
+    "StopFailure": [{ "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts" }] }],
     "SessionEnd":  [{ "hooks": [{ "type": "command", "command": "bun ~/dev/whosemove/hooks/session-state.ts" }] }]
   }
 }
@@ -345,6 +352,7 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 - **It never blocks and prints nothing.**
 - **`PostToolUse` runs for every tool**, so approving a permission prompt clears "needs permission" as soon as the next tool finishes. `async` keeps it off the agent's critical path, and it writes nothing unless the state changes.
 - **A session counts as asking** when its last message ends in a question or a numbered list of options.
+- **A session counts as paused** when its turn ends on a usage or rate limit (`StopFailure` with `rate_limit`, or the transcript's last entry being that error). It shows as "paused · usage limit, resets 22:00", or without the time when the message gives none, in its own calm colour. It isn't your move, and a new prompt, a finished tool or Claude Code carrying on at the reset clears it. Once the reset has passed with nothing carrying it on, it counts as finished, and one with no reset time, having nothing to wait for, becomes your move when cmux says it waits. Any other API error ends the turn as finished. Without `StopFailure` registered, an agent stopped on a limit stays "at work".
 - **State files** live in `~/.cache/work/sessions` (`WORK_SESSIONS_DIR` to move them).
 
 ## Configuration reference
@@ -354,19 +362,21 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 | `keyPattern` | `^(?:[\w-]+/)?([A-Z][A-Z0-9]+-\d+)` | regex for the ticket key in a branch name; first capture group is the key |
 | `staleAfterHours` | `48` | an In Progress item with no commits for this long is stale |
 | `cacheTtlSeconds` | `60` | how long a snapshot is reused |
-| `worktrees` / `codeHost` / `tickets` / `sessions` | `git` / `github` / `none` / `none` | adapter per port, see [Adapters](docs/ADAPTERS.md) |
+| `worktrees` / `codeHost` / `tickets` / `sessions` / `history` | `git` / `github` / `none` / `none` / `claude-transcripts` | adapter per port, see [Adapters](docs/ADAPTERS.md) |
+| `history.maxAgeDays` | `60` | how far back a factory ticket's past sessions go, see [History](docs/ADAPTERS.md#history-past-agent-sessions) |
 | `features` | `[]` | factories, see [Factories](docs/ADAPTERS.md#factories) |
 | `sessions.apps` | every app (`["conductor"]`) | desktop apps whose agents open in the app, see [Session apps](docs/ADAPTERS.md#session-apps) |
 | `tools` | `{}` | other local web apps, see [Tools](docs/ADAPTERS.md#tools-other-local-apps-one-tap-away) |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see the [agents guide](docs/AGENTS.md) |
-| `updateCheck` | `true` | daily background check for a new version |
-| `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60, "quietAfterMinutes": 60 }` | `work serve`, see below |
+| `updateCheck` | `true` | daily background check for a new version (`work serve` also checks on **Refresh**) |
+| `serve` | `{ "host": "127.0.0.1", "port": 7777, "refreshSeconds": 60, "quietAfterMinutes": 60, "orbit": false }` | `work serve`, see below |
 | `requiredApprovals` | `1` | approvals after which a review asked of you becomes optional; a number or `{ "owner/name": 2, "*": 1 }` |
 
 **`serve`:**
 
 - `host`: `"tailscale-https"` (recommended) is your tailnet over HTTPS via `tailscale serve`; `"tailscale"` is plain http on the Tailscale IP; the default `"127.0.0.1"` is this computer only.
 - `quietAfterMinutes`: how long an agent goes without activity before it folds into the dashboard's Quiet row.
+- `orbit`: `true` puts the Orbit chart beside God's-eye on a factory's page. It's an Easter egg, so it's off by default.
 
 **Environment:**
 
@@ -375,6 +385,7 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 | `WORK_CONFIG` | config path |
 | `WORK_CACHE` | snapshot path |
 | `WORK_SESSIONS_DIR` | hook state |
+| `WORK_HISTORY_INDEX` | the index of past sessions (a cache, safe to delete) |
 | `WORK_LEDGER` | sessions `--session` launched |
 | `WORK_PROMPTS_DIR` | prompt files |
 | `WORK_UPDATE_STATE` | last update check |

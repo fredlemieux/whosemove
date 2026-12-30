@@ -82,8 +82,8 @@ interface Opening {
   readFails?: string;
   /** Keeps a factory's read going until `finishRead()`. */
   holdRead?: boolean;
-  /** Puts an agent on CHK-2. */
-  agent?: boolean;
+  /** An agent on CHK-2: at work, or as these fields say. */
+  agent?: boolean | Partial<Session>;
   /** Configures a tool shown as a tab, named Review. */
   tool?: boolean;
   viewport?: { width: number; height: number };
@@ -91,7 +91,7 @@ interface Opening {
 
 /** Serves the dashboard with these factories and opens it, ready once it has rendered. */
 async function open({ factories = [GRAPH, UNREAD], hash, pairingHash, readFails, holdRead, agent, tool, viewport }: Opening = {}) {
-  const sessions: Session[] = agent ? [{ workspaceRef: "WS-1", title: "Payment form", cwd: "/w/CHK-2-payment-form", waiting: false, source: "stub", itemKey: "CHK-2" }] : [];
+  const sessions: Session[] = agent ? [{ workspaceRef: "WS-1", title: "Payment form", cwd: "/w/CHK-2-payment-form", waiting: false, source: "stub", itemKey: "CHK-2", ...(agent !== true && agent) }] : [];
   const { items, needs, myPrs } = buildSnapshot({
     worktrees: [], myPrs: PRS, reviewRequests: [], tickets: [], sessions, keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000,
   });
@@ -120,7 +120,7 @@ async function open({ factories = [GRAPH, UNREAD], hash, pairingHash, readFails,
     ...(tool && {
       tools: {
         config: toolConfig,
-        list: () => [{ id: "review", name: "Review", show: "tab" as const, remote: false, ownOpen: false, up: true, links: { agent: false, worktree: false, ticket: false } }],
+        list: () => [{ id: "review", name: "Review", show: "tab" as const, remote: false, ownOpen: false, up: true, links: { agent: false, worktree: false, ticket: false, session: false } }],
       },
     }),
     refreshNow: async (feature) => {
@@ -606,6 +606,21 @@ describe("a factory's wave board", () => {
     test("shows the overview again", async () => {
       expect(await row(CHECKOUT).isVisible()).toBe(true);
     });
+  });
+});
+
+describe("a card whose ticket's agent is paused on a usage limit", () => {
+  beforeEach(async () => {
+    await open({ agent: { state: "paused", resetsAt: new Date(Date.now() + 3_600_000).toISOString() }, viewport: PHONE });
+    await openFactory();
+  });
+
+  test("carries an Agent paused chip", async () => {
+    expect(await card("CHK-2").locator(".fchips .row-chip").allTextContents()).toEqual(["Agent paused"]);
+  });
+
+  test("colours the chip paused", async () => {
+    expect(await card("CHK-2").locator(".fchips .row-chip").getAttribute("class")).toBe("row-chip paused");
   });
 });
 

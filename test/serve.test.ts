@@ -101,6 +101,205 @@ describe("work serve API", () => {
         expect((await (await req("GET", "/api/state")).json()).update).toEqual({ kind: "restart" });
       });
     });
+
+    test("doesn't offer the Orbit chart unless asked to", async () => {
+      expect((await (await req("GET", "/api/state")).json()).orbit).toBe(false);
+    });
+
+    describe("with Orbit turned on", () => {
+      beforeEach(() => {
+        deps.orbit = true;
+      });
+
+      test("offers the Orbit chart", async () => {
+        expect((await (await req("GET", "/api/state")).json()).orbit).toBe(true);
+      });
+    });
+  });
+
+  describe("POST /api/restart", () => {
+    describe("on a server that can restart itself", () => {
+      let restarts: number;
+      beforeEach(() => {
+        restarts = 0;
+        deps.restart = () => void restarts++;
+      });
+
+      test("restarts the server", async () => {
+        await req("POST", "/api/restart");
+        expect(restarts).toBe(1);
+      });
+
+      test("answers before the server goes", async () => {
+        expect(await (await req("POST", "/api/restart")).json()).toEqual({ ok: true });
+      });
+
+      test("is refused without the token", async () => {
+        expect((await req("POST", "/api/restart", undefined, null)).status).toBe(401);
+      });
+
+      test("restarts nothing without the token", async () => {
+        await req("POST", "/api/restart", undefined, null);
+        expect(restarts).toBe(0);
+      });
+
+      test("tells the dashboard it can", async () => {
+        expect((await (await req("GET", "/api/state")).json()).can.restart).toBe(true);
+      });
+    });
+
+    describe("on a server whose replacement won't start", () => {
+      beforeEach(() => {
+        deps.restart = () => {
+          throw new Error("couldn't start bun again");
+        };
+      });
+
+      test("says why", async () => {
+        expect(await (await req("POST", "/api/restart")).json()).toEqual({ ok: false, error: "couldn't start bun again" });
+      });
+
+      test("answers that the server failed", async () => {
+        expect((await req("POST", "/api/restart")).status).toBe(500);
+      });
+    });
+
+    describe("on a server that can't", () => {
+      test("says so", async () => {
+        expect((await req("POST", "/api/restart")).status).toBe(501);
+      });
+
+      test("tells the dashboard it can't", async () => {
+        expect((await (await req("GET", "/api/state")).json()).can.restart).toBe(false);
+      });
+    });
+  });
+
+  describe("POST /api/update", () => {
+    let restarts: number;
+    let updates: number;
+    /** A server whose update goes this way: finds a version, finds none, or can't. */
+    const updating = (outcome: boolean | Error) => {
+      deps.restart = () => void restarts++;
+      deps.updateNow = async () => {
+        updates++;
+        if (outcome instanceof Error) throw outcome;
+        return outcome;
+      };
+    };
+
+    beforeEach(() => {
+      restarts = 0;
+      updates = 0;
+    });
+
+    describe("when there is a new version", () => {
+      beforeEach(() => updating(true));
+
+      test("installs it", async () => {
+        await req("POST", "/api/update");
+        expect(updates).toBe(1);
+      });
+
+      test("restarts into it", async () => {
+        await req("POST", "/api/update");
+        expect(restarts).toBe(1);
+      });
+
+      test("says it updated", async () => {
+        expect(await (await req("POST", "/api/update")).json()).toEqual({ ok: true, updated: true });
+      });
+
+      test("tells the dashboard it can update", async () => {
+        expect((await (await req("GET", "/api/state")).json()).can.update).toBe(true);
+      });
+
+      test("is refused without the token", async () => {
+        expect((await req("POST", "/api/update", undefined, null)).status).toBe(401);
+      });
+
+      test("installs nothing without the token", async () => {
+        await req("POST", "/api/update", undefined, null);
+        expect(updates).toBe(0);
+      });
+    });
+
+    describe("when there is nothing new after all", () => {
+      beforeEach(() => updating(false));
+
+      test("says it didn't update", async () => {
+        expect(await (await req("POST", "/api/update")).json()).toEqual({ ok: true, updated: false });
+      });
+
+      test("doesn't restart", async () => {
+        await req("POST", "/api/update");
+        expect(restarts).toBe(0);
+      });
+    });
+
+    describe("when the install can't be updated", () => {
+      beforeEach(() => updating(new Error('Not updating: the install is on branch "wip", not "main". Switch back, then run work update.')));
+
+      test("says why", async () => {
+        expect((await (await req("POST", "/api/update")).json()).error).toBe('Not updating: the install is on branch "wip", not "main". Switch back, then run work update.');
+      });
+
+      test("answers that it conflicts with the install's state", async () => {
+        expect((await req("POST", "/api/update")).status).toBe(409);
+      });
+
+      test("doesn't restart", async () => {
+        await req("POST", "/api/update");
+        expect(restarts).toBe(0);
+      });
+    });
+
+    describe("on a server that can update but not restart itself", () => {
+      beforeEach(() => {
+        deps.updateNow = async () => true;
+      });
+
+      test("is refused", async () => {
+        expect((await req("POST", "/api/update")).status).toBe(501);
+      });
+
+      test("tells the dashboard it can't update", async () => {
+        expect((await (await req("GET", "/api/state")).json()).can.update).toBe(false);
+      });
+    });
+  });
+
+  describe("what's new", () => {
+    describe("on a server restarted into a new version", () => {
+      const changes = { version: "abc123", added: [{ text: "A what's new panel", pr: 21 }], fixed: [] };
+      beforeEach(() => {
+        deps.whatsNew = changes;
+      });
+
+      test("is in the state the dashboard gets", async () => {
+        expect((await (await req("GET", "/api/state")).json()).whatsNew).toEqual(changes);
+      });
+    });
+
+    describe("on a server with nothing new", () => {
+      test("is null", async () => {
+        expect((await (await req("GET", "/api/state")).json()).whatsNew).toBeNull();
+      });
+    });
+  });
+
+  describe("the browser tab's icon", () => {
+    test("is served at /favicon.ico, without a token", async () => {
+      expect((await req("GET", "/favicon.ico", undefined, null)).status).toBe(200);
+    });
+
+    test("is a PNG", async () => {
+      expect((await req("GET", "/favicon.ico", undefined, null)).headers.get("content-type")).toBe("image/png");
+    });
+
+    test("is named by the page", async () => {
+      expect(await (await req("GET", "/", undefined, null)).text()).toContain('<link rel="icon" type="image/png" href="/icon-256.png">');
+    });
   });
 
   describe("POST /api/go", () => {
@@ -392,6 +591,39 @@ describe("work serve API", () => {
       });
     });
 
+    describe("for a past session on a factory's ticket", () => {
+      const past = { sessionId: "past-1", source: "claude-transcripts", project: "-w-old-folder", branches: ["CHK-7-receipt"], prs: [], startedAt: "2026-11-01T09:00:00.000Z", endedAt: "2026-11-01T10:00:00.000Z" };
+      const other = { ...past, sessionId: "past-2", branches: ["CHK-8-other"] };
+
+      beforeEach(() => {
+        const ticket = { key: "CHK-7", title: "Receipt email", status: "To Do", statusCategory: "new", url: "https://tracker.test/browse/CHK-7" };
+        const factory = buildFeature({ name: "Checkout v2", tickets: [ticket], links: [] }, [], [], undefined, (w) => (w.key === "CHK-7" ? [{ id: "past-1", role: "built", startedAt: past.startedAt, endedAt: past.endedAt, otherPrs: 0 }] : []));
+        deps.snapshot = () => ({ ...snap([]), features: [factory] });
+        deps.history = () => [past, other];
+      });
+
+      test("gives the tool's agent page for it, in the folder its transcript is in", async () => {
+        expect((await tool({ tool: "gs", session: "past-1", feature: "Checkout v2", ticket: "CHK-7" })).url).toBe("http://127.0.0.1:4777/#/-w-old-folder/past-1/timeline");
+      });
+
+      test("refuses a session the history has but the ticket doesn't list", async () => {
+        expect((await tool({ tool: "gs", session: "past-2", feature: "Checkout v2", ticket: "CHK-7" })).error).toBe("no such session on a ticket here");
+      });
+
+      test("refuses a ticket the factory doesn't have", async () => {
+        expect((await req("POST", "/api/tool", { tool: "gs", session: "past-1", feature: "Checkout v2", ticket: "CHK-99" })).status).toBe(404);
+      });
+
+      test("refuses a tool with no agent link", async () => {
+        expect((await tool({ tool: "wr", session: "past-1", feature: "Checkout v2", ticket: "CHK-7" })).error).toBe("wr has no page for that session");
+      });
+
+      test("refuses a tool whose agent link needs a folder the history doesn't keep", async () => {
+        deps.tools!.config.gs!.links = { agent: "/#/{cwd}/{sessionId}" };
+        expect((await tool({ tool: "gs", session: "past-1", feature: "Checkout v2", ticket: "CHK-7" })).error).toBe("gs has no page for that session");
+      });
+    });
+
     describe("without tools configured", () => {
       beforeEach(() => {
         delete deps.tools;
@@ -562,6 +794,50 @@ describe("work serve API", () => {
         deps.refreshNow = async (feature) => (calls.push(["refresh", feature]), "2026-12-01T12:05:00.000Z");
         await req("POST", "/api/refresh", {});
         expect(calls).toEqual([["refresh", undefined]]);
+      });
+    });
+
+    describe("pressed on a server that checks for new versions", () => {
+      beforeEach(() => {
+        deps.checkVersion = async () => void calls.push(["check version"]);
+      });
+
+      test("asks GitHub for a new version", async () => {
+        await req("POST", "/api/refresh", {});
+        expect(calls).toContainEqual(["check version"]);
+      });
+
+      describe("for one factory (opening it, not a press)", () => {
+        beforeEach(() => {
+          deps.snapshot = () => ({ ...snap([]), features: [buildFeature({ name: "Checkout v2", tickets: [], links: [] }, [], [])] });
+        });
+
+        test("doesn't ask GitHub", async () => {
+          await req("POST", "/api/refresh", { feature: "Checkout v2" });
+          expect(calls).toEqual([["refresh"]]);
+        });
+      });
+
+      describe("while GitHub doesn't answer", () => {
+        beforeEach(() => {
+          deps.checkVersion = () => new Promise(() => {});
+        });
+
+        test("refreshes without waiting for it", async () => {
+          expect((await (await req("POST", "/api/refresh", {})).json()).generatedAt).toBe("2026-12-01T12:05:00.000Z");
+        });
+      });
+
+      describe("when the version check fails", () => {
+        beforeEach(() => {
+          deps.checkVersion = async () => {
+            throw new Error("Could not resolve host: github.com");
+          };
+        });
+
+        test("still refreshes", async () => {
+          expect((await (await req("POST", "/api/refresh", {})).json()).ok).toBe(true);
+        });
       });
     });
 

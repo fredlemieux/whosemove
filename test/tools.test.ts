@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { agentLink, checkTools, openCommand, parseTools, projectDir, proxiedPath, proxyTool, ticketLink, toolInfo, toolKey, worktreeLink, type ToolsConfig } from "../src/serve/tools";
+import { agentLink, checkTools, openCommand, parseTools, projectDir, proxiedPath, proxyTool, sessionLink, ticketLink, toolInfo, toolKey, worktreeLink, type ToolsConfig } from "../src/serve/tools";
 
 const TOKEN = "t0ken-for-tests";
 
@@ -93,6 +93,23 @@ describe("agentLink", () => {
   test("has nothing for a tool without an agent link", () => {
     expect(agentLink({ url: "http://127.0.0.1:4777" }, { hookSessionId: "abc-1", cwd: "/w" })).toBeUndefined();
   });
+
+  describe("for an agent that moved away from the directory it started in", () => {
+    let agent: { hookSessionId: string; cwd: string; project: string };
+
+    beforeEach(() => {
+      agent = { hookSessionId: "abc-1", cwd: "/Users/me/app/web", project: "-Users-me-app" };
+    });
+
+    test("fills {project} with its transcript's folder, not its current directory", () => {
+      expect(agentLink(tool, agent)).toBe("http://127.0.0.1:4777/#/-Users-me-app/abc-1/timeline");
+    });
+
+    test("still fills {cwd} with its current directory", () => {
+      const cwdTool = { url: "http://127.0.0.1:4777", links: { agent: "/open?dir={cwd}" } };
+      expect(agentLink(cwdTool, agent)).toBe("http://127.0.0.1:4777/open?dir=%2FUsers%2Fme%2Fapp%2Fweb");
+    });
+  });
 });
 
 describe("worktreeLink", () => {
@@ -152,7 +169,7 @@ describe("checkTools", () => {
 describe("toolInfo", () => {
   test("tells the page which links a tool has, not the links themselves", () => {
     expect(toolInfo({ gs: { url: "http://t", show: "tab", links: { agent: "/#/{sessionId}" } } }, { gs: true })).toEqual([
-      { id: "gs", name: "gs", show: "tab", remote: false, ownOpen: false, up: true, links: { agent: true, worktree: false, ticket: false } },
+      { id: "gs", name: "gs", show: "tab", remote: false, ownOpen: false, up: true, links: { agent: true, worktree: false, ticket: false, session: true } },
     ]);
   });
 
@@ -164,6 +181,24 @@ describe("toolInfo", () => {
 describe("toolInfo for a tool with a ticket link", () => {
   test("says it has one", () => {
     expect(toolInfo({ gs: { url: "http://t", links: { ticket: "/#run={feature}&ticket={key}" } } }, { gs: true })[0]!.links.ticket).toBe(true);
+  });
+});
+
+describe("toolInfo for a tool whose agent link needs {cwd}", () => {
+  test("says it has no page for a past session, whose folder the history doesn't keep", () => {
+    expect(toolInfo({ gs: { url: "http://t", links: { agent: "/#/{cwd}/{sessionId}" } } }, { gs: true })[0]!.links.session).toBe(false);
+  });
+});
+
+describe("sessionLink", () => {
+  const past = { sessionId: "past-1", project: "-w-app" };
+
+  test("fills the agent link with the session and the folder its transcript is in", () => {
+    expect(sessionLink({ url: "http://t", links: { agent: "/#/{project}/{sessionId}" } }, past)).toBe("http://t/#/-w-app/past-1");
+  });
+
+  test("gives nothing for a tool with no agent link", () => {
+    expect(sessionLink({ url: "http://t", links: { worktree: "/#/{pathHash}" } }, past)).toBeUndefined();
   });
 });
 

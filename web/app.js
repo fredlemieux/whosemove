@@ -89,6 +89,9 @@ async function go(target, session = false, fresh = false) {
 }
 
 const sessionId = (s) => s.surfaceId ?? (s.workspaceRef || s.hookSessionId || "");
+/** What a tool is asked for to show an agent: only an agent with its own session id has a page in one. */
+const agentTarget = (s) => (s.hookSessionId ? { agent: sessionId(s) } : undefined);
+const hasWorktree = (itemKey) => !!state.snapshot.items.find((i) => i.key === itemKey)?.worktrees.length;
 
 async function openPr(number) {
   toast("Opening…");
@@ -120,6 +123,23 @@ const canOpen = (s) => !!(s.workspaceRef || (s.app && !s.app.archived));
 
 // "Agent", or "Agent ×2" when there's more than one, so a duplicate is visible without tapping.
 const agentLabel = (agents, base = "Agent") => (agents.length > 1 ? `${base} ×${agents.length}` : base);
+
+// When a limit resets, on a 24-hour clock, with the day when it isn't today: "22:00", "Fri 22:00".
+function resetWords(iso) {
+  const at = new Date(iso);
+  const clock = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return at.toDateString() === new Date().toDateString() ? clock : `${at.toLocaleDateString("en-GB", { weekday: "short" })} ${clock}`;
+}
+
+// An agent stopped on a usage or rate limit, in words: when it resets, if that could be told.
+const pausedWords = (s) => (s.resetsAt ? `paused · usage limit, resets ${resetWords(s.resetsAt)}` : "paused · usage limit");
+
+// An agent's chip on a row: its state's class and words when it's waiting on you or paused on a limit, else plain.
+const AGENT_CHIP = { waiting: "Agent waiting", paused: "Agent paused" };
+function agentChip(s) {
+  const is = agentState(s);
+  return AGENT_CHIP[is] ? [is, AGENT_CHIP[is]] : ["", "Agent"];
+}
 
 // The agents on one item, to pick from. From a need, it can also start a new one with the playbook.
 function openPicker(itemKey, agents, target, title = itemName(itemKey)) {
@@ -163,8 +183,8 @@ function openAgent(s) {
 // ── other tools (config "tools"): a tab shows one under this header, a button opens one on its own
 const upTools = (link) => (state?.tools ?? []).filter((t) => t.up && (!link || t.links[link]));
 
-// target: {} for its home page, { agent } or { pr, repo } for the page about that agent or PR, or { feature, ticket }
-// for the page about a factory's ticket.
+// target: {} for its home page, { agent } or { pr, repo } for the page about that agent or PR, { feature, ticket } for
+// the page about a factory's ticket, or { session, feature, ticket } for the page about a past session on that ticket.
 async function openTool(t, target = {}) {
   const r = await api("/api/tool", { tool: t.id, ...target });
   if (!r.ok) return toast(r.error, true);
@@ -183,6 +203,7 @@ function showTool(id, src) {
   if (src && f.src !== src) f.src = src;
   toolView = id;
   showPanes();
+  renderMode();
   renderTools();
 }
 
@@ -190,6 +211,7 @@ function showTool(id, src) {
 function showDashboard() {
   toolView = null;
   showPanes();
+  renderMode();
   renderTools();
 }
 
@@ -225,11 +247,12 @@ function toolChips(link, target) {
 
 // ── rendering
 // `tone` is whose move or what state the number stands for: it picks the counter's colour. A `hot` counter glows
-// while its number isn't zero.
-function counter(label, n, { tone, onTap, hot = false }) {
+// while its number isn't zero. `short` is what a bar with less room calls it.
+function counter(label, n, { tone, onTap, hot = false, short }) {
   const active = filter?.label === label;
   const c = el("button", `counter tone-${tone}${hot && n ? " hot" : ""}${n ? "" : " zero"}${active ? " active" : ""}`);
-  c.append(el("b", null, String(n)), el("span", null, label));
+  c.append(el("b", null, String(n)), el("span", "long", label));
+  if (short) c.append(el("span", "short", short));
   c.disabled = !n && !active;
   c.onclick = () => {
     if (toolView || inFactory()) navigate("");
@@ -253,6 +276,7 @@ function renderCounters(snap) {
     counter("Agents waiting", waiting.length, {
       tone: "you",
       hot: true,
+      short: "Waiting",
       onTap: () => {
         const id = state.agents?.waiting[0];
         const first = (id && waiting.find((s) => sessionId(s) === id)) ?? waiting[0];
@@ -289,10 +313,11 @@ function since(iso) {
 }
 
 // The one state an agent's tile shows: its badge says it and its class colours it, the same in every list.
-const AGENT_BADGE = { archived: "ARCHIVED", waiting: "WAITING", done: "DONE", quiet: "QUIET", working: "WORKING" };
+const AGENT_BADGE = { archived: "ARCHIVED", waiting: "WAITING", paused: "PAUSED", done: "DONE", quiet: "QUIET", working: "WORKING" };
 function agentState(s, quiet = false) {
   if (s.app?.archived) return "archived";
   if (s.waiting) return "waiting";
+  if (s.state === "paused") return "paused";
   if (s.state === "finished") return "done";
   return quiet ? "quiet" : "working";
 }
@@ -309,10 +334,12 @@ function agentTile(s, quiet = false) {
     top.append(el("span", "when", s.waiting ? `waiting ${ago}` : ago === "now" ? "just now" : `${ago} ago`));
   }
   t.append(top);
+  if (is === "paused") t.append(el("div", "pause", pausedWords(s)));
   if (s.question) t.append(el("div", "q", s.question));
   else t.append(el("div", "sub", [s.itemKey, s.cwd.replace(/^\/Users\/[^/]+/, "~")].filter(Boolean).join(" · ")));
-  if (s.hookSessionId) {
-    const chips = toolChips("agent", { agent: sessionId(s) });
+  const target = agentTarget(s);
+  if (target) {
+    const chips = toolChips("agent", target);
     if (chips.length) t.append(el("div", "tool-chips")), t.lastChild.append(...chips);
   }
   t.onclick = () => openAgent(s);
@@ -346,7 +373,8 @@ function renderAgents(snap) {
     tiles.push(fold, ...(showQuiet ? quiet.map((s) => agentTile(s, true)) : []));
   }
   const working = active.filter((s) => agentState(s) === "working").length;
-  heading("agents-h", "Agents", { note: [waiting.length && `${waiting.length} waiting on you`, working && `${working} working`].filter(Boolean).join(" · ") });
+  const paused = [...active, ...quiet].filter((s) => agentState(s) === "paused").length;
+  heading("agents-h", "Agents", { note: [waiting.length && `${waiting.length} waiting on you`, working && `${working} working`, paused && `${paused} paused`].filter(Boolean).join(" · ") });
   $("agents").replaceChildren(...(tiles.length ? tiles : [el("div", "empty", "No agent sessions.")]));
 }
 
@@ -457,58 +485,144 @@ function rerunChip(pr) {
   return chip;
 }
 
-// Merging can't be undone, so it takes a second tap, like starting a new agent.
-// Two taps, like merge: it changes the PR on the code host.
-function retargetChip(pr) {
-  const label = `↪ Retarget to ${pr.defaultBranch}`;
-  const chip = el("span", "row-chip retarget", label);
+// ── Two-tap actions on a PR: merge and retarget. Each changes the PR on the code host, so it takes a second tap,
+// like starting a new agent. The code host can take a minute to answer, and a state push rebuilds the row meanwhile,
+// so what an action is doing is kept here, by action and PR, and a rebuilt chip picks it up.
+const CHECK_MS = 700; // the "got it" check, before the wait shows
+const FAILED_MS = 4000; // how long a failure stays on the chip before it offers the action again
+const ENDED_MS = 120_000; // how long any other ending stays if its row is still there, so a chip is never a dead end
+const GIVE_UP_MS = 150_000; // past the server's own wait for the code host
+const actions = new Map(); // "merge:acme/shop#12" → { chip, idle, phase, label, hint }
+const WAITING = ["working", "pending"];
+const RING = '<circle class="ring" cx="8" cy="8" r="6.2"/>';
+const TICK = '<path class="tick" pathLength="1" d="M5 8.3l2.1 2.1L11.1 6"/>';
+const ARC = '<circle class="arc" pathLength="1" cx="8" cy="8" r="6.2"/>';
+const RAYS = `<g class="rays">${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<path pathLength="1" d="M8 -1.2v-2" transform="rotate(${a} 8 8)"/>`).join("")}</g>`;
+const MARKS = {
+  check: RING + TICK,
+  working: RING + ARC,
+  pending: RING + ARC,
+  done: `<circle class="ring full" pathLength="1" cx="8" cy="8" r="6.2"/>${TICK}${RAYS}`,
+  queued: '<path class="bar" d="M3.5 4.5h9"/><path class="bar" d="M3.5 8h9"/><path class="bar" d="M3.5 11.5h5"/>',
+  failed: `${RING}<path class="cross" pathLength="1" d="M5.8 5.8l4.4 4.4"/><path class="cross" pathLength="1" d="M10.2 5.8l-4.4 4.4"/>`,
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function mark(phase) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "mark");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = MARKS[phase];
+  return svg;
+}
+
+// `drawn` is for a chip a state push rebuilt: its mark is already there, so it doesn't draw itself again.
+function paint(chip, a, drawn = false) {
+  chip.dataset.phase = a.phase;
+  chip.classList.remove("armed");
+  chip.classList.toggle("drawn", drawn);
+  chip.setAttribute("aria-disabled", "true");
+  chip.title = a.hint ?? "";
+  const dots = el("span", "dots");
+  dots.append(el("i"), el("i"), el("i"));
+  chip.replaceChildren(mark(a.phase), el("span", "chip-label", a.label), ...(WAITING.includes(a.phase) ? [dots] : []));
+}
+
+function advance(key, to) {
+  const a = actions.get(key);
+  Object.assign(a, { hint: undefined }, to);
+  paint(a.chip, a);
+}
+
+// Back to the button, to try again.
+function release(key) {
+  const a = actions.get(key);
+  if (!a) return;
+  actions.delete(key);
+  delete a.chip.dataset.phase;
+  a.chip.classList.remove("drawn");
+  a.chip.removeAttribute("aria-disabled");
+  a.chip.title = "";
+  a.chip.textContent = a.idle;
+}
+
+/**
+ * Sends a confirmed action and shows it on its chip: a check that draws itself, the wait, then how it ended.
+ * `say.ended(r)` is how a reply that went well ends: its phase and label, the chip's hint, and what the toast says.
+ * Every ending lets go of the chip in time: a failure soon, to try again, the others in case the row never leaves.
+ */
+async function perform(key, chip, say, send) {
+  actions.set(key, { chip, idle: say.idle, phase: "check", label: say.doing });
+  paint(chip, actions.get(key));
+  let answered = false;
+  let givingUp;
+  const gaveUp = new Promise((r) => (givingUp = setTimeout(() => r({ ok: false, error: "The server didn't answer in time" }), GIVE_UP_MS)));
+  const answer = Promise.race([send(), gaveUp])
+    .catch(() => ({ ok: false, error: "Couldn't reach the server" }))
+    .finally(() => {
+      answered = true;
+      clearTimeout(givingUp);
+    });
+  await sleep(CHECK_MS);
+  if (!answered) advance(key, { phase: "working" });
+  const r = await answer;
+  const why = r.error ?? say.failed;
+  const end = r.ok ? say.ended(r) : { phase: "failed", label: say.failed, hint: why, toast: why };
+  advance(key, end);
+  toast(end.toast, end.phase === "failed");
+  setTimeout(() => release(key), end.phase === "failed" ? FAILED_MS : ENDED_MS);
+}
+
+function twoTapChip(key, kind, say, send) {
+  const chip = el("span", `row-chip ${kind}`, say.idle);
+  const under = actions.get(key);
+  if (under) {
+    under.chip = chip;
+    paint(chip, under, true);
+  }
   let armed;
-  chip.onclick = async (e) => {
+  chip.onclick = (e) => {
     e.stopPropagation();
+    if (actions.has(key)) return;
     if (!armed) {
-      chip.textContent = "Tap again to retarget";
+      chip.textContent = say.armed;
       chip.classList.add("armed");
       armed = setTimeout(() => {
         armed = undefined;
-        chip.textContent = label;
+        chip.textContent = say.idle;
         chip.classList.remove("armed");
       }, 3000);
       return;
     }
     clearTimeout(armed);
     armed = undefined;
-    toast(`Retargeting #${pr.number}…`);
-    const r = await api("/api/retarget", { pr: pr.number, repo: pr.repo });
-    toast(r.ok ? `#${pr.number} now merges into ${r.base}` : r.error ?? "Couldn't retarget it", !r.ok);
-    chip.textContent = r.ok ? `Into ${r.base}` : label;
-    chip.classList.remove("armed");
+    perform(key, chip, say, send);
   };
   return chip;
 }
 
-function mergeChip(pr) {
-  const chip = el("span", "row-chip merge", "Squash & merge");
-  let armed;
-  chip.onclick = async (e) => {
-    e.stopPropagation();
-    if (!armed) {
-      chip.textContent = "Tap again to merge";
-      chip.classList.add("armed");
-      armed = setTimeout(() => {
-        armed = undefined;
-        chip.textContent = "Squash & merge";
-        chip.classList.remove("armed");
-      }, 3000);
-      return;
-    }
-    clearTimeout(armed);
-    armed = undefined;
-    toast(`Merging #${pr.number}…`);
-    const r = await api("/api/merge", { pr: pr.number, repo: pr.repo });
-    const done = { merged: `Merged #${pr.number}`, queued: `#${pr.number} joined the merge queue`, pending: `GitHub is still merging #${pr.number}` };
-    toast(r.ok ? done[r.outcome] ?? `Merged #${pr.number}` : r.error ?? "Couldn't merge it", !r.ok);
+const prKey = (pr) => `${pr.repo}#${pr.number}`;
+
+function retargetChip(pr) {
+  const say = {
+    idle: `↪ Retarget to ${pr.defaultBranch}`,
+    armed: "Tap again to retarget",
+    doing: "Retargeting",
+    failed: "Couldn't retarget",
+    ended: (r) => ({ phase: "done", label: `Into ${r.base}`, toast: `#${pr.number} now merges into ${r.base}` }),
   };
-  return chip;
+  return twoTapChip(`retarget:${prKey(pr)}`, "retarget", say, () => api("/api/retarget", { pr: pr.number, repo: pr.repo }));
+}
+
+function mergeChip(pr) {
+  const ends = {
+    merged: { phase: "done", label: "Merged", toast: `Merged #${pr.number}` },
+    queued: { phase: "queued", label: "Queued", toast: `#${pr.number} joined the merge queue` },
+    pending: { phase: "pending", label: "Still merging", hint: `GitHub is still merging #${pr.number}: this row goes when it lands`, toast: `GitHub is still merging #${pr.number}` },
+  };
+  const say = { idle: "Squash & merge", armed: "Tap again to merge", doing: "Merging", failed: "Couldn't merge", ended: (r) => ends[r.outcome] ?? ends.merged };
+  return twoTapChip(`merge:${prKey(pr)}`, "merge", say, () => api("/api/merge", { pr: pr.number, repo: pr.repo }));
 }
 
 function renderNeeds(snap) {
@@ -556,7 +670,8 @@ function renderPrs(snap) {
     const kind = snap.needs.find((n) => n.links?.pr === p.pr.url)?.kind ?? "waiting";
     const canAgent = !queued && state.playbookKinds.includes(kind);
     if (agent) {
-      const chip = el("span", `row-chip${agent.waiting ? " waiting" : ""}${agents.length > 1 ? " several" : ""}`, agentLabel(agents, agent.waiting ? "Agent waiting" : "Agent"));
+      const [tone, words] = agentChip(agent);
+      const chip = el("span", `row-chip${tone ? ` ${tone}` : ""}${agents.length > 1 ? " several" : ""}`, agentLabel(agents, words));
       chip.onclick = (e) => {
         e.stopPropagation();
         if (agents.length > 1) openPicker(p.itemKey, agents, undefined, `#${p.pr.number} ${p.pr.title}`);
@@ -572,7 +687,7 @@ function renderPrs(snap) {
       };
       t.append(start);
     }
-    if (snap.items.find((i) => i.key === p.itemKey)?.worktrees.length) t.append(...toolChips("worktree", { pr: p.pr.number, repo: p.pr.repo }));
+    if (hasWorktree(p.itemKey)) t.append(...toolChips("worktree", { pr: p.pr.number, repo: p.pr.repo }));
     if (failing && state.can?.rerun) t.append(rerunChip(p.pr));
     if (p.pr.belowMerged && state.can?.retarget) t.append(retargetChip(p.pr));
     if (p.ready && state.can?.merge) t.append(mergeChip(p.pr));
@@ -653,12 +768,36 @@ function renderMode() {
   const n = factories().length;
   $("mode").hidden = !n;
   $("mode-count").textContent = String(n);
-  const factory = inFactory();
-  $("mode-moves").classList.toggle("on", !factory);
+  // With a tool on show neither view is: the tool's own tab is the one lit.
+  const moves = !toolView && !inFactory();
+  const factory = !toolView && inFactory();
+  $("mode-moves").classList.toggle("on", moves);
   $("mode-factory").classList.toggle("on", factory);
-  $("mode-moves").setAttribute("aria-pressed", String(!factory));
+  $("mode-moves").setAttribute("aria-pressed", String(moves));
   $("mode-factory").setAttribute("aria-pressed", String(factory));
 }
+
+// ── the header's fit: one row while everything fits, the counters saying less as the window narrows
+// Each fit is tried in turn and the first with room is kept: the full labels; short ones; short ones without the
+// counters at zero; the counters on a row of their own; and, on a phone or when even that is too wide, the navigation
+// on a row of its own too, over the counters three to a row. style.css draws each from header[data-fit].
+const HEADER_FITS = ["full", "short", "tight", "rows", "stack"];
+const PHONE = matchMedia("(max-width: 600px)"); // style.css's phone block is this wide too
+const SUBPIXEL = 0.5; // a zoomed page measures in fractions of a px
+function fitHeader() {
+  const header = document.querySelector("header");
+  const controls = header.querySelector(".conn"); // the last thing on the top row: a layout too wide pushes it past the edge
+  const edge = () => header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
+  // On a row of their own the counters push nothing: too wide, they run past their own end instead.
+  const spills = () => controls.getBoundingClientRect().right > edge() + SUBPIXEL || $("counters").scrollWidth > $("counters").clientWidth;
+  for (const fit of PHONE.matches ? ["stack"] : HEADER_FITS) {
+    header.dataset.fit = fit;
+    if (!spills()) break;
+  }
+}
+// Something in the controls came or went between renders (the screen-on sun, for one). On the next frame, since
+// fitting changes the size being watched.
+new ResizeObserver(() => requestAnimationFrame(fitHeader)).observe(document.querySelector(".conn"));
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -786,7 +925,8 @@ function waveCard(c, target) {
   if (c.sessions.length) {
     const chips = el("div", "fchips");
     for (const s of c.sessions) {
-      const a = el("button", `row-chip${s.waiting ? " waiting" : ""}`, s.waiting ? "Agent waiting" : "Agent");
+      const [tone, words] = agentChip(s);
+      const a = el("button", `row-chip${tone ? ` ${tone}` : ""}`, words);
       a.onclick = () => openAgent(s);
       chips.append(a);
     }
@@ -840,6 +980,9 @@ function factoryPage(name, f) {
   return parts;
 }
 
+// A tool as God's-eye is lent it: what it needs to draw a button for it.
+const lentTools = (link) => upTools(link).map(({ id, name, show, ownOpen }) => ({ id, name, show, ownOpen }));
+
 // God's-eye (web/factory.js) is the picture of a factory wherever it fits; the wave board is for a phone.
 const WIDE = matchMedia("(min-width: 700px) and (min-height: 500px)");
 const godsEye = () => (WIDE.matches ? window.godsEye : undefined);
@@ -858,7 +1001,8 @@ function renderFactory() {
   if (eye) {
     // It keeps what it has drawn and changes only what this update changed, so it is handed the view, not rebuilt.
     return eye.render(view, f, {
-      ticket: route.ticket, reading: reading.has(f.name), error: readErrors.get(f.name), tools: upTools("ticket").map(({ id, name, show, ownOpen }) => ({ id, name, show, ownOpen })),
+      ticket: route.ticket, orbit: !!state?.orbit, reading: reading.has(f.name), error: readErrors.get(f.name), tools: lentTools("ticket"),
+      linkTools: { agent: lentTools("agent"), worktree: lentTools("worktree"), session: lentTools("session") }, withWorktree: f.cards.filter((c) => hasWorktree(c.key)).map((c) => c.key), agentTarget, agentState, pausedWords,
       labels: { LINE_STATES, LINE_LABEL, MOVE_WHO }, factoryHash, navigate, openPr, openAgent, openTool, toast,
     });
   }
@@ -885,9 +1029,12 @@ function render() {
   renderMode();
   showPanes();
   renderUpdate(state.update);
+  renderWhatsNew(state.whatsNew);
   renderTools();
   showReadAt(snap.generatedAt);
   $("refresh").hidden = !state.can?.refresh;
+  renderRefresh();
+  fitHeader(); // after the Refresh label is set: its width counts towards which layout fits
   renderFactory(); // once the header is final: a ticket's address scrolls the board against its height
   if (openSession) updateInboxHeader();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
@@ -898,11 +1045,61 @@ function showReadAt(iso) {
   $("updated").textContent = new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+// ── Refresh: drains toward the next timed read, and spins while a read it stands for is running.
+const DRAIN_MIN_MS = 20_000; // under this the drain would just flicker
+const DRAIN_JITTER_MS = 1_000; // the same read seen again a little later over the network: left running (a restart lands in the same place, this only saves the reflow)
+let pressed = false; // Refresh now asked for and not yet answered
+let clockAt = 0; // when the clock arrived: its dueInMs counts from then
+let drain = null; // the read the drain runs toward, so a render doesn't restart it
+
+function receiveState(s) {
+  state = s;
+  clockAt = Date.now();
+}
+
+function setClock(clock) {
+  state.clock = clock;
+  clockAt = Date.now();
+  renderRefresh();
+}
+
+// The open factory's clock, else the ports': whichever the next timed read on screen comes from.
+function shownClock() {
+  const c = state?.clock;
+  if (!c) return null;
+  const name = inFactory() && route.factory ? route.factory : null;
+  if (!name) return { factory: null, clock: c.ports, reading: c.reading.ports };
+  return { factory: name, clock: c.features[name], reading: c.reading.features.includes(name) };
+}
+
+function renderRefresh() {
+  const b = $("refresh");
+  const shown = shownClock();
+  const busy = pressed || !!shown?.reading;
+  b.disabled = busy;
+  b.classList.toggle("busy", busy);
+  b.setAttribute("aria-busy", String(busy));
+  const clock = shown?.clock;
+  if (busy || !clock || clock.dueInMs === null || clock.intervalMs < DRAIN_MIN_MS) {
+    b.classList.remove("draining");
+    drain = null;
+    return;
+  }
+  const dueAt = clockAt + clock.dueInMs;
+  const { factory } = shown;
+  if (drain && drain.factory === factory && Math.abs(drain.dueAt - dueAt) < DRAIN_JITTER_MS) return;
+  drain = { factory, dueAt };
+  b.style.setProperty("--drain-ms", `${clock.intervalMs}ms`);
+  b.style.setProperty("--drain-delay", `${Math.min(0, dueAt - Date.now() - clock.intervalMs)}ms`); // already part drained
+  b.classList.remove("draining");
+  void b.offsetWidth; // restarts the animation
+  b.classList.add("draining");
+}
+
 // Reads every source again now, rather than at the next timed read.
 async function refreshNow() {
-  const b = $("refresh");
-  b.disabled = true;
-  b.classList.add("busy");
+  pressed = true;
+  renderRefresh();
   try {
     const r = await api("/api/refresh", {});
     if (r.ok) {
@@ -913,21 +1110,79 @@ async function refreshNow() {
   } catch {
     toast("Couldn't reach the server", true);
   } finally {
-    b.disabled = false;
-    b.classList.remove("busy");
+    pressed = false;
+    renderRefresh();
   }
 }
 
 // A newer version: install it, or (already installed) restart the server, which serves the version it started with.
+// Pressing it does the work on the server: installs the update, then restarts into it. A server that can't says how to by hand.
+let changing = null; // what the server was asked to do and hasn't finished: "Updating…" or "Restarting…"
+const RESTART_PATIENCE_MS = 90_000;
 function renderUpdate(u) {
   const b = $("update");
   b.hidden = !u;
   if (!u) return;
   const n = u.behind === 1 ? "1 new commit" : `${u.behind} new commits`;
-  b.textContent = u.kind === "restart" ? "⬆ Restart work serve" : "⬆ Update";
-  b.onclick = () => toast(u.kind === "restart"
-    ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
-    : `${n}: on your Mac, run work update, then restart work serve`);
+  b.disabled = !!changing;
+  b.textContent = changing ?? (u.kind === "restart" ? "⬆ Restart work serve" : "⬆ Update");
+  b.onclick = () => {
+    if (u.kind === "restart" && state.can?.restart) changeServer("Restarting…", "/api/restart");
+    else if (u.kind === "update" && state.can?.update) changeServer("Updating…", "/api/update");
+    else toast(u.kind === "restart"
+      ? "work was updated: on your Mac, stop work serve (Ctrl+C) and run it again"
+      : `${n}: on your Mac, run work update, then restart work serve`);
+  };
+}
+
+// Asks the server to restart, or to update and then restart. It goes away for a moment; the connection comes back by
+// itself, and a state from a server started since loads that server's page (see connect).
+async function changeServer(saying, path) {
+  const say = (what) => {
+    changing = what;
+    renderUpdate(state.update);
+  };
+  say(saying);
+  const r = await api(path, {}).catch(() => ({ ok: false, error: "Couldn't reach the server" }));
+  if (!r.ok) {
+    say(null);
+    return toast(r.error ?? "That didn't work", true);
+  }
+  if (r.updated === false) {
+    say(null);
+    return toast("Already up to date");
+  }
+  say("Restarting…");
+  setTimeout(() => {
+    say(null);
+    toast("The server hasn't come back: on your Mac, see ~/.cache/work/serve.log", true);
+  }, RESTART_PATIENCE_MS);
+}
+
+// ── what's new: what changed in the version the server now serves, shown once per version on this device
+const SEEN_KEY = "work-whats-new";
+let seenVersion = null; // for a browser that won't keep it
+function renderWhatsNew(w) {
+  let seen = seenVersion;
+  try { seen = localStorage.getItem(SEEN_KEY) ?? seen; } catch {}
+  $("whats-new").hidden = !w || seen === w.version;
+  if ($("whats-new").hidden) return;
+  const group = (title, cls, changes) => {
+    if (!changes.length) return [];
+    const list = el("ul", cls);
+    for (const c of changes) {
+      const item = el("li", null, c.text);
+      if (c.pr) item.append(" ", el("span", null, `#${c.pr}`));
+      list.append(item);
+    }
+    return [el("h3", null, title), list];
+  };
+  $("whats-new-list").replaceChildren(...group("New", "added", w.added), ...group("Fixed", "fixed", w.fixed));
+  $("whats-new-close").onclick = () => {
+    seenVersion = w.version;
+    try { localStorage.setItem(SEEN_KEY, w.version); } catch {}
+    $("whats-new").hidden = true;
+  };
 }
 
 // ── agent inbox
@@ -1001,6 +1256,7 @@ function showPair() {
 }
 
 let backoff = 500;
+let boot = null; // which start of the server this page came from
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
@@ -1011,15 +1267,24 @@ function connect() {
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === "state") {
-      state = msg;
+      // A server started since this page loaded may serve a newer page: every device open on it takes that one.
+      if (boot && msg.boot && msg.boot !== boot) return location.reload();
+      boot = msg.boot || boot;
+      receiveState(msg);
       readOpened();
       render();
+    }
+    // A read started or ended. One that changed nothing pushes no state, so its time comes with the clock.
+    if (msg.type === "clock" && state) {
+      state.snapshot.generatedAt = msg.generatedAt;
+      showReadAt(msg.generatedAt);
+      setClock(msg.clock);
     }
   };
   ws.onclose = () => {
     $("dot").classList.remove("on");
     setTimeout(connect, backoff);
-    backoff = Math.min(backoff * 2, 10_000);
+    backoff = Math.min(backoff * 2, changing ? 1_000 : 10_000); // a restart is back within seconds: keep asking
   };
 }
 
@@ -1032,6 +1297,7 @@ window.addEventListener("hashchange", applyRoute); // a link, a typed address, B
 WIDE.addEventListener("change", () => render()); // turned, or resized across where the picture stops fitting
 window.addEventListener("godseye", () => render()); // factory.js is a module: it can arrive after the first state
 $("refresh").onclick = refreshNow;
+window.addEventListener("resize", fitHeader);
 
 // ── theme: follows the system until this device picks one. applyTheme is in index.html, where it first runs before anything is drawn.
 const THEMES = ["system", "light", "dark"]; // the order the button steps through
@@ -1065,7 +1331,7 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", showTheme
 showTheme();
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && ((state = s), render()));
+  if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && (receiveState(s), render()));
 });
 
 // ── keep the screen on while the dashboard is open (needs HTTPS: work serve --host tailscale-https).

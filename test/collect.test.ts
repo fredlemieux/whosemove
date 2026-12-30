@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assemble, collect, collectInputs, type Inputs, PORTS_ONLY } from "../src/collect";
+import { assemble, collect, collectInputs, EVERYTHING, type Inputs, PORTS_ONLY } from "../src/collect";
 import { type Config, parseConfig } from "../src/config";
 import type { FeatureView, Snapshot } from "../src/types";
 
@@ -281,5 +281,73 @@ describe("reading a jira feature again", () => {
 
   test("reuses its adapter, so the site's fields are looked up once", () => {
     expect(fieldLookups).toBe(1);
+  });
+});
+
+describe("collecting past sessions", () => {
+  let dir: string;
+  let cfg: Config;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "work-history-"));
+    const projects = join(dir, "projects");
+    mkdirSync(join(projects, "-w-app"), { recursive: true });
+    const lines = [
+      { type: "queue-operation", timestamp: "2026-11-30T09:00:00.000Z", sessionId: "past-1" },
+      { type: "user", gitBranch: "CHK-1-form", timestamp: "2026-11-30T09:01:00.000Z", sessionId: "past-1" },
+    ];
+    writeFileSync(join(projects, "-w-app", "past-1.jsonl"), lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
+    const checkout = factory("Checkout v2", dir, graph("CHK-1", "CHK-2"));
+    cfg = parseConfig({
+      worktrees: { adapter: "command", run: "echo []" }, codeHost: { adapter: "none" }, features: [checkout.cfg],
+      history: { adapter: "claude-transcripts", dirs: [projects], index: join(dir, "history.json") },
+    });
+  });
+
+  describe("with a factory read", () => {
+    let inputs: Inputs;
+    beforeEach(async () => {
+      inputs = await collectInputs(cfg);
+    });
+
+    test("reads them too", () => {
+      expect(inputs.history.map((s) => s.sessionId)).toEqual(["past-1"]);
+    });
+
+    test("lists one on the ticket it worked on", () => {
+      expect(assemble(cfg, inputs).features[0]!.cards.find((c) => c.key === "CHK-1")!.pastSessions.map((s) => s.id)).toEqual(["past-1"]);
+    });
+
+    test("lists none on a ticket it didn't work on", () => {
+      expect(assemble(cfg, inputs).features[0]!.cards.find((c) => c.key === "CHK-2")!.pastSessions).toEqual([]);
+    });
+  });
+
+  describe("with a factory read that doesn't wait for them", () => {
+    let first: Inputs;
+    beforeEach(async () => {
+      first = await collectInputs(cfg, EVERYTHING, undefined, { waitForHistory: false });
+      await collectInputs(cfg, { ports: [], features: "all" }); // waits for the read the first one started
+    });
+
+    test("has them on a later read of anything, once read", async () => {
+      expect((await collectInputs(cfg, { ports: [], features: "none" }, first)).history.map((s) => s.sessionId)).toEqual(["past-1"]);
+    });
+  });
+
+  describe("with a history adapter that can't read", () => {
+    beforeEach(() => {
+      cfg = { ...cfg, history: { adapter: "claude-transcripts", maxAgeDays: 0 } };
+    });
+
+    test("says why under the list", async () => {
+      expect(assemble(cfg, await collectInputs(cfg)).errors).toEqual([expect.stringContaining("history (claude-transcripts): \"maxAgeDays\"")]);
+    });
+  });
+
+  describe("with no factory read", () => {
+    test("doesn't read them, since only a factory's tickets show them", async () => {
+      expect((await collectInputs(cfg, PORTS_ONLY)).history).toEqual([]);
+    });
   });
 });

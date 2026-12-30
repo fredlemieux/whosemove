@@ -1,3 +1,5 @@
+import type { AgentState } from "./session-state";
+
 export const SCHEMA_VERSION = 4;
 
 export type CiState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED" | null;
@@ -99,11 +101,15 @@ export interface Session {
   /** Which adapter reported it, e.g. "hook", "cmux", "command". */
   source: string;
   /** From the session-state hook: what the agent is doing ("finished" = ended its turn, your prompt is next). */
-  state?: "working" | "asking" | "blocked" | "finished";
+  state?: AgentState;
+  /** From the session-state hook, while paused: when the limit resets (ISO), when it could be told. */
+  resetsAt?: string;
   /** From the session-state hook: when that state began (ISO). */
   updatedAt?: string;
   /** From the session-state hook: the agent's own session id, which tells apart agents outside cmux (no tab, no workspace). */
   hookSessionId?: string;
+  /** From the session-state hook: Claude Code's folder for the agent's transcript, named after where it started. */
+  project?: string;
   /** Set when the agent runs inside a desktop app (see src/adapters/apps.ts): a link that opens it there. */
   app?: { name: string; url: string; archived?: boolean };
 }
@@ -229,6 +235,22 @@ export interface FeatureCard extends Omit<FeatureTicket, "station"> {
   move?: Move;
   prs: PullRequest[];
   sessions: Session[];
+  /** The agent sessions that worked on it, finished or not, newest first, apart from the live ones in `sessions`. */
+  pastSessions: PastSessionRef[];
+}
+
+/**
+ * A past agent session on a ticket, as the page gets it: never its folder, prompts or title. "built": it ran on the
+ * ticket's branch, or the only PR it linked is the ticket's. "orchestrated": it only linked the ticket's PRs among
+ * `otherPrs` others.
+ */
+export interface PastSessionRef {
+  id: string;
+  role: "built" | "orchestrated";
+  startedAt: string;
+  endedAt: string;
+  /** How many PRs it linked that aren't this ticket's. */
+  otherPrs: number;
 }
 
 export interface FeatureView {

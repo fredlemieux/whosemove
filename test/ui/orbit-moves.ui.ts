@@ -2,9 +2,8 @@
 // keeps. Its toggle and what it draws are in orbit.ui.ts. Run with `bun run test:ui` (needs
 // `bunx playwright install chromium` once).
 import { beforeEach, describe, expect, test } from "bun:test";
-import { address, CHECKOUT_HASH, classes, crumb, IPAD_SIDE, node, open, openedOnMac, openedTabs, page, PHONE, planet, served, sky, token, update } from "./gods-eye.harness";
+import { address, BESIDE_KEY, CHECKOUT_HASH, classes, crumb, IPAD_SIDE, node, open, openedOnMac, openedTabs, page, PHONE, planet, served, sky, token, update } from "./gods-eye.harness";
 
-const PR_12 = "https://code.test/acme/app/pull/12";
 const ticketUrl = (key: string) => `https://tracker.test/browse/${key}`;
 const ticketView = () => page.locator(".ge-ticket");
 const panel = () => page.locator(".ge-region");
@@ -101,23 +100,26 @@ describe("clicking a planet with a mouse", () => {
   describe("whose ticket has a PR", () => {
     beforeEach(async () => {
       await body("CHK-2").click();
-      await page.locator("#toast:not([hidden])").filter({ hasText: "#12" }).waitFor();
+      await ticketView().waitFor();
     });
 
-    test("opens the PR, as its god's-eye card does", () => {
-      expect(openedOnMac).toEqual([PR_12]);
+    test("shows the ticket's view, as its god's-eye card does", async () => {
+      expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-2`);
     });
 
-    test("stays on the chart", async () => {
-      expect(await address()).toBe(CHECKOUT_HASH);
+    test("opens no PR", () => {
+      expect(openedOnMac).toEqual([]);
     });
   });
 
   describe("whose ticket has no PR", () => {
-    beforeEach(() => body("CHK-3").click());
+    beforeEach(async () => {
+      await body("CHK-3").click();
+      await ticketView().waitFor();
+    });
 
-    test("opens its ticket", async () => {
-      expect(await openedTabs()).toEqual([ticketUrl("CHK-3")]);
+    test("shows the ticket's view", async () => {
+      expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-3`);
     });
   });
 
@@ -200,11 +202,11 @@ describe("tapping a planet with a finger", () => {
   describe("twice", () => {
     beforeEach(async () => {
       await body("CHK-2").tap();
-      await page.locator("#toast:not([hidden])").filter({ hasText: "#12" }).waitFor();
+      await ticketView().waitFor();
     });
 
-    test("opens its PR", () => {
-      expect(openedOnMac).toEqual([PR_12]);
+    test("shows the ticket's view", async () => {
+      expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-2`);
     });
   });
 
@@ -288,16 +290,18 @@ describe("the keyboard on the orbit chart", () => {
     beforeEach(async () => {
       await planet("CHK-3").focus();
       await page.keyboard.press("Enter");
+      await ticketView().waitFor();
     });
 
-    test("opens it, as a click does", async () => {
-      expect(await openedTabs()).toEqual([ticketUrl("CHK-3")]);
+    test("shows the ticket's view, as a click does", async () => {
+      expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-3`);
     });
   });
 
-  describe("Tab from a planet", () => {
+  describe("Tab from a planet, past its key", () => {
     beforeEach(async () => {
       await planet("CHK-3").focus();
+      await page.keyboard.press("Tab");
       await page.keyboard.press("Tab");
     });
 
@@ -425,7 +429,7 @@ describe("a region of the orbit chart", () => {
   });
 
   describe("picked by the Hold bay", () => {
-    beforeEach(() => page.locator(".ge-bay[data-hold]").click());
+    beforeEach(() => page.locator(".ge-bay[data-hold] .ge-bayname").click());
 
     test("keeps the eclipsed planets bright", async () => {
       expect(await planetsWith("member")).toEqual(["CHK-7", "CHK-8"]);
@@ -436,11 +440,11 @@ describe("a region of the orbit chart", () => {
 describe("a tile's ticket on the orbit chart", () => {
   beforeEach(async () => {
     await open(orbit);
-    await page.locator('.ge-tile.next [data-sel="CHK-5"]').click();
+    await page.locator('.ge-tile.next [data-sel="CHK-5"]').click({ position: BESIDE_KEY });
   });
 
-  test("selects its planet", async () => {
-    expect(await planetsWith("selected")).toEqual(["CHK-5"]);
+  test("opens that ticket's view", async () => {
+    expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-5`);
   });
 });
 

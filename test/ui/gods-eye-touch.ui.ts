@@ -1,9 +1,8 @@
 // A god's-eye card to a finger and to a keyboard: its own button holds no other, and its › is 44px to a finger
 // however far the picture is zoomed. Run with `bun run test:ui`.
 import { beforeEach, describe, expect, test } from "bun:test";
-import { IPAD_UPRIGHT, node, open, openedOnMac, page, world } from "./gods-eye.harness";
+import { address, CHECKOUT_HASH, IPAD_UPRIGHT, node, open, page, world } from "./gods-eye.harness";
 
-const PR_12 = "https://code.test/acme/app/pull/12";
 const settled = () => world().evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
 /** What a finger landing `dx` pixels left of the ›'s middle would land on. */
 const leftOfOpen = async (key: string, dx: number) => {
@@ -31,11 +30,11 @@ describe("A card in the god's-eye picture", () => {
     beforeEach(async () => {
       await node("CHK-2").locator(".ge-hit").focus();
       await page.keyboard.press("Enter");
-      await page.locator("#toast:not([hidden])").filter({ hasText: "#12" }).waitFor();
+      await page.locator(".ge-ticket").waitFor();
     });
 
-    test("does what a click on the card does", () => {
-      expect(openedOnMac).toEqual([PR_12]);
+    test("does what a click on the card does", async () => {
+      expect(await address()).toBe(`${CHECKOUT_HASH}&ticket=CHK-2`);
     });
   });
 });

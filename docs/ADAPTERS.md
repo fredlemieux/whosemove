@@ -1,6 +1,6 @@
 # Adapters
 
-`work` reads from four **ports**. Each port names an **adapter** in config; everything else in that block is the adapter's options.
+`work` reads from five **ports**. Each port names an **adapter** in config; everything else in that block is the adapter's options.
 
 | Port | What it supplies | Built-in adapters |
 |------|------------------|-------------------|
@@ -8,6 +8,7 @@
 | `codeHost` | your open PRs and reviews requested from you | `github`, `command`, `none` |
 | `tickets` | tickets assigned to you | `jira`, `command`, `none` |
 | `sessions` | coding-agent sessions and whether they wait on you | `cmux`, `claude-hook`, `command`, `none` |
+| `history` | past agent sessions, so a factory ticket lists the ones that worked on it | `claude-transcripts` (default), `none` |
 
 A failing adapter never stops the others: its error is shown under the list and the rest still works.
 
@@ -17,6 +18,7 @@ A failing adapter never stops the others: its error is shown under the list and 
 - [Tools: other local apps, one tap away](#tools-other-local-apps-one-tap-away)
 - [`command`: plug in anything](#command-plug-in-anything)
 - [Factories](#factories)
+- [History: past agent sessions](#history-past-agent-sessions)
 - [Writing a built-in adapter](#writing-a-built-in-adapter)
 
 ## Secrets: `envFile` and `env`
@@ -71,6 +73,15 @@ Workspaces in [cmux](https://cmux.dev) plus its "waiting for input" notification
 | `agentRecentHours` | 24 |
 | `claudeHook` | `true` |
 | `agentProcesses` | `["claude"]`: the processes that count as a live agent before the dashboard types into a tab |
+| `cmuxPath` | found for you: the cmux CLI, e.g. `"~/bin/cmux"` |
+
+**Finding the cmux CLI.** cmux only puts `cmux` on PATH inside its own terminals, so `work serve` started anywhere else (another terminal app, in the background, or restarted from the dashboard) may not see it. `work` looks for it in this order and keeps the first it finds:
+
+1. `cmuxPath`, when set. If it isn't an executable, the sessions list shows that as an error and actions fail with it.
+2. `cmux` on PATH.
+3. The CLI inside the app: `/Applications/cmux.app/Contents/Resources/bin/cmux`, then `~/Applications/cmux.app/Contents/Resources/bin/cmux`.
+
+When there's none, the dashboard lists no cmux workspaces, and focusing, reading or typing into a tab fails with `cmux not found: install cmux (https://cmux.dev), or set "cmuxPath" in the sessions block of your config to its CLI`.
 
 ### `claude-hook` (sessions)
 
@@ -125,7 +136,7 @@ Other web apps running on your computer, such as a session replayer or a diff re
 
 | Link | Shown on | Placeholders |
 |---|---|---|
-| `agent` | each agent | `{sessionId}`; `{project}`: Claude Code's folder name for the agent's directory; `{cwd}` |
+| `agent` | each agent, and each past session on a factory ticket | `{sessionId}`; `{project}`: the folder in `~/.claude/projects` that holds the agent's transcript, named after the directory it started in; `{cwd}` (live agents only) |
 | `worktree` | each PR with a worktree here | `{path}`, `{branch}`; `{pathHash}`: the first 12 hex digits of the path's SHA-1 |
 | `ticket` | a factory ticket's own view, as **Open in &lt;tool&gt;** | `{feature}`: the factory's name; `{key}`: the ticket's key |
 
@@ -241,6 +252,27 @@ It only reads. It takes the tickets the factory's `jql` finds, and their "is blo
 - **A blocker outside the query** is shown as outside the feature.
 - **`linkType`** (default `"Blocks"`) names the link type that means "blocks".
 
+### `shortcut`
+
+It only reads, through Shortcut's REST API with an [API token](https://app.shortcut.com/settings/account/api-tokens) in `SHORTCUT_API_TOKEN` (rename it with `env: { token }`). It takes every story in the epics of an `objective`, or in a list of `epics`:
+
+```json
+{ "name": "Paragon", "adapter": "shortcut", "objective": 1234, "envFile": "~/.secrets/work.env" }
+```
+
+| A ticket's | Comes from |
+|---|---|
+| key | `sc-<story id>` |
+| status | its workflow state's name |
+| done | a workflow state of type done; a started state, however late, isn't |
+| group | its epic |
+| size | its estimate |
+
+- **Links** are its "blocks" relationships, read from both stories, so one a story's own list leaves off still counts. A blocker outside the selection is shown as outside the feature. A story in no epic is only shown when it blocks one that is.
+- **Archived stories** are left out, with their links, and so are archived epics.
+- **It only feeds factories.** As the `tickets` port it refuses.
+- **Branches** must carry the key, as Shortcut's GitHub integration expects (`sc-123/add-login`). The default `keyPattern` only knows Jira-style keys, so add `sc-<id>` to yours: `"keyPattern": "^(?:[\\w-]+/)?([A-Z][A-Z0-9]+-\\d+|sc-\\d+)"`.
+
 ### `command`
 
 It prints `{ tickets, links }`:
@@ -256,6 +288,64 @@ It prints `{ tickets, links }`:
 **A source other than Jira**, like Trello or Linear, can feed a factory this way. Its keys must be what your branches are named after, because whosemove finds a ticket's work by branches and worktrees that start with its key.
 
 What the dashboard shows for a factory is in the [dashboard guide](DASHBOARD.md#factories).
+
+## History: past agent sessions
+
+A factory ticket's view lists the agent sessions that worked on it, finished ones too ([dashboard guide](DASHBOARD.md#a-tickets-view)). The `history` port finds them. It is read in the background with the factories, so `work next` and `work board` never read it.
+
+```json
+"history": { "adapter": "claude-transcripts", "maxAgeDays": 60 }
+```
+
+**How a session is matched to a ticket.** A session is on a ticket when either:
+
+- it opened or pushed to one of the ticket's PRs, or
+- a branch it ran on is one of the ticket's PR or worktree branches, or carries the ticket's key (by `keyPattern`).
+
+Some things never count:
+
+- `HEAD` and the repos' default branches.
+- The folder it ran in alone: a folder can be used again for other work.
+
+**Once a PR merges**, it leaves the open-PR list. A session that only pushed to it, such as an orchestrator, still matches as long as some session opened or pushed to it from a branch carrying the ticket's key. Nothing about matches is stored: the same transcripts and tickets always give the same list.
+
+**Opening one.** A tool's `agent` link opens a past session too, with `{sessionId}` and `{project}`, the folder its transcript is really in. A link that needs `{cwd}` can't: the history keeps no folders.
+
+**The page never gets** a session's folder, prompts or title: only its id, what it did, when it ran, and how many other PRs it had.
+
+### `claude-transcripts` (history)
+
+Reads the transcripts Claude Code keeps in `${CLAUDE_CONFIG_DIR:-~/.claude}/projects`. It only reads them. A subagent's transcript is left out: it belongs to its session.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `dirs` | `["${CLAUDE_CONFIG_DIR:-~/.claude}/projects"]` | projects folders to read, e.g. one per Claude config |
+| `maxAgeDays` | `60` | sessions last written longer ago are left out |
+| `index` | `~/.cache/work/history.json` (or `WORK_HISTORY_INDEX`) | where its index goes |
+
+From each transcript it reads only three things: when the session started, every branch it ran on, and every PR it opened or pushed to (Claude Code writes a `pr-link` line for each). It doesn't parse every line.
+
+**Its index** is one file, `~/.cache/work/history.json`.
+
+- **What's in it:** for each transcript, by its path: its session id, project folder, branches, PRs, start and end times, and how far it has been read. Nothing anyone wrote in a session.
+- **Why it's kept:** transcripts only grow, so each read picks up where the last stopped, and only reads what was appended since.
+- **Its size:** about 300 bytes per session, so around 6 MB for 15,000 sessions.
+- **Its first build** reads every transcript once, which can take a while with many (tens of seconds for gigabytes of them). `work serve` doesn't wait for it: the factory shows at once, and its past sessions join it once they're read. Later reads take a second or two.
+- **When it's rebuilt:** a new version of whosemove that keeps something else rebuilds it, and so does a corrupt file.
+- **What's dropped:** a transcript that is gone, or older than `maxAgeDays`, leaves it on the next read.
+- **It's safe to delete.** It's a cache: deleting it only costs one slower read, which rebuilds it. Nothing is lost.
+
+**Other agents later.** The port is written so other adapters can follow, such as a `command` adapter for any agent and a `codex` adapter for Codex sessions. Each gives the same shape, one per session:
+
+```
+{ sessionId, source, project, branches: [name], prs: [{ repo, number, branch }], startedAt, endedAt }
+```
+
+`project` is whatever a session viewer finds the session by; `branch` on a PR is the branch the session was on when it opened or pushed to it.
+
+### `none` (history)
+
+No past sessions: ticket views list only live agents.
 
 ## Writing a built-in adapter
 

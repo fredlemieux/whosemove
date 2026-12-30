@@ -2,12 +2,13 @@
 import { afterAll, afterEach, beforeAll } from "bun:test";
 import { join } from "node:path";
 import { type Browser, type BrowserContext, chromium, type Locator, type Page } from "playwright";
-import type { SessionSource } from "../../src/adapters/types";
+import type { PastSession, SessionSource } from "../../src/adapters/types";
 import { buildSnapshot } from "../../src/engine";
 import { buildFeature } from "../../src/features";
+import { pastSessionMatcher } from "../../src/past-sessions";
 import { handle, type ServeDeps, state } from "../../src/serve/app";
-import type { ToolConfig } from "../../src/serve/tools";
-import { type FeatureGraph, type FeatureTicket, type PullRequest, SCHEMA_VERSION, type Session, type Snapshot, type Station } from "../../src/types";
+import { type ToolConfig, toolInfo } from "../../src/serve/tools";
+import { type FeatureGraph, type FeatureTicket, type PullRequest, SCHEMA_VERSION, type Session, type Snapshot, type Station, type Worktree } from "../../src/types";
 
 const ROOT = join(import.meta.dir, "../..");
 const TOKEN = "ui-test-token";
@@ -20,17 +21,18 @@ export const IPAD_UPRIGHT = { width: 820, height: 1180 };
 export const PHONE = { width: 390, height: 844 };
 export const PHONE_SIDE = { width: 844, height: 390 };
 /** Where the stub tool lives: nothing is loaded from it, the page only asks to open it. */
-const TOOL_URL = "http://127.0.0.1:4777";
+export const TOOL_URL = "http://127.0.0.1:4777";
 
 const ticket = (n: number, group: string, size: number | undefined, over: Partial<FeatureTicket> = {}): FeatureTicket => ({
   key: `CHK-${n}`, title: `Ticket CHK-${n}`, status: "To Do", statusCategory: "new", url: `https://tracker.test/browse/CHK-${n}`, group, ...(size !== undefined && { size }), ...over,
 });
-const pr = (number: number, branch: string, over: Partial<PullRequest> = {}): PullRequest => ({
+export const pr = (number: number, branch: string, over: Partial<PullRequest> = {}): PullRequest => ({
   repo: "acme/app", number, title: `PR ${number}`, url: `https://code.test/acme/app/pull/${number}`, branch, base: "main", defaultBranch: "main",
   draft: false, reviewDecision: "REVIEW_REQUIRED", ci: "SUCCESS", mergeState: "CLEAN", updatedAt: "2026-11-30T00:00:00Z", author: "me",
   reviews: [], lastCommitAt: "2026-11-29T00:00:00Z", requestedReviewers: ["rev"], ...over,
 });
 const link = (blocker: string, blocked: string) => ({ blocker, blocked });
+const KEY_PATTERN = /^([A-Z]+-\d+)/;
 
 /**
  * Four waves in two lanes. Payments: CHK-1 is done, then CHK-2 (in review, PR #12, an agent on it), CHK-3 and CHK-4
@@ -105,34 +107,46 @@ interface Opening {
   cards?: "keys" | "titles";
   /** What this device remembered for God's-eye | Orbit. */
   picture?: "gods-eye" | "orbit";
+  /** Whether the config offers Orbit (serve.orbit). On here, so the orbit chart can be tested; off in a real config. */
+  orbit?: boolean;
   /** A reader who hasn't asked for less motion, so the orbit's rings drift. */
   motion?: boolean;
   /** A tool named Great Scott: with a page for a factory's ticket, the same opened by its own command, without one, or shown as a tab in the dashboard. */
   tool?: "ticket" | "own-open" | "plain" | "tab";
+  /** More tools, each with a page for an agent or a PR's worktree as its config's links say: running unless `up` is false. */
+  linkTools?: LinkTool[];
+  /** The work whosemove sees, in place of the neutral factory's: PRs #12 and #15, one agent on CHK-2, and no worktrees. */
+  work?: { prs?: PullRequest[]; sessions?: Session[]; worktrees?: Worktree[] };
+  /** Past agent sessions, matched to the tickets as the server matches them. None by default. */
+  history?: PastSession[];
+}
+
+export interface LinkTool {
+  id: string;
+  name: string;
+  links: { agent?: string; worktree?: string };
+  up?: boolean;
 }
 
 /** Serves the dashboard with one factory and opens it at `hash`, ready once it has rendered. */
-export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DESKTOP, touch = false, cards, picture, motion = false, tool }: Opening = {}) {
+export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DESKTOP, touch = false, cards, picture, orbit = true, motion = false, tool, linkTools = [], work = {}, history = [] }: Opening = {}) {
+  const sessions = work.sessions ?? SESSIONS;
   const { items, needs, myPrs } = buildSnapshot({
-    worktrees: [], myPrs: PRS, reviewRequests: [], tickets: [], sessions: SESSIONS, keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000,
+    worktrees: work.worktrees ?? [], myPrs: work.prs ?? PRS, reviewRequests: [], tickets: [], sessions, keyPattern: KEY_PATTERN, now: NOW, staleAfterMs: 7 * 86_400_000,
   });
   snapshot = {
-    schemaVersion: SCHEMA_VERSION, generatedAt: new Date(NOW).toISOString(), items, reviewRequests: [], needs, myPrs, sessions: SESSIONS,
-    features: [buildFeature(graph, items, needs, STATIONS)], errors: [],
+    schemaVersion: SCHEMA_VERSION, generatedAt: new Date(NOW).toISOString(), items, reviewRequests: [], needs, myPrs, sessions,
+    features: [buildFeature(graph, items, needs, STATIONS, pastSessionMatcher(history, { keyPattern: KEY_PATTERN, defaultBranches: ["main"] }))], errors: [],
   };
   openedOnMac = [];
   ranOnMac = [];
   focused = [];
   const hasTicketPage = tool === "ticket" || tool === "own-open";
   const config: Record<string, ToolConfig> = {
-    "great-scott": {
-      name: "Great Scott",
-      url: TOOL_URL,
-      show: tool === "tab" ? "tab" : "button",
-      ...(hasTicketPage && { links: { ticket: "/#run={feature}&ticket={key}" } }),
-      ...(tool === "own-open" && { open: "launch {url}" }),
-    },
+    ...(tool && { "great-scott": { name: "Great Scott", url: TOOL_URL, show: tool === "tab" ? "tab" : "button", ...(hasTicketPage && { links: { ticket: "/#run={feature}&ticket={key}" } }), ...(tool === "own-open" && { open: "launch {url}" }) } }),
+    ...Object.fromEntries(linkTools.map((t) => [t.id, { name: t.name, url: TOOL_URL, show: "button" as const, links: t.links }])),
   };
+  const up = Object.fromEntries([...(tool ? [["great-scott", true]] : []), ...linkTools.map((t) => [t.id, t.up ?? true])]);
   const adapter: SessionSource = { collect: async () => [], focus: async (ref) => void focused.push(ref) };
   const deps: ServeDeps = {
     token: TOKEN,
@@ -146,12 +160,9 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),
     refreshNow: async () => snapshot.generatedAt,
-    ...(tool && {
-      tools: {
-        config,
-        list: () => [{ id: "great-scott", name: "Great Scott", show: tool === "tab" ? "tab" as const : "button" as const, remote: false, ownOpen: tool === "own-open", up: true, links: { agent: false, worktree: false, ticket: hasTicketPage } }],
-      },
-    }),
+    orbit,
+    history: () => history,
+    ...(Object.keys(config).length && { tools: { config, list: () => toolInfo(config, up) } }),
   };
   server = Bun.serve({
     port: 0,
@@ -167,7 +178,8 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
   });
   if (tool === "tab") config["great-scott"]!.url = `http://127.0.0.1:${server.port}`; // its tab loads this server, not somewhere outside the test
   // Reduced motion, so the camera is where it's going as soon as it's sent there.
-  context = await browser.newContext({ viewport, reducedMotion: motion ? "no-preference" : "reduce", ...(touch && { hasTouch: true, isMobile: true }) });
+  // On bun test's clock (UTC), so a time made here reads the same on the page.
+  context = await browser.newContext({ viewport, timezoneId: "UTC", reducedMotion: motion ? "no-preference" : "reduce", ...(touch && { hasTouch: true, isMobile: true }) });
   page = await context.newPage();
   await page.addInitScript(([token, remembered, chart]) => {
     localStorage.setItem("work-token", token!);
@@ -186,6 +198,19 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
 /** The addresses the page opened in a new tab: a ticket's, or a tool's. */
 export const openedTabs = () => page.evaluate(() => (window as unknown as { openedTabs: string[] }).openedTabs);
 export const address = () => page.evaluate(() => location.hash);
+/** Stops a real link from leaving the page, and notes where it would have gone. */
+export async function catchLinks() {
+  await page.evaluate(() => {
+    document.addEventListener("click", (e) => {
+      const a = (e.target as Element).closest("a[target=_blank]") as HTMLAnchorElement | SVGAElement | null;
+      if (!a) return;
+      e.preventDefault();
+      (window as unknown as { followed?: string }).followed = a.getAttribute("href")!;
+    }, { capture: true });
+  });
+}
+/** Where the link last clicked would have gone. */
+export const followed = () => page.evaluate(() => (window as unknown as { followed?: string }).followed);
 export const node = (key: string): Locator => page.locator(`.ge-node[data-key="${key}"]`);
 export const edge = (from: string, to: string): Locator => page.locator(`.ge-edge[data-from="${from}"][data-to="${to}"]`);
 export const world = (): Locator => page.locator(".ge-world");
@@ -212,6 +237,8 @@ export const scale = async () => Number(await world().getAttribute("data-scale")
 export const crumb = () => page.locator(".fcrumb > :not(i)").allTextContents();
 /** A point on a node away from its key and its ›: a tap there is a tap on the card. */
 export const BODY = { x: 60, y: 46 };
+/** A point in the corner of a tile's ticket or a bay's token, off its key: a tap there is a tap on the box. */
+export const BESIDE_KEY = { x: 3, y: 3 };
 /** What a CSS colour token comes to on this page, written the way the browser writes a computed colour. */
 export const token = (name: string) =>
   page.evaluate((n) => {

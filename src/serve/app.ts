@@ -4,10 +4,11 @@ import { join } from "node:path";
 import type { GoResult } from "../actions";
 import { isAppUrl } from "../adapters/apps";
 import type { Wired } from "../collect";
-import type { MergeOutcome } from "../adapters/types";
+import type { MergeOutcome, PastSession } from "../adapters/types";
 import type { PullRequest, Session, Snapshot } from "../types";
-import type { ServeUpdate } from "../update";
-import { agentLink, openCommand, prWorktree, proxiedPath, ticketLink, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
+import type { Changes, ServeUpdate } from "../update";
+import type { ReadClock } from "./refresh";
+import { agentLink, openCommand, prWorktree, proxiedPath, sessionLink, ticketLink, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
 
 /** Keys the dashboard may press in an agent's terminal. Nothing that quits apps or switches windows. */
 export const KEYS = ["enter", "escape", "up", "down", "left", "right", "tab", "shift+tab", "backspace", "ctrl+c"];
@@ -23,9 +24,11 @@ const STATIC: Record<string, { file: string; type: string; dir: "web" | "assets"
   "/orbit.js": { file: "orbit.js", type: "text/javascript; charset=utf-8", dir: "web" },
   "/orbit-layout.js": { file: "orbit-layout.js", type: "text/javascript; charset=utf-8", dir: "web" },
   "/pinch.js": { file: "pinch.js", type: "text/javascript; charset=utf-8", dir: "web" },
+  "/navigator.js": { file: "navigator.js", type: "text/javascript; charset=utf-8", dir: "web" },
   "/factory.css": { file: "factory.css", type: "text/css; charset=utf-8", dir: "web" },
   "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json", dir: "web" },
   "/icon-256.png": { file: "icon-256.png", type: "image/png", dir: "assets" },
+  "/favicon.ico": { file: "icon-256.png", type: "image/png", dir: "assets" }, // a browser asks for this whatever the page says
   "/icon-512.png": { file: "icon-512.png", type: "image/png", dir: "assets" },
 };
 
@@ -55,14 +58,33 @@ export interface ServeDeps {
    * offers no Refresh now.
    */
   refreshNow?(feature?: string): Promise<string>;
+  /** Asks GitHub now for a newer version, as Refresh is pressed, sharing a check already running. */
+  checkVersion?(): Promise<void>;
+  /** When the timed reads come next, and what is being read now; absent, the Refresh button shows neither. */
+  clock?(): ReadClock;
   /** Called when a client asks for the state over HTTP, so a server paused for want of a dashboard catches up. */
   looked?(): void;
   /** A newer version to install, or a restart to pick up one already installed. */
   update?(): ServeUpdate | null;
+  /**
+   * Restarts this server in place, once the reply is on its way; throws when no replacement could be started.
+   * Absent, the dashboard only says how to by hand.
+   */
+  restart?(): void;
+  /** Installs the newest version, as `work update` does; resolves to whether there was one, and rejects with why not. */
+  updateNow?(): Promise<boolean>;
+  /** What changed in the version this server serves since the one before it, for the dashboard to show once. */
+  whatsNew?: ({ version: string } & Changes) | null;
+  /** Different for every start of the server: a page that sees it change is talking to a new server. */
+  boot?: string;
   /** Other local web apps (config "tools"): which are up, and where the pass-through for remote ones answers. */
   tools?: { config: ToolsConfig; list(): ToolInfo[]; proxyOrigin?: string };
+  /** The past sessions last read, with where a session viewer finds each: kept here, never sent to the page. */
+  history?(): PastSession[];
   /** Minutes without activity before a non-waiting agent folds into "quiet" (config serve.quietAfterMinutes). */
   quietAfterMinutes?: number;
+  /** Whether a factory's page offers the Orbit chart (config serve.orbit). */
+  orbit?: boolean;
   webDir: string;
   assetsDir: string;
   /** The page's files as read when the server started (see loadStatic), so page and API are always the same version. */
@@ -145,7 +167,7 @@ export function groupAgents(sessions: Session[], now = Date.now(), quietAfterMin
 }
 
 /** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "tools" | "quietAfterMinutes">) {
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "clock" | "restart" | "updateNow" | "whatsNew" | "boot" | "tools" | "quietAfterMinutes" | "orbit">) {
   const a = deps.sessions.adapter;
   const snapshot = deps.snapshot();
   const quietAfterMinutes = deps.quietAfterMinutes ?? QUIET_AFTER_MINUTES;
@@ -153,10 +175,14 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
     snapshot,
     agents: groupAgents(snapshot.sessions, Date.now(), quietAfterMinutes),
     quietAfterMinutes,
+    orbit: deps.orbit ?? false,
     playbookKinds: deps.playbookKinds,
-    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr, refresh: !!deps.refreshNow },
+    can: { read: !!a.read, send: !!a.send, focus: !!a.focus, merge: !!deps.mergePr, rerun: !!deps.rerunCi, retarget: !!deps.retargetPr, refresh: !!deps.refreshNow, restart: !!deps.restart, update: !!deps.updateNow && !!deps.restart },
     update: deps.update?.() ?? null,
+    whatsNew: deps.whatsNew ?? null,
+    boot: deps.boot ?? "",
     tools: deps.tools?.list() ?? [],
+    clock: deps.clock?.() ?? null,
   };
 }
 
@@ -198,11 +224,15 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         return json(state(deps));
 
       // Reads every source now, or with { feature }, just that feature (one the config names). A feature whose
-      // source failed is a 502 with its error.
+      // source failed is a 502 with its error. Every source is read when Refresh is pressed, so GitHub is asked for a
+      // new version then too.
       case "POST /api/refresh": {
         if (!deps.refreshNow) return fail(501, "this server can't refresh on demand");
         const { feature } = await body(req);
-        if (feature === undefined) return json({ ok: true, generatedAt: await deps.refreshNow() });
+        if (feature === undefined) {
+          void deps.checkVersion?.().catch(() => {}); // alongside the read, which never waits on it or fails with it
+          return json({ ok: true, generatedAt: await deps.refreshNow() });
+        }
         if (typeof feature !== "string") return fail(400, "feature must be a factory's name");
         if (!deps.snapshot().features.some((f) => f.name === feature)) return fail(404, "no such factory");
         try {
@@ -228,6 +258,24 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         if (!read) return fail(501, "this sessions adapter can't read sessions");
         const lines = Math.min(Math.max(Number(url.searchParams.get("lines")) || 60, 5), 300);
         return json({ ok: true, text: await read(s.workspaceRef, deps.sessions.ctx, s.surfaceId, lines) });
+      }
+
+      case "POST /api/restart":
+        if (!deps.restart) return fail(501, "this server can't restart itself");
+        deps.restart();
+        return json({ ok: true });
+
+      // What `work update` does, then a restart into the new version. Nothing new is no failure, and no restart.
+      case "POST /api/update": {
+        if (!deps.updateNow || !deps.restart) return fail(501, "this server can't update itself");
+        let updated: boolean;
+        try {
+          updated = await deps.updateNow();
+        } catch (e) {
+          return fail(409, (e as Error).message);
+        }
+        if (updated) deps.restart();
+        return json({ ok: true, updated });
       }
 
       case "POST /api/send": {
@@ -294,7 +342,7 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         return json({ ok: true, base: r.base });
       }
 
-      // A tool's page for an agent, a PR's worktree, a factory's ticket, or its home page. Built here from the config and the snapshot,
+      // A tool's page for an agent, a PR's worktree, a past session on a factory's ticket, a factory's ticket, or its home page. Built here from the config and the snapshot,
       // never taken from the request. onMac opens it on this computer instead of handing it to the page.
       case "POST /api/tool": {
         const b = await body(req);
@@ -310,6 +358,14 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
           const w = typeof b.repo === "string" && typeof b.pr === "number" ? prWorktree(deps.snapshot(), b.repo, b.pr) : undefined;
           url = w && worktreeLink(tool, w);
           if (!url) return fail(404, w ? `${tool.name ?? b.tool} has no page for worktrees` : "that PR has no worktree here");
+        } else if (b.session !== undefined) {
+          // Only a past session the snapshot lists on that factory's ticket: the folder in the link is the history's.
+          const card = deps.snapshot().features.find((f) => f.name === b.feature)?.cards.find((c) => c.key === b.ticket);
+          const past = card?.pastSessions.find((p) => p.id === b.session);
+          // A session found in two folders opens in the one written last, as the ticket lists it.
+          const s = past && deps.history?.().filter((h) => h.sessionId === past.id).sort((a, b) => b.endedAt.localeCompare(a.endedAt))[0];
+          url = s && sessionLink(tool, s);
+          if (!url) return fail(404, past ? `${tool.name ?? b.tool} has no page for that session` : "no such session on a ticket here");
         } else if (b.ticket !== undefined) {
           // Only a ticket a factory in the snapshot has: the names in the link are the snapshot's, not the request's.
           const feature = deps.snapshot().features.find((f) => f.name === b.feature);

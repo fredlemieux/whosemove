@@ -1,9 +1,10 @@
-// The orbit chart's zoom in a real browser: a pinch zooms the chart rather than the page, and close in every planet
+// The orbit chart's zoom in a real browser: a pinch zooms the chart rather than the page, and close in a planet
 // writes its title. Run with `bun run test:ui`.
 import { beforeEach, describe, expect, test } from "bun:test";
 import { CHECKOUT_HASH, IPAD_SIDE, IPAD_UPRIGHT, open, page, pinch, planet, sky } from "./gods-eye.harness";
 
 const zoom = async () => Number(await sky().getAttribute("data-zoom") ?? 1);
+const legend = () => page.locator(".go-legend");
 const pageZoom = () => page.evaluate(() => visualViewport!.scale);
 /** Two frames on: a resize has been seen and answered by then. */
 const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -17,6 +18,10 @@ describe("A pinch on the orbit chart, on an iPad on its side", () => {
 
   test("starts with the whole chart in view", async () => {
     expect(await zoom()).toBe(1);
+  });
+
+  test("leaves the key to the chart unfaded", async () => {
+    expect(await legend().evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
   });
 
   test("hides the titles with Keys on", async () => {
@@ -44,7 +49,12 @@ describe("A pinch on the orbit chart, on an iPad on its side", () => {
       expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(2);
     });
 
-    test("writes every planet's title, Keys or not", async () => {
+    test("fades the key to the chart, which sat over it", async () => {
+      await legend().evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      expect(await legend().evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
+    });
+
+    test("writes a planet's title where there's room, Keys or not", async () => {
       expect(await planet("CHK-2").locator(".go-title").isVisible()).toBe(true);
     });
   });
@@ -52,8 +62,9 @@ describe("A pinch on the orbit chart, on an iPad on its side", () => {
   describe("fingers spread far apart", () => {
     beforeEach(async () => pinch(await middle("CHK-2"), 40, 400));
 
-    test("stops at three times as close", async () => {
-      expect(await zoom()).toBe(3);
+    test("stops once the chart is 3200px across, where a planet has room to say everything", async () => {
+      const frame = (await page.locator(".go-scroll").boundingBox())!;
+      expect(Math.min(frame.width, frame.height) * await zoom()).toBeCloseTo(3200, 0);
     });
   });
 

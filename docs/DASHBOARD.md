@@ -149,7 +149,7 @@ A **factory** is a feature whose tickets whosemove lays out in waves, showing wh
 
 Opening a factory reads it straight away and shows the **god's-eye view**: the whole factory as one picture.
 
-- **Layout.** A column per wave and a lane per group. Each ticket is coloured by its state, with its station, how many tickets it still waits on, and its points.
+- **Layout.** A column per wave and a lane per group. Each ticket is coloured by its state, with its station, how many tickets it still waits on, and its points. In a window wider than the picture needs, the waves move apart to fill it, up to twice their spacing, and the cards stay the size the window's height allows.
 - **The critical path** is drawn in gold. The heaviest chain by points is dotted when it's a different one.
 - **Four tiles** above the picture say whose move it is, what is stuck and why, what to start next (ready tickets, ranked by how many they free), and how long the critical path is.
 
@@ -167,7 +167,7 @@ Opening a factory reads it straight away and shows the **god's-eye view**: the w
 | Click its **›** | opens the [ticket's view](#a-tickets-view) |
 | **Keys \| Titles** | switches the cards between keys alone and keys with titles (remembered on that device) |
 | **`/`** | searches by key or title; Enter jumps to the first match |
-| **God's-eye \| Orbit** | swaps the picture for [Orbit](#orbit), and nothing else: the tiles, the line, the selection and a ticket's view stay as they are (remembered on that device) |
+| **God's-eye \| Orbit** | there once `serve.orbit` is on: swaps the picture for [Orbit](#orbit), and nothing else: the tiles, the line, the selection and a ticket's view stay as they are (remembered on that device) |
 | A **bay** on the line, or a **wave's heading** | zooms to its tickets; Escape steps back out |
 
 **The line** under the picture has a bay for each station and one for tickets on hold.
@@ -181,12 +181,22 @@ Opening a factory reads it straight away and shows the **god's-eye view**: the w
 
 A ticket's **›** opens its own view: its way down the line, what it needs and unblocks, its PRs and its agents.
 
+**Sessions** lists the agent sessions that worked on it before, finished or not, newest first (up to 20), from the [history port](ADAPTERS.md#history-past-agent-sessions):
+
+- **Built it**: the session ran on the ticket's branch, or the only PR it opened or pushed to is the ticket's.
+- **Orchestrated · also N other PRs**: it only opened or pushed to the ticket's PRs among others, as an orchestrator does.
+- Each row says when it started and how long it ran, and has a chip for every running [tool](ADAPTERS.md#tools-other-local-apps-one-tap-away) with an `agent` link, such as a session viewer.
+- With no such tool, **Copy resume** copies `claude --resume <id>` instead.
+- A session that is live on the ticket is only listed with its agents.
+
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/ticket-dark.png">
   <img src="../assets/readme/ticket-light.png" width="800" alt="One ticket's view: its stations from Build to Review to Merge, whose move it is, what it needs and unblocks, its PR and its agent">
 </picture></p>
 
 ### Orbit
+
+Orbit is an Easter egg. It's off until `"serve": { "orbit": true }` is in the config, and then **God's-eye | Orbit** appears beside **Keys | Titles**.
 
 In **Orbit**, shipping is the sun. Wave 1 is the outermost ring and each later wave a ring closer in, so work falls inward as its blockers land. Each group has a sector of the chart, as wide as the group is crowded.
 

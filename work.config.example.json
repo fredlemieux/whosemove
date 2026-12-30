@@ -21,6 +21,10 @@
   "sessions": {
     "adapter": "claude-hook"
   },
+  "history": {
+    "adapter": "claude-transcripts",
+    "maxAgeDays": 60
+  },
   "features": [
     {
       "name": "Checkout v2",
