@@ -117,6 +117,7 @@ export function mergeSessions(cmux: Session[], hook: SessionState[], tabs: Map<s
     state: h.state,
     updatedAt: h.updatedAt,
     hookSessionId: h.sessionId,
+    project: h.project,
   }));
   const covered = new Set(hook.map((h) => h.workspaceId).filter(Boolean));
   return [...fromHook, ...cmux.filter((s) => !covered.has(s.workspaceId)).map((s) => ({ ...s, title: cleanTitle(s.title) }))];

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 export const SESSIONS_DIR = process.env.WORK_SESSIONS_DIR ?? join(homedir(), ".cache/work/sessions");
 
@@ -11,6 +11,8 @@ export interface SessionState {
   state: AgentState;
   question?: string;
   cwd: string;
+  /** Claude Code's folder for the session's transcript, named after where it started, which `cwd` can move away from. */
+  project?: string;
   branch?: string;
   workspaceId?: string;
   surfaceId?: string;
@@ -28,6 +30,9 @@ export interface HookInput {
   notification_type?: string;
   message?: string;
 }
+
+/** The folder in ~/.claude/projects a transcript is filed in, or undefined without a transcript path. */
+export const transcriptProject = (transcriptPath?: string) => (transcriptPath ? basename(dirname(transcriptPath)) : undefined);
 
 const VOICE_LINE = /^\s*🗣️/u;
 const NUMBERED = /^\s*\d+\.\s+\S/;
