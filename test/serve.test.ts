@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import type { ServerWebSocket } from "bun";
 import { mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,9 +7,11 @@ import type { SessionSource } from "../src/adapters/types";
 import { collectInputs } from "../src/collect";
 import { buildFeature } from "../src/features";
 import { parseConfig } from "../src/config";
-import { cleanText, groupAgents, handle, isShellShortcut, loadStatic, type ServeDeps, tokenOk } from "../src/serve/app";
+import { cleanText, groupAgents, handle, isShellShortcut, loadStatic, type ServeDeps, stateSocket, tokenOk, type Viewer } from "../src/serve/app";
 import { certNote, loadOrCreateToken, pairingLines, sameSnapshot, svgQr, tailscaleName, terminalQr } from "../src/serve/server";
+import { focusView } from "../src/focus";
 import type { Session, Snapshot } from "../src/types";
+import { focusSnapshot, RULES } from "./fixtures/focus";
 
 const ROOT = join(import.meta.dir, "..");
 const TOKEN = "t0ken-for-tests";
@@ -1211,5 +1214,148 @@ describe("groupAgents", () => {
   test("leaves out cmux workspaces with no agent and nothing waiting", () => {
     const g = groupAgents([agent("x", { source: "cmux" })], now);
     expect([...g.waiting, ...g.active, ...g.quiet]).toEqual([]);
+  });
+});
+
+describe("work serve focus", () => {
+  beforeEach(() => {
+    const whole = focusSnapshot();
+    deps.snapshot = () => whole;
+    deps.focus = { names: ["work", "side", "personal"], view: (s, name) => focusView(s, RULES, name) };
+  });
+
+  const stateOf = async (query = "") => (await req("GET", `/api/state${query}`)).json();
+
+  describe("GET /api/state", () => {
+    describe("with no focus configured", () => {
+      beforeEach(() => {
+        delete deps.focus;
+      });
+
+      test("offers no focuses", async () => {
+        expect((await stateOf()).focus).toBeNull();
+      });
+    });
+
+    describe("without a focus asked for", () => {
+      test("shows All", async () => {
+        expect((await stateOf()).focus.current).toBe("");
+      });
+
+      test("names the focuses in config order", async () => {
+        expect((await stateOf()).focus.names).toEqual(["work", "side", "personal"]);
+      });
+
+      test("hides nothing", async () => {
+        expect((await stateOf()).focus.hidden).toEqual({ needs: 0, agents: 0, prs: 0, factories: 0 });
+      });
+
+      test("hides no factory", async () => {
+        expect((await stateOf()).focus.hiddenFactories).toEqual([]);
+      });
+    });
+
+    describe("with ?focus=side", () => {
+      test("shows that focus", async () => {
+        expect((await stateOf("?focus=side")).focus.current).toBe("side");
+      });
+
+      test("sends only that focus's PRs", async () => {
+        expect((await stateOf("?focus=side")).snapshot.myPrs.map((p: { pr: { number: number } }) => p.pr.number)).toEqual([4]);
+      });
+
+      test("groups only that focus's agents", async () => {
+        expect((await stateOf("?focus=side")).agents.waiting).toEqual(["SF-2"]);
+      });
+
+      test("names the factories it hides", async () => {
+        expect((await stateOf("?focus=side")).focus.hiddenFactories).toEqual(["Checkout", "Allotment"]);
+      });
+
+      test("counts what it hides, by kind", async () => {
+        expect((await stateOf("?focus=side")).focus.hidden).toEqual({ needs: 3, agents: 2, prs: 1, factories: 2 });
+      });
+    });
+
+    describe("with a server default focus", () => {
+      beforeEach(() => {
+        deps.focus!.default = "work";
+      });
+
+      test("shows it to a page that hasn't asked", async () => {
+        expect((await stateOf()).focus.current).toBe("work");
+      });
+
+      test("shows All to a page that asked for All", async () => {
+        expect((await stateOf("?focus=")).focus.current).toBe("");
+      });
+    });
+
+    describe("with a focus the config doesn't have", () => {
+      test("shows All", async () => {
+        expect((await stateOf("?focus=hobbies")).focus.current).toBe("");
+      });
+    });
+  });
+
+  describe("the live connection", () => {
+    let sent: { type: string; focus?: { current: string } }[];
+    let topics: Set<string>;
+    let ws: ServerWebSocket<Viewer>;
+    let socket: ReturnType<typeof stateSocket>;
+
+    beforeEach(() => {
+      sent = [];
+      topics = new Set();
+      socket = stateSocket(deps);
+      ws = {
+        data: socket.viewer(new URL("http://x/ws?token=t&focus=work")),
+        send: (m: string) => void sent.push(JSON.parse(m)),
+        subscribe: (t: string) => void topics.add(t),
+        unsubscribe: (t: string) => void topics.delete(t),
+      } as unknown as ServerWebSocket<Viewer>;
+      socket.open(ws);
+    });
+
+    test("sends the focus asked for as it connects", () => {
+      expect(sent[0]!.focus!.current).toBe("work");
+    });
+
+    test("listens for the read clock and its focus's state", () => {
+      expect([...topics]).toEqual(["state", "view:work"]);
+    });
+
+    describe("when the page switches focus", () => {
+      beforeEach(() => {
+        socket.message(ws, JSON.stringify({ type: "focus", focus: "side" }));
+      });
+
+      test("sends the new focus's state", () => {
+        expect(sent.at(-1)!.focus!.current).toBe("side");
+      });
+
+      test("moves it to the new focus's topic", () => {
+        expect([...topics]).toEqual(["state", "view:side"]);
+      });
+    });
+
+    describe("when a message isn't JSON", () => {
+      test("ignores it", () => {
+        socket.message(ws, "{nope");
+        expect(sent).toHaveLength(1);
+      });
+    });
+
+    describe("when the state changes", () => {
+      let published: [string, { focus: { current: string } }][];
+      beforeEach(() => {
+        published = [];
+        socket.publish({ publish: (t, d) => void published.push([t, JSON.parse(d)]), subscriberCount: (t) => (t === "view:work" || t === "view:" ? 1 : 0) });
+      });
+
+      test("sends each focus a page is on its own state", () => {
+        expect(published.map(([t, m]) => [t, m.focus.current])).toEqual([["view:", ""], ["view:work", "work"]]);
+      });
+    });
   });
 });

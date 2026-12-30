@@ -169,6 +169,30 @@ header {
 .counter.hot::before { animation: pulse 1.8s ease-in-out infinite; }
 .counter.active { color: var(--ink); background: var(--card-2); border-color: color-mix(in oklab, var(--sc) 65%, transparent); box-shadow: var(--shadow-low); }
 
+/* The focus switcher (config "focus"): All, then each focus, then how much the one shown leaves out. Only there when
+   focuses are configured, and then it has a place of its own in every layout, after where you can go. */
+.focus {
+  grid-area: focus; justify-self: start; margin-right: 12px; display: flex; align-items: center; gap: 2px; padding: 3px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2);
+}
+.focus button {
+  position: relative; min-height: 30px; padding: 0 10px; border: 0; border-radius: 7px; background: none;
+  color: var(--ink-2); font-size: 12.5px; font-weight: 550; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s;
+}
+.focus button::before { content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max(100%, var(--tap)); height: max(100%, var(--tap)); }
+.focus button.on { color: var(--ink); background: var(--card-2); box-shadow: 0 0 0 1px var(--line-2), var(--shadow-low); }
+.focus .focus-hidden { margin-left: 3px; padding: 0 8px 0 9px; border-left: 1px solid var(--line); border-radius: 0 7px 7px 0; color: var(--ink-3); font-size: 11.5px; font-weight: 500; }
+.focus .focus-hidden b { font: 600 11.5px var(--mono); color: var(--ink-2); }
+.focus-hidden .short, header:not([data-fit="full"]) .focus-hidden .long { display: none; }
+header:not([data-fit="full"]) .focus-hidden .short { display: inline; }
+header:has(> .focus:not([hidden])) { grid-template: "brand nav focus counters conn" auto / auto auto auto 1fr auto; }
+header[data-fit="rows"]:has(> .focus:not([hidden])) { grid-template: "brand nav focus conn" auto "counters counters counters counters" auto / auto auto 1fr auto; }
+header[data-fit="stack"]:has(> .focus:not([hidden])) { grid-template: "brand conn" auto "nav nav" auto "focus focus" auto "counters counters" auto / minmax(0, 1fr) auto; }
+header[data-fit="stack"] .focus { max-width: 100%; margin: 6px 0 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+@media (hover: hover) {
+  .focus button:not(.on):hover { color: var(--ink); }
+}
+
 .conn { grid-area: conn; justify-self: end; margin-left: 14px; display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
 .refresh, .update {
   display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px;

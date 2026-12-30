@@ -49,6 +49,7 @@ The same list runs live on a tablet next to your keyboard, with [`work serve`](#
 - [Whose move is a review?](#whose-move-is-a-review)
 - [The dashboard: `work serve`](#the-dashboard-work-serve)
 - [Factories: a feature, laid out](#factories-a-feature-laid-out)
+- [Focus: work and side projects apart](#focus-work-and-side-projects-apart)
 - [Handing work to an agent](#handing-work-to-an-agent)
 - [Adapters](#adapters)
 - [Claude Code hook](#claude-code-hook-optional)
@@ -103,7 +104,9 @@ work go <...> --session | -s    find or start an agent session for it, with its 
      --trust-pr                 launch even though the PR changes Claude Code config
      --new                      start a fresh session even if one is already running for the item
 work status --json [--refresh]  the full snapshot, for other tools and agents
+     --focus F                  next, board and status: only what focus F claims (see Focus below)
 work serve [--host H] [--port P] live dashboard for a tablet or phone
+     --focus F                  the focus a page opens on until it picks one
 work serve stop [--port P]      stop a running work serve, even one whose terminal is closed
 work serve restart [--port P]   restart one in place: same arguments, port and pairing
 work update                     update this install to the latest version
@@ -280,6 +283,27 @@ On a phone, a factory becomes a board: a column per wave, each card saying whose
 
 How every view works is in the [dashboard guide](docs/DASHBOARD.md#factories). How to configure one is in [Adapters](docs/ADAPTERS.md#factories).
 
+## Focus: work and side projects apart
+
+Work and side projects all land on one page until you name **focuses**. Each one claims part of the work:
+
+```json
+"focus": {
+  "work":     { "repos": ["acme/*", "shop", "billing"], "tickets": true },
+  "side":     ["hobbit/*", "garden-shed"],
+  "personal": { "noRepo": true }
+}
+```
+
+- **A list** is repo matchers. `owner/*` or `owner/name` matches a code-host repo, and a bare name matches a local repo (a `worktrees.repos` key). `*` works anywhere within a name.
+- **The object form** takes `repos`, plus `noRepo: true` to claim what is tied to no repo at all (an agent in a notes folder, say), and `tickets: true` to claim a ticket with no PR or worktree yet.
+- **Something shows in a focus when any repo it's tied to matches.** A PR goes by its repo, a worktree by its local repo, and an item by all of its PRs, worktrees and agents. An agent goes by the repo its folder is in (a worktree, or the repo's own checkout) and by its item's repos. A need goes by its PR, its agent or its item.
+- **A ticket nobody has started** has no repo to go by, so it shows only in a focus that says `tickets: true`. Once it has a PR or a worktree, its repo decides.
+- **A factory** shows where its tickets' repos match, or where it says: `"focus": "work"` (or a list) on the factory wins. A factory with no PR or worktree yet counts as tickets.
+- **Matching nothing** hides something from every focus but **All**. Each focus says how much it hides, so nothing goes quietly.
+
+On the dashboard, a switcher beside the counters goes between **All** and each focus, in config order. It only appears once `focus` is set. The counters, lists, factories and the tab's title all follow the focus. The choice is kept on the device and in the address (`?focus=side`), so a bookmark opens on it. In the terminal, `work next --focus side` lists that focus only, numbered as the whole list is, so `work go <n>` still opens the item you saw.
+
 ## Handing work to an agent
 
 `work go <n> --session` first looks for an agent already working on that item and goes to it. Otherwise it starts one with the **playbook** for that kind of need. With no extra config it starts `claude "<prompt>"` in the repo's main checkout and checks nothing out, so your git state is never touched.
@@ -372,6 +396,7 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 | `worktrees` / `codeHost` / `tickets` / `sessions` / `history` | `git` / `github` / `none` / `none` / `claude-transcripts` | adapter per port, see [Adapters](docs/ADAPTERS.md) |
 | `history.maxAgeDays` | `60` | how far back a factory ticket's past sessions go, see [History](docs/ADAPTERS.md#history-past-agent-sessions) |
 | `features` | `[]` | factories, see [Factories](docs/ADAPTERS.md#factories) |
+| `focus` | none | named slices of the work, such as work and side projects, see [Focus](#focus-work-and-side-projects-apart) |
 | `sessions.apps` | every app (`["conductor"]`) | desktop apps whose agents open in the app, see [Session apps](docs/ADAPTERS.md#session-apps) |
 | `tools` | `{}` | other local web apps, see [Tools](docs/ADAPTERS.md#tools-other-local-apps-one-tap-away) |
 | `playbooks` / `agent` / `checkout` | built-in prompts / `claude {prompt}` / `none` | `work go --session`, see the [agents guide](docs/AGENTS.md) |
@@ -384,6 +409,7 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 - `host`: `"tailscale-https"` (recommended) is your tailnet over HTTPS via `tailscale serve`; `"tailscale"` is plain http on the Tailscale IP; the default `"127.0.0.1"` is this computer only.
 - `quietAfterMinutes`: how long an agent goes without activity before it folds into the dashboard's Quiet row.
 - `orbit`: `true` puts the Orbit chart beside God's-eye on a factory's page. It's an Easter egg, so it's off by default.
+- `focus`: the focus a page opens on until that device picks one. `work serve --focus` overrides it. Default: All.
 
 **Environment:**
 

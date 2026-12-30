@@ -1,3 +1,4 @@
+import type { ServerWebSocket } from "bun";
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -87,6 +88,8 @@ export interface ServeDeps {
   quietAfterMinutes?: number;
   /** Whether a factory's page offers the Orbit chart (config serve.orbit). */
   orbit?: boolean;
+  /** The focuses (config "focus"), in config order, the one a page opens on, and the snapshot as one shows it. Absent: no switcher. */
+  focus?: { names: string[]; default?: string; view(snap: Snapshot, name: string): Snapshot };
   webDir: string;
   assetsDir: string;
   /** The page's files as read when the server started (see loadStatic), so page and API are always the same version. */
@@ -168,14 +171,44 @@ export function groupAgents(sessions: Session[], now = Date.now(), quietAfterMin
   };
 }
 
-/** What the dashboard renders: the snapshot plus what this server can do. */
-export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "clock" | "restart" | "updateNow" | "whatsNew" | "boot" | "tools" | "quietAfterMinutes" | "orbit">) {
+/** The focus that is every focus: the whole snapshot, unfiltered. */
+export const ALL = "";
+
+/**
+ * The focus a page is shown: the one it asked for, "" being All; when it hasn't asked, the server's default. A name the
+ * config doesn't have (renamed since the link was made) is All.
+ */
+export function shownFocus(deps: Pick<ServeDeps, "focus">, asked: string | null | undefined): string {
+  const names = deps.focus?.names ?? [];
+  const wanted = asked ?? deps.focus?.default ?? ALL;
+  return names.includes(wanted) ? wanted : ALL;
+}
+
+/**
+ * How many of each thing the dashboard lists: the moves under Needs you (agents have their own list, and stale work
+ * isn't shown), the agents, your PRs and the factories. app.js lists them by the same rules.
+ */
+function listed(snap: Snapshot, agents: AgentGroups) {
+  return {
+    needs: snap.needs.filter((n) => n.kind !== "agent" && n.kind !== "stale").length,
+    agents: agents.waiting.length + agents.active.length + agents.quiet.length,
+    prs: snap.myPrs.length,
+    factories: snap.features.length,
+  };
+}
+
+/** What the dashboard renders: the snapshot, as the focus asked for shows it, plus what this server can do. */
+export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sessions" | "update" | "mergePr" | "rerunCi" | "retargetPr" | "refreshNow" | "clock" | "restart" | "updateNow" | "whatsNew" | "boot" | "tools" | "quietAfterMinutes" | "orbit" | "focus">, asked?: string | null) {
   const a = deps.sessions.adapter;
-  const snapshot = deps.snapshot();
+  const whole = deps.snapshot();
+  const focus = shownFocus(deps, asked);
+  const snapshot = focus !== ALL && deps.focus ? deps.focus.view(whole, focus) : whole;
   const quietAfterMinutes = deps.quietAfterMinutes ?? QUIET_AFTER_MINUTES;
+  const agents = groupAgents(snapshot.sessions, Date.now(), quietAfterMinutes);
   return {
     snapshot,
-    agents: groupAgents(snapshot.sessions, Date.now(), quietAfterMinutes),
+    agents,
+    focus: deps.focus ? { names: deps.focus.names, current: focus, ...hiddenBy(whole, snapshot, agents, quietAfterMinutes) } : null,
     quietAfterMinutes,
     orbit: deps.orbit ?? false,
     playbookKinds: deps.playbookKinds,
@@ -185,6 +218,69 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
     boot: deps.boot ?? "",
     tools: deps.tools?.list() ?? [],
     clock: deps.clock?.() ?? null,
+  };
+}
+
+/**
+ * What a focus leaves out, so the page can say so rather than let it vanish: how many of each kind, and the factories by
+ * name, so a link to one says where it went. All leaves out nothing.
+ */
+function hiddenBy(whole: Snapshot, shown: Snapshot, shownAgents: AgentGroups, quietAfterMinutes: number) {
+  if (whole === shown) return { hidden: { needs: 0, agents: 0, prs: 0, factories: 0 }, hiddenFactories: [] };
+  const all = listed(whole, groupAgents(whole.sessions, Date.now(), quietAfterMinutes));
+  const left = listed(shown, shownAgents);
+  const kept = new Set(shown.features.map((f) => f.name));
+  return {
+    hidden: { needs: all.needs - left.needs, agents: all.agents - left.agents, prs: all.prs - left.prs, factories: all.factories - left.factories },
+    hiddenFactories: whole.features.filter((f) => !kept.has(f.name)).map((f) => f.name),
+  };
+}
+
+/** What a dashboard's connection keeps: the focus it's shown (ALL for every focus). */
+export interface Viewer {
+  focus: string;
+}
+
+type StateDeps = Parameters<typeof state>[0];
+const viewTopic = (focus: string) => `view:${focus}`;
+const stateMessage = (deps: StateDeps, focus: string) => JSON.stringify({ type: "state", ...state(deps, focus) });
+
+/** A page asking to be shown another focus. */
+const isFocusMessage = (msg: unknown): msg is { type: "focus"; focus: string } =>
+  typeof msg === "object" && msg !== null && "type" in msg && msg.type === "focus" && "focus" in msg && typeof msg.focus === "string";
+
+/**
+ * A dashboard's live connection. Every page is on "state", for the read clock; and on its focus's own topic, for the
+ * state as that focus shows it. A page asks for its focus as it connects (?focus=, "" for All) and switches with a
+ * { type: "focus", focus } message. The snapshot is read once, whatever the focuses: each is a filter of it.
+ */
+export function stateSocket(deps: StateDeps) {
+  return {
+    viewer: (url: URL): Viewer => ({ focus: shownFocus(deps, url.searchParams.get("focus")) }),
+    open(ws: ServerWebSocket<Viewer>) {
+      ws.subscribe("state");
+      ws.subscribe(viewTopic(ws.data.focus));
+      ws.send(stateMessage(deps, ws.data.focus));
+    },
+    message(ws: ServerWebSocket<Viewer>, raw: string | Buffer) {
+      let msg: unknown;
+      try {
+        msg = JSON.parse(String(raw));
+      } catch {
+        return;
+      }
+      if (!isFocusMessage(msg)) return;
+      ws.unsubscribe(viewTopic(ws.data.focus));
+      ws.data.focus = shownFocus(deps, msg.focus);
+      ws.subscribe(viewTopic(ws.data.focus));
+      ws.send(stateMessage(deps, ws.data.focus));
+    },
+    /** Sends each focus that a page is on its state now. */
+    publish(server: { publish(topic: string, data: string): unknown; subscriberCount(topic: string): number }) {
+      for (const focus of [ALL, ...(deps.focus?.names ?? [])]) {
+        if (server.subscriberCount(viewTopic(focus))) server.publish(viewTopic(focus), stateMessage(deps, focus));
+      }
+    },
   };
 }
 
@@ -223,7 +319,7 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
     switch (route) {
       case "GET /api/state":
         deps.looked?.();
-        return json(state(deps));
+        return json(state(deps, url.searchParams.get("focus")));
 
       // Reads every source now, or with { feature }, just that feature (one the config names). A feature whose
       // source failed is a 502 with its error. Every source is read when Refresh is pressed, so GitHub is asked for a

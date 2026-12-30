@@ -214,6 +214,7 @@ A **factory** is a feature whose tickets whosemove lays out in waves, showing wh
 
 - **Shared settings.** A factory on the same adapter as the `tickets` port uses that port's `baseUrl`, `envFile` and `env`.
 - **When it's read.** `work serve` reads each factory every `refreshSeconds` (default 300, at least 30) while a dashboard is open. `work status --json` reads them too, but `work next` and `work board` don't.
+- **`focus`** optionally names the [focus](../README.md#focus-work-and-side-projects-apart) it shows in, or a list of them, whatever its tickets' repos say.
 - **`stations`** optionally lists the steps its tickets pass through, in order. Without it, a factory uses the three whosemove can see for itself:
 
 ```json

@@ -13,7 +13,7 @@ const hashToken = new URLSearchParams(location.hash.slice(1)).get("token");
 if (hashToken) {
   localStorage.setItem("work-token", hashToken);
   const rest = location.hash.slice(1).split("&").filter((p) => !p.startsWith("token=")).join("&");
-  history.replaceState(null, "", location.pathname + (rest ? `#${rest}` : ""));
+  history.replaceState(null, "", location.pathname + location.search + (rest ? `#${rest}` : ""));
 }
 const token = localStorage.getItem("work-token");
 
@@ -43,7 +43,8 @@ const factoryHash = (name, ticket) => `#factory${name ? `=${encodeURIComponent(n
 let route = readRoute();
 const factories = () => state?.snapshot.features ?? [];
 // Factory mode needs a factory: with none configured the address is ignored and the page is Your moves.
-const inFactory = () => route.factory !== null && factories().length > 0;
+// A factory the focus hides still opens, to say where it went.
+const inFactory = () => route.factory !== null && (factories().length > 0 || !!state?.focus?.hiddenFactories.length);
 
 // The server's reply and its HTTP status, for a caller that treats one kind of failure differently.
 async function request(path, body) {
@@ -827,7 +828,7 @@ async function readFactory(name) {
 
 function renderMode() {
   const n = factories().length;
-  $("mode").hidden = !n;
+  $("mode").hidden = !n && !inFactory(); // on a factory the focus hides, Your moves is still the way back
   $("mode-count").textContent = String(n);
   // With a tool on show neither view is: the tool's own tab is the one lit.
   const moves = !toolView && !inFactory();
@@ -952,9 +953,12 @@ function factoryRow(f) {
   return row;
 }
 
+// A focus can hide factories: the overview counts them, with a way back to All.
 function factoryOverview(fs) {
   const head = el("div", "fov-head");
-  head.append(el("b", null, "Factories"), el("span", null, `${fs.length} configured`));
+  const elsewhere = state.focus?.hiddenFactories.length ?? 0;
+  head.append(el("b", null, "Factories"), el("span", null, elsewhere ? `${fs.length} shown · ${elsewhere} in other focuses` : `${fs.length} configured`));
+  if (elsewhere) head.append(showAllButton());
   return [head, ...fs.map(factoryRow)];
 }
 
@@ -1027,6 +1031,11 @@ function factoryPage(name, f) {
     status.setAttribute("role", "status");
     bar.append(status);
   }
+  if (!f && state.focus?.hiddenFactories.includes(name)) {
+    const note = el("div", "empty", `“${name}” is in another focus. `);
+    note.append(showAllButton());
+    return [bar, note];
+  }
   if (!f) return [bar, el("div", "empty", `No factory called “${name}” is configured.`)];
   const parts = [bar];
   if (readErrors.has(name)) parts.push(el("div", "ferror", readErrors.get(name)));
@@ -1092,6 +1101,7 @@ function render() {
   renderUpdate(state.update);
   renderWhatsNew(state.whatsNew);
   renderTools();
+  renderFocus();
   showReadAt(snap.generatedAt);
   $("refresh").hidden = !state.can?.refresh;
   renderRefresh();
@@ -1100,7 +1110,8 @@ function render() {
   if (openSession) updateInboxHeader();
   window.jumpTo?.refresh();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
-  document.title = waiting ? `(${waiting}) whosemove` : "whosemove";
+  const name = state.focus?.current ? `whosemove · ${state.focus.current}` : "whosemove";
+  document.title = waiting ? `(${waiting}) ${name}` : name;
 }
 
 function showReadAt(iso) {
@@ -1467,6 +1478,83 @@ $("reply").onsubmit = (e) => {
   input.value = "";
 };
 
+// ── focus (config "focus"): All, or one named slice of the work, such as work or side projects. The server sends the
+// state as the chosen focus shows it, so the counters, lists and title all follow. The choice is kept on this device and
+// in the address (?focus=, beside the #route), so a bookmark or a shared link opens on it. "" is All; never chosen, the
+// server's default (work serve --focus) applies.
+const FOCUS_KEY = "work-focus";
+const ALL = ""; // the focus that is every focus: no filter
+let focusWish = new URLSearchParams(location.search).get("focus");
+if (focusWish !== null) saveFocus(focusWish);
+else {
+  try { focusWish = localStorage.getItem(FOCUS_KEY); } catch {}
+  if (focusWish !== null) showFocusInAddress(focusWish); // chosen on an earlier visit: still a choice, so shared too
+}
+
+function saveFocus(name) {
+  try { localStorage.setItem(FOCUS_KEY, name); } catch {}
+}
+
+// The focus asked for, as a query parameter after `sep`; nothing when it was never chosen.
+const focusQuery = (sep) => (focusWish === null ? "" : `${sep}focus=${encodeURIComponent(focusWish)}`);
+
+// The address says the focus chosen, so copying it shares the view. Only a choice writes it: a device that never chose
+// keeps following the server's default. Replaced, not pushed: Back goes between places.
+function showFocusInAddress(name) {
+  const q = new URLSearchParams(location.search);
+  if (name) q.set("focus", name);
+  else q.delete("focus");
+  const search = q.toString() ? `?${q}` : "";
+  if (search !== location.search) history.replaceState(history.state, "", location.pathname + search + location.hash);
+}
+
+// For something a focus hides: a tap shows All.
+function showAllButton() {
+  const all = el("button", "clear-filter", "Show All");
+  all.onclick = () => chooseFocus(ALL);
+  return all;
+}
+
+async function chooseFocus(name) {
+  focusWish = name;
+  saveFocus(name);
+  showFocusInAddress(name);
+  if (socket?.readyState === WebSocket.OPEN) return socket.send(JSON.stringify({ type: "focus", focus: name }));
+  const s = await api(`/api/state${focusQuery("?")}`);
+  if (!s.snapshot) return;
+  receiveState(s);
+  readOpened();
+  render();
+}
+
+const HIDDEN_KINDS = [["needs", "move", "moves"], ["agents", "agent", "agents"], ["prs", "PR", "PRs"], ["factories", "factory", "factories"]];
+
+// The switcher, then how much the focus leaves out: a tap on that shows All, so nothing is out of reach.
+function renderFocus() {
+  const f = state.focus;
+  const bar = $("focus");
+  bar.hidden = !f;
+  if (!f) return;
+  const choice = (name, label) => {
+    const on = f.current === name;
+    const b = el("button", on ? "on" : null, label);
+    b.setAttribute("aria-pressed", String(on));
+    b.onclick = () => !on && chooseFocus(name);
+    return b;
+  };
+  const parts = [choice(ALL, "All"), ...f.names.map((n) => choice(n, n))];
+  const hidden = HIDDEN_KINDS.filter(([k]) => f.hidden[k] > 0);
+  const total = hidden.reduce((sum, [k]) => sum + f.hidden[k], 0);
+  if (f.current !== ALL && total) {
+    const hint = el("button", "focus-hidden");
+    hint.append(el("b", null, String(total)), el("span", "long", " hidden in other focuses"), el("span", "short", " hidden"));
+    hint.title = `${hidden.map(([k, one, many]) => `${f.hidden[k]} ${f.hidden[k] === 1 ? one : many}`).join(", ")} in other focuses: tap for All`;
+    hint.onclick = () => chooseFocus(ALL);
+    parts.push(hint);
+  }
+  bar.replaceChildren(...parts);
+}
+
 // ── live connection
 function showPair() {
   $("pair").hidden = false;
@@ -1474,10 +1562,11 @@ function showPair() {
 
 let backoff = 500;
 let boot = null; // which start of the server this page came from
+let socket = null; // the live connection, which a focus switch is sent down
 let placed = false; // the place the page opened on is in Recent
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
+  const ws = (socket = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}${focusQuery("&")}`));
   ws.onopen = () => {
     backoff = 500;
     $("dot").classList.add("on");
@@ -1576,7 +1665,7 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", showTheme
 showTheme();
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && (receiveState(s), render()));
+  if (!document.hidden && state) api(`/api/state${focusQuery("?")}`).then((s) => s.snapshot && (receiveState(s), render()));
 });
 
 // ── keep the screen on while the dashboard is open (needs HTTPS: work serve --host tailscale-https).
