@@ -14,15 +14,24 @@ const GROUPS: [name: string, first: number, last: number][] = [
   ["Lighting", 3, 8], ["Customs hall", 4, 8], ["Signage", 5, 8], ["Pilot station", 6, 12], ["Sea trials", 9, 14], ["Handover", 13, 19],
 ];
 
-const key = (n: number) => `HBR-${100 + n}`;
+/** What a made-up factory is built from: how many tickets each wave has, and each group with the waves it has tickets in. */
+export interface FactoryShape {
+  name: string;
+  /** The project its keys are in: HBR gives HBR-101, HBR-102 and so on. */
+  project: string;
+  perWave: number[];
+  groups: [name: string, first: number, last: number][];
+}
 
-function build(): FeatureGraph {
+/** A factory of that shape: each wave's tickets go round its groups, and each waits on one in the wave before. */
+export function buildFactory({ name, project, perWave, groups: all }: FactoryShape): FeatureGraph {
+  const key = (n: number) => `${project}-${100 + n}`;
   const tickets: FeatureTicket[] = [];
   const links: FeatureGraph["links"] = [];
   let before: string[] = [];
-  PER_WAVE.forEach((count, at) => {
+  perWave.forEach((count, at) => {
     const wave = at + 1;
-    const groups = GROUPS.filter(([, first, last]) => first <= wave && wave <= last);
+    const groups = all.filter(([, first, last]) => first <= wave && wave <= last);
     const here = Array.from({ length: count }, (_, i) => {
       const k = key(tickets.length + 1);
       const group = groups[i % groups.length]![0];
@@ -36,7 +45,7 @@ function build(): FeatureGraph {
     });
     before = here;
   });
-  return { name: BIG, tickets, links };
+  return { name, tickets, links };
 }
 
-export const BIG_GRAPH = build();
+export const BIG_GRAPH = buildFactory({ name: BIG, project: "HBR", perWave: PER_WAVE, groups: GROUPS });

@@ -3,7 +3,7 @@
 // address); it draws once, then changes only what a live update changed, so the camera and the selection stay put.
 // Orbit (web/orbit.js) is a second picture of the same factory, with the same selection, tiles, line and ticket view.
 // All data is inserted with textContent: titles and reasons come from other people's tickets.
-import { detailAt, frame, insideAt, keyPad, labelAt, layout, pinchRange, startScale, walk, ZOOM } from "./factory-layout.js";
+import { detailAt, frame, insideAt, keyPad, labelAt, layout, pinchRange, spreadColumn, startScale, walk, ZOOM } from "./factory-layout.js";
 import { createNavigator, mark, wirePan } from "./navigator.js";
 import { createOrbit } from "./orbit.js";
 import { wirePinch } from "./pinch.js";
@@ -308,22 +308,36 @@ function stageHeight(asked) {
   return stage.clientHeight;
 }
 
+/**
+ * Sets the waves `column` apart: a stage wider than the picture at its start zoom has them spread to fill it, so
+ * the cards stay the size the height allows. The same at every zoom from there, so zooming never moves a card.
+ */
+function spread(column) {
+  if (column === S.laid.size.column) return;
+  S.column = column;
+  drawPicture();
+  applyLight();
+}
+
 /** The stage's size as the camera's sums want it. */
 const stageSize = () => ({ width: S.stage.clientWidth, height: S.stage.clientHeight });
 
 function fit() {
-  const { stage, laid } = S;
+  const { stage } = S;
   const width = stage.clientWidth;
-  if (!width || !laid || inOrbit()) return; // the orbit chart fits itself
+  if (!width || !S.laid || inOrbit()) return; // the orbit chart fits itself
   // Turned or resized: start again from the start. The width with its border, so only a real resize counts.
   if (S.fitWidth !== stage.offsetWidth) S.zoom = null;
   S.fitWidth = stage.offsetWidth;
-  const height = stageHeight(Math.round(laid.height * startScale({ width, height: Infinity }, laid, S.titles, S.insisted).start));
-  const { start, titles } = startScale({ width, height }, laid, S.titles, S.insisted);
+  const { natural } = S.laid;
+  const height = stageHeight(Math.round(natural.height * startScale({ width, height: Infinity }, natural, S.titles, S.insisted).start));
+  const { start, titles } = startScale({ width, height }, natural, S.titles, S.insisted);
   if (titles !== S.asTitles) {
     S.asTitles = titles;
     drawCards();
   }
+  spread(spreadColumn(width, S.laid, start));
+  const { laid } = S;
   const box = !S.zoom && S.region ? frame(laid, members(S.region).map((c) => c.key)) : null;
   let scale = S.zoom ?? start;
   let pad = 0;
@@ -349,7 +363,7 @@ function pictureAt(x, y) {
 
 /** Zooms to `scale`, keeping the picture's point `at` under the screen's point (x, y). */
 function zoomAt(scale, x, y, at) {
-  const { min, max } = pinchRange(stageSize(), S.laid, S.titles, S.insisted);
+  const { min, max } = pinchRange(stageSize(), S.laid.natural, S.titles, S.insisted);
   const to = clamp(scale, min, max);
   S.zoom = to;
   applyScale(to, S.region && S.stage.clientWidth >= 900 ? PANEL : 0);
@@ -1008,7 +1022,7 @@ function mount(container, name) {
   S = {
     container, name, head, back, crumb, reading, toolbar, find, findCount, cardsSwitch, pictureSwitch, orbit, notes, hud, plate, stage, sizer, world, decor, svg, edgeLayer, nav, panel, dock, line, lineHead, bays, legend, ticketView,
     main: [hud, plate, line, legend], resizing,
-    nodes: new Map(), edges: new Map(), titles: readTitles(), asTitles: readTitles(), folded: readFolded(), insisted: false, picture: readPicture(), sel: null, hover: null, region: null, ticket: null, scale: 1, zoom: null, fitWidth: 0, laid: null, drawn: "", camera: null,
+    nodes: new Map(), edges: new Map(), titles: readTitles(), asTitles: readTitles(), folded: readFolded(), insisted: false, picture: readPicture(), sel: null, hover: null, region: null, ticket: null, scale: 1, zoom: null, fitWidth: 0, laid: null, column: undefined, drawn: "", camera: null,
   };
   resizing.observe(stage);
   wirePan(stage);
@@ -1020,7 +1034,7 @@ function mount(container, name) {
 
 function drawPicture() {
   if (inOrbit()) return S.orbit.draw(S.view, { heavy: S.heavy, region: S.region, labels: S.host.labels, titles: S.titles, who, url: safeUrl });
-  S.laid = layout(S.view); // one card size at every zoom, so zooming never moves a card
+  S.laid = layout(S.view, { column: S.column }); // one card size at every zoom, so zooming never moves a card
   drawDecor();
   drawNodes();
   drawEdges();

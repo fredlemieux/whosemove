@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { buildFeature } from "../src/features";
 import type { FeatureGraph, FeatureTicket, FeatureView } from "../src/types";
 import { BIG_GRAPH, BIG_WAVES } from "./fixtures/big-factory";
-import { CARD_SIZE, detailAt, frame, groupsOf, insideAt, keyPad, labelAt, type Laid, layout, pinchRange, startScale, walk, ZOOM } from "../web/factory-layout.js";
+import { DEEP_GRAPH } from "./fixtures/deep-factory";
+import { CARD_SIZE, detailAt, frame, groupsOf, insideAt, keyPad, labelAt, type Laid, layout, pinchRange, spreadColumn, startScale, walk, ZOOM } from "../web/factory-layout.js";
 
 const ticket = (key: string, over: Partial<FeatureTicket> = {}): FeatureTicket => ({
   key, title: `Ticket ${key}`, status: "To Do", statusCategory: "new", url: `https://tracker.test/browse/${key}`, ...over,
@@ -565,6 +566,164 @@ describe("the god's-eye camera", () => {
 
     test("is as tall as the card, far out, where the card is smaller than that", () => {
       expect(onScreen(0.25)).toBeCloseTo(CARD_SIZE.height * 0.25, 5);
+    });
+  });
+});
+
+describe("the god's-eye layout with its waves spread apart", () => {
+  const WIDE = 300;
+  let own: Laid;
+  /** The points along a link's path: its curves sampled, and its straight runs' ends. */
+  const along = (d: string) => {
+    const points: { x: number; y: number }[] = [];
+    let at = { x: 0, y: 0 };
+    for (const [, command, rest] of d.matchAll(/([MCH])([^MCH]*)/g)) {
+      const n = rest!.match(/-?\d+(\.\d+)?/g)!.map(Number);
+      if (command === "C") {
+        const [x1, y1, x2, y2, x, y] = n as [number, number, number, number, number, number];
+        for (let i = 1; i < 24; i++) {
+          const t = i / 24;
+          const u = 1 - t;
+          points.push({
+            x: u * u * u * at.x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x,
+            y: u * u * u * at.y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y,
+          });
+        }
+        at = { x, y };
+      } else {
+        at = command === "H" ? { x: n[0]!, y: at.y } : { x: n[0]!, y: n[1]! };
+      }
+    }
+    return points;
+  };
+  /** The links that pass behind a card that is neither of their ends. */
+  const behindACard = (of: Laid) =>
+    of.edges.filter((e) => !e.critical).filter((e) => {
+      const others = Object.entries(of.nodes).filter(([key]) => key !== e.from && key !== e.to).map(([, box]) => box);
+      return along(e.d).some((p) => others.some((b) => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h));
+    });
+
+  beforeEach(() => {
+    view = buildFeature(DEEP_GRAPH, [], []);
+    own = layout(view);
+    laid = layout(view, { column: WIDE });
+  });
+
+  test("puts each wave that far from the one before", () => {
+    expect(laid.columns.slice(1).map((c, i) => c.x - laid.columns[i]!.x)).toEqual(laid.columns.slice(1).map(() => WIDE));
+  });
+
+  test("keeps every card its own width", () => {
+    expect(Object.values(laid.nodes).filter((n) => !n.outside).every((n) => n.w === CARD_SIZE.width)).toBe(true);
+  });
+
+  test("keeps every card its own height", () => {
+    expect(Object.values(laid.nodes).every((n) => n.h === CARD_SIZE.height)).toBe(true);
+  });
+
+  test("is no taller than at its own spacing", () => {
+    expect(laid.height).toBe(own.height);
+  });
+
+  test("is wider by what the waves moved apart", () => {
+    expect(laid.width - own.width).toBe((laid.columns.length - 1) * (WIDE - CARD_SIZE.column));
+  });
+
+  test("still says how wide it is at its own spacing", () => {
+    expect(laid.natural).toEqual({ width: own.width, height: own.height });
+  });
+
+  test("keeps every card at the height it had", () => {
+    expect(Object.fromEntries(Object.entries(laid.nodes).map(([k, n]) => [k, n.y]))).toEqual(Object.fromEntries(Object.entries(own.nodes).map(([k, n]) => [k, n.y])));
+  });
+
+  test("starts every link at its blocker's right edge", () => {
+    expect(laid.edges.every((e) => ends(e.d).start.x === laid.nodes[e.from]!.x + laid.nodes[e.from]!.w)).toBe(true);
+  });
+
+  test("ends every link at its blocked ticket's left edge", () => {
+    expect(laid.edges.every((e) => ends(e.d).end.x === laid.nodes[e.to]!.x)).toBe(true);
+  });
+
+  test("runs no link behind a card", () => {
+    expect(behindACard(laid).map((e) => `${e.from}>${e.to}`)).toEqual([]);
+  });
+
+  test("ends every lane that reaches the last wave at the picture's side", () => {
+    const last = laid.columns.at(-1)!.x;
+    const reaching = laid.lanes.filter((l) => l.x + l.width > last);
+    expect(reaching.map((l) => l.x + l.width)).toEqual(reaching.map(() => laid.width - 6));
+  });
+
+  describe("by a spacing that isn't a whole number", () => {
+    beforeEach(() => {
+      laid = layout(view, { column: 300.4 });
+    });
+
+    test("puts every wave on a whole pixel", () => {
+      expect(laid.columns.every((c) => Number.isInteger(c.x))).toBe(true);
+    });
+
+    test("is a whole number of pixels wide", () => {
+      expect(Number.isInteger(laid.width)).toBe(true);
+    });
+  });
+});
+
+describe("how far apart a stage spreads a picture's waves", () => {
+  const SCALE = 0.25;
+  /** How wide the picture comes out on screen, laid out as the stage asks. */
+  const onScreen = (stageWidth: number) => layout(view, { column: spreadColumn(stageWidth, laid, SCALE) }).width * SCALE;
+
+  beforeEach(() => {
+    view = buildFeature(DEEP_GRAPH, [], []);
+    laid = layout(view);
+  });
+
+  describe("on a stage wider than the picture", () => {
+    test("makes the picture as wide as the stage", () => {
+      expect(onScreen(1474)).toBe(1474);
+    });
+
+    test("makes the picture no wider than a stage it can't match to the pixel", () => {
+      expect(1475 - onScreen(1475)).toBeGreaterThanOrEqual(0);
+    });
+
+    test("comes within a pixel of a stage it can't match", () => {
+      expect(1475 - onScreen(1475)).toBeLessThan(1);
+    });
+
+    test("gives the same answer for a picture already spread", () => {
+      expect(spreadColumn(1474, layout(view, { column: 300 }), SCALE)).toBe(spreadColumn(1474, laid, SCALE));
+    });
+  });
+
+  describe("on a stage exactly as wide as the picture", () => {
+    test("leaves the waves at their own spacing", () => {
+      expect(spreadColumn(laid.width * SCALE, laid, SCALE)).toBe(CARD_SIZE.column);
+    });
+  });
+
+  describe("on a stage narrower than the picture", () => {
+    test("leaves the waves at their own spacing", () => {
+      expect(spreadColumn(600, laid, SCALE)).toBe(CARD_SIZE.column);
+    });
+  });
+
+  describe("on a stage many times wider than the picture", () => {
+    test("moves the waves no further apart than twice their own spacing", () => {
+      expect(spreadColumn(20_000, laid, SCALE)).toBe(CARD_SIZE.column * 2);
+    });
+  });
+
+  describe("for a factory with a single wave", () => {
+    beforeEach(() => {
+      view = buildFeature({ name: "One wave", tickets: [ticket("CHK-1"), ticket("CHK-2")], links: [] }, [], []);
+      laid = layout(view);
+    });
+
+    test("leaves the spacing alone, as there's nothing to spread", () => {
+      expect(spreadColumn(2000, laid, SCALE)).toBe(CARD_SIZE.column);
     });
   });
 });
