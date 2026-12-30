@@ -124,6 +124,23 @@ const canOpen = (s) => !!(s.workspaceRef || (s.app && !s.app.archived));
 // "Agent", or "Agent ×2" when there's more than one, so a duplicate is visible without tapping.
 const agentLabel = (agents, base = "Agent") => (agents.length > 1 ? `${base} ×${agents.length}` : base);
 
+// When a limit resets, on a 24-hour clock, with the day when it isn't today: "22:00", "Fri 22:00".
+function resetWords(iso) {
+  const at = new Date(iso);
+  const clock = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return at.toDateString() === new Date().toDateString() ? clock : `${at.toLocaleDateString("en-GB", { weekday: "short" })} ${clock}`;
+}
+
+// An agent stopped on a usage or rate limit, in words: when it resets, if that could be told.
+const pausedWords = (s) => (s.resetsAt ? `paused · usage limit, resets ${resetWords(s.resetsAt)}` : "paused · usage limit");
+
+// An agent's chip on a row: its state's class and words when it's waiting on you or paused on a limit, else plain.
+const AGENT_CHIP = { waiting: "Agent waiting", paused: "Agent paused" };
+function agentChip(s) {
+  const is = agentState(s);
+  return AGENT_CHIP[is] ? [is, AGENT_CHIP[is]] : ["", "Agent"];
+}
+
 // The agents on one item, to pick from. From a need, it can also start a new one with the playbook.
 function openPicker(itemKey, agents, target, title = itemName(itemKey)) {
   $("picker-title").textContent = `${title} · ${agents.length} agents`;
@@ -295,10 +312,11 @@ function since(iso) {
 }
 
 // The one state an agent's tile shows: its badge says it and its class colours it, the same in every list.
-const AGENT_BADGE = { archived: "ARCHIVED", waiting: "WAITING", done: "DONE", quiet: "QUIET", working: "WORKING" };
+const AGENT_BADGE = { archived: "ARCHIVED", waiting: "WAITING", paused: "PAUSED", done: "DONE", quiet: "QUIET", working: "WORKING" };
 function agentState(s, quiet = false) {
   if (s.app?.archived) return "archived";
   if (s.waiting) return "waiting";
+  if (s.state === "paused") return "paused";
   if (s.state === "finished") return "done";
   return quiet ? "quiet" : "working";
 }
@@ -315,6 +333,7 @@ function agentTile(s, quiet = false) {
     top.append(el("span", "when", s.waiting ? `waiting ${ago}` : ago === "now" ? "just now" : `${ago} ago`));
   }
   t.append(top);
+  if (is === "paused") t.append(el("div", "pause", pausedWords(s)));
   if (s.question) t.append(el("div", "q", s.question));
   else t.append(el("div", "sub", [s.itemKey, s.cwd.replace(/^\/Users\/[^/]+/, "~")].filter(Boolean).join(" · ")));
   const target = agentTarget(s);
@@ -353,7 +372,8 @@ function renderAgents(snap) {
     tiles.push(fold, ...(showQuiet ? quiet.map((s) => agentTile(s, true)) : []));
   }
   const working = active.filter((s) => agentState(s) === "working").length;
-  heading("agents-h", "Agents", { note: [waiting.length && `${waiting.length} waiting on you`, working && `${working} working`].filter(Boolean).join(" · ") });
+  const paused = [...active, ...quiet].filter((s) => agentState(s) === "paused").length;
+  heading("agents-h", "Agents", { note: [waiting.length && `${waiting.length} waiting on you`, working && `${working} working`, paused && `${paused} paused`].filter(Boolean).join(" · ") });
   $("agents").replaceChildren(...(tiles.length ? tiles : [el("div", "empty", "No agent sessions.")]));
 }
 
@@ -649,7 +669,8 @@ function renderPrs(snap) {
     const kind = snap.needs.find((n) => n.links?.pr === p.pr.url)?.kind ?? "waiting";
     const canAgent = !queued && state.playbookKinds.includes(kind);
     if (agent) {
-      const chip = el("span", `row-chip${agent.waiting ? " waiting" : ""}${agents.length > 1 ? " several" : ""}`, agentLabel(agents, agent.waiting ? "Agent waiting" : "Agent"));
+      const [tone, words] = agentChip(agent);
+      const chip = el("span", `row-chip${tone ? ` ${tone}` : ""}${agents.length > 1 ? " several" : ""}`, agentLabel(agents, words));
       chip.onclick = (e) => {
         e.stopPropagation();
         if (agents.length > 1) openPicker(p.itemKey, agents, undefined, `#${p.pr.number} ${p.pr.title}`);
@@ -903,7 +924,8 @@ function waveCard(c, target) {
   if (c.sessions.length) {
     const chips = el("div", "fchips");
     for (const s of c.sessions) {
-      const a = el("button", `row-chip${s.waiting ? " waiting" : ""}`, s.waiting ? "Agent waiting" : "Agent");
+      const [tone, words] = agentChip(s);
+      const a = el("button", `row-chip${tone ? ` ${tone}` : ""}`, words);
       a.onclick = () => openAgent(s);
       chips.append(a);
     }
@@ -979,7 +1001,7 @@ function renderFactory() {
     // It keeps what it has drawn and changes only what this update changed, so it is handed the view, not rebuilt.
     return eye.render(view, f, {
       ticket: route.ticket, orbit: !!state?.orbit, reading: reading.has(f.name), error: readErrors.get(f.name), tools: lentTools("ticket"),
-      linkTools: { agent: lentTools("agent"), worktree: lentTools("worktree"), session: lentTools("session") }, withWorktree: f.cards.filter((c) => hasWorktree(c.key)).map((c) => c.key), agentTarget,
+      linkTools: { agent: lentTools("agent"), worktree: lentTools("worktree"), session: lentTools("session") }, withWorktree: f.cards.filter((c) => hasWorktree(c.key)).map((c) => c.key), agentTarget, agentState, pausedWords,
       labels: { LINE_STATES, LINE_LABEL, MOVE_WHO }, factoryHash, navigate, openPr, openAgent, openTool, toast,
     });
   }

@@ -142,7 +142,7 @@ function extraLines(c) {
   if (c.move) lines.push(`${who(c)}: ${c.move.why}`);
   const pr = c.prs[0];
   const agent = c.sessions[0];
-  const work = [pr && [`PR #${pr.number}`, CI_WORDS[pr.ci]].filter(Boolean).join(" "), agent && (agent.waiting ? "agent waiting on you" : "agent at work")].filter(Boolean);
+  const work = [pr && [`PR #${pr.number}`, CI_WORDS[pr.ci]].filter(Boolean).join(" "), agent && `agent ${agentWords(agent)}`].filter(Boolean);
   if (work.length) lines.push(work.join(" · "));
   return lines.filter(Boolean);
 }
@@ -667,8 +667,19 @@ function prRow(pr) {
   return add(row, h("b", null, `#${pr.number}`), h("span", null, pr.title), h("span", "ge-out", "↗"), checks);
 }
 
-const agentRow = (s, i) => add(h("button", `ge-row ge-agent s-${s.waiting ? "needs-you" : "building"}`, null, { type: "button", "data-agent": i }),
-  h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, s.waiting ? "waiting on you" : "at work"));
+/** What an agent is doing, by the state the app gives it: waiting on you, paused on a usage limit, or else at work. */
+function agentWords(s) {
+  const is = S.host.agentState(s);
+  return is === "paused" ? S.host.pausedWords(s) : is === "waiting" ? "waiting on you" : "at work";
+}
+/** The colour an agent's row takes for that state. */
+const agentTone = (s) => ({ waiting: "needs-you", paused: "paused" })[S.host.agentState(s)] ?? "building";
+
+function agentRow(s, i) {
+  const words = agentWords(s);
+  return add(h("button", `ge-row ge-agent s-${agentTone(s)}`, null, { type: "button", "data-agent": i }),
+    h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, words, { title: words }));
+}
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const two = (n) => String(n).padStart(2, "0");
@@ -1125,7 +1136,8 @@ function drawStage() {
  * Shows factory `view` in `container`. `host` is what the app lends: where the address points (`ticket`), whether
  * Orbit is offered (`orbit`), whether the factory is being read, its read error, the tools with a ticket page (`tools`),
  * the tools with a page for an agent, a PR's worktree or a past session (`linkTools`), the tickets with a worktree here (`withWorktree`),
- * what a tool is asked for to show an agent (`agentTarget`, nothing when it can't), the app's labels, and its actions.
+ * what a tool is asked for to show an agent (`agentTarget`, nothing when it can't), which state an agent is in
+ * (`agentState`) and how a paused one is put in words (`pausedWords`), the app's labels, and its actions.
  * Called on every update: it draws from scratch only when the factory changes.
  */
 function render(container, view, host) {

@@ -258,6 +258,7 @@ a.ge-key { padding-block: var(--key-pad, 1px); margin-block: calc(1px - var(--ke
 .ge-row.s-blocked i { background: none; border: 1.5px dashed var(--sc); }
 .ge-row b { font-family: var(--mono); font-weight: 700; }
 .ge-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.ge-row.s-paused em { max-width: 230px; color: var(--sc); } /* "paused · usage limit, resets 22:00" in full */
 .ge-row em { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 11px; color: var(--ink-3); }
 .ge-dock {
   position: absolute; right: 14px; bottom: 14px; z-index: 7; display: grid; gap: 7px; width: 290px; max-width: calc(100% - 28px); padding: 12px 13px;

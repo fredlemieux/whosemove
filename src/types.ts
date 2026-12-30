@@ -1,3 +1,5 @@
+import type { AgentState } from "./session-state";
+
 export const SCHEMA_VERSION = 4;
 
 export type CiState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED" | null;
@@ -99,7 +101,9 @@ export interface Session {
   /** Which adapter reported it, e.g. "hook", "cmux", "command". */
   source: string;
   /** From the session-state hook: what the agent is doing ("finished" = ended its turn, your prompt is next). */
-  state?: "working" | "asking" | "blocked" | "finished";
+  state?: AgentState;
+  /** From the session-state hook, while paused: when the limit resets (ISO), when it could be told. */
+  resetsAt?: string;
   /** From the session-state hook: when that state began (ISO). */
   updatedAt?: string;
   /** From the session-state hook: the agent's own session id, which tells apart agents outside cmux (no tab, no workspace). */

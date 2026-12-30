@@ -1,6 +1,6 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { expandHome } from "../paths";
-import { readStates, type SessionState } from "../session-state";
+import { readStates, type SessionState, stateAt } from "../session-state";
 import type { Session } from "../types";
 import { run } from "./exec";
 import type { AdapterOptions, SessionHandle, SessionSource } from "./types";
@@ -142,26 +142,33 @@ export function liveStates(states: SessionState[], tabs: Map<string, string> | n
   return tabs ? states.filter((s) => !s.surfaceId || tabs.has(s.surfaceId)) : states;
 }
 
+/** The agent's turn is over and nothing will carry it on: it finished, or paused on a limit with no reset time. */
+const turnOver = (h: Pick<SessionState, "state" | "resetsAt">) => h.state === "finished" || (h.state === "paused" && !h.resetsAt);
+
 /**
  * Hook-recorded sessions replace cmux's guess for any workspace they cover.
  * Workspaces with no hook state (sessions started before the hook) keep the cmux fallback.
  * A hook session is named after its own tab when known, since several can share a workspace.
  * A finished agent is waiting when cmux says its workspace needs input (Claude Code's "waiting for your
- * input" notice), so it waits exactly as long as cmux shows it, not for every turn that ever ended.
+ * input" notice), so it waits exactly as long as cmux shows it, not for every turn that ever ended. A paused agent
+ * isn't, until its limit has reset at `now` with nothing carrying it on: then it has finished. One paused with no reset
+ * time has nothing to wait for, so it is waiting just as a finished one is.
  */
-export function mergeSessions(cmux: Session[], hook: SessionState[], tabs: Map<string, string> = new Map()): Session[] {
+export function mergeSessions(cmux: Session[], hookStates: SessionState[], tabs: Map<string, string> = new Map(), now = Date.now()): Session[] {
   const titles = new Map(cmux.map((s) => [s.workspaceId, s.title]));
   const needsInput = new Set(cmux.filter((s) => s.waiting).map((s) => s.workspaceId));
+  const hook = hookStates.map((h) => ({ ...h, state: stateAt(h, now) }));
   const fromHook: Session[] = hook.map((h) => ({
     workspaceRef: h.workspaceId ?? "",
     surfaceId: h.surfaceId,
     workspaceId: h.workspaceId,
     title: cleanTitle((h.surfaceId && tabs.get(h.surfaceId)) || (h.workspaceId && titles.get(h.workspaceId)) || h.branch || h.cwd),
     cwd: h.cwd,
-    waiting: h.state === "asking" || h.state === "blocked" || (h.state === "finished" && !!h.workspaceId && needsInput.has(h.workspaceId)),
+    waiting: h.state === "asking" || h.state === "blocked" || (turnOver(h) && !!h.workspaceId && needsInput.has(h.workspaceId)),
     question: h.question ?? (h.state === "blocked" ? "needs permission" : undefined),
     source: "hook",
     state: h.state,
+    ...(h.state === "paused" && h.resetsAt && { resetsAt: h.resetsAt }),
     updatedAt: h.updatedAt,
     hookSessionId: h.sessionId,
     project: h.project,
