@@ -650,9 +650,68 @@ function prRow(pr) {
 const agentRow = (s, i) => add(h("button", `ge-row ge-agent s-${s.waiting ? "needs-you" : "building"}`, null, { type: "button", "data-agent": i }),
   h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, s.waiting ? "waiting on you" : "at work"));
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const two = (n) => String(n).padStart(2, "0");
+
+/** How long a session ran, from its first line to its last: "40 min", "2 h 5 min", "3 days". */
+function lasted(fromIso, toIso) {
+  const minutes = Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 60_000);
+  if (!(minutes >= 1)) return "under a minute";
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+  return plural(Math.round(minutes / (24 * 60)), "day");
+}
+
+/** When a session started, in this device's time: "30 Nov 09:05". */
+function startedOn(iso) {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** What a past session did for the ticket: built it, or orchestrated it among other PRs. */
+const pastRole = (p) => (p.role === "orchestrated" ? ["Orchestrated", `also ${plural(p.otherPrs, "other PR")}`] : ["Built it", ""]);
+
+function pastRow(p) {
+  const [role, also] = pastRole(p);
+  return add(h("div", `ge-row ge-past s-${p.role === "orchestrated" ? "in-review" : "done"}`),
+    h("i"), h("b", null, role), h("span", null, also), h("em", null, `${startedOn(p.startedAt)} · ${lasted(p.startedAt, p.endedAt)}`));
+}
+
+const resumeCommand = (p) => `claude --resume ${p.id}`;
+
+/** A past session's row, with a chip for each running tool that has a page for it, or else a way to resume it by hand. */
+function pastSessionRow(p, i) {
+  if (S.host.linkTools.session.length) return linked(pastRow(p), "session", i);
+  const copy = h("button", "row-chip", "Copy resume", { type: "button", "data-resume": i, "aria-label": `Copy ${resumeCommand(p)}`, title: resumeCommand(p) });
+  return add(h("div", "ge-linked"), pastRow(p), add(h("div", "ge-chips"), copy));
+}
+
+/** Puts text on the clipboard: through the Clipboard API where the page may use it, else through a selection. */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = h("textarea", "ge-copy", text);
+    document.body.append(area);
+    area.select();
+    const done = document.execCommand("copy");
+    area.remove();
+    return done;
+  }
+}
+
+async function copyResume(at) {
+  const p = card(S.ticket).pastSessions[Number(at)];
+  const text = resumeCommand(p);
+  const copied = await copyText(text);
+  S.host.toast(copied ? `Copied: ${text}` : `Couldn't copy it: ${text}`, !copied);
+}
+
 /**
- * A PR's or an agent's row, with a chip beside it for each running tool that has a page for it (`link`: "worktree" or
- * "agent"). `at` is the PR's place in the ticket's PRs, or the agent's in its agents. No tool for it leaves the row alone.
+ * A PR's, an agent's or a past session's row, with a chip beside it for each running tool that has a page for it
+ * (`link`: "worktree", "agent" or "session"). `at` is its place in the ticket's PRs, agents or past sessions. No tool
+ * for it leaves the row alone.
  */
 function linked(row, link, at) {
   const tools = S.host.linkTools[link];
@@ -663,7 +722,7 @@ function linked(row, link, at) {
   return add(h("div", "ge-linked"), row, add(h("div", "ge-chips"), ...chips));
 }
 
-/** Opens a tool's page for the PR's worktree, or for the agent, a chip stands for. */
+/** Opens a tool's page for the PR's worktree, the agent or the past session a chip stands for. */
 function openLinked(chip) {
   const { link, linkTool, at } = chip.dataset;
   const c = card(S.ticket);
@@ -671,6 +730,7 @@ function openLinked(chip) {
   const tool = S.host.linkTools[link].find((t) => t.id === linkTool);
   if (!tool) return S.host.toast("That tool isn't running any more", true);
   if (link === "agent") return S.host.openTool(tool, S.host.agentTarget(c.sessions[Number(at)]));
+  if (link === "session") return S.host.openTool(tool, { session: c.pastSessions[Number(at)].id, feature: S.name, ticket: c.key });
   const pr = c.prs[Number(at)];
   S.host.openTool(tool, { pr: pr.number, repo: pr.repo });
 }
@@ -726,9 +786,12 @@ function drawTicket() {
   // A PR's worktree, when there is one here, and an agent with a session id each open in any tool that has a page for them.
   const worktree = host.withWorktree.includes(c.key);
   add(work, c.prs.length ? add(h("div", "ge-prs"), ...c.prs.map((pr, i) => (worktree ? linked(prRow(pr), "worktree", i) : prRow(pr)))) : h("p", "ge-none", "No PR yet."));
+  const past = c.pastSessions ?? [];
   add(work, c.sessions.length
     ? add(h("div", "ge-rows"), ...c.sessions.map((s, i) => (host.agentTarget(s) ? linked(agentRow(s, i), "agent", i) : agentRow(s, i))))
-    : h("p", "ge-none", "No agent on it."));
+    : !past.length && h("p", "ge-none", "No agent on it."));
+  // The sessions that worked on it before, finished or not: each opens in a tool with a page for it, or resumes by hand.
+  if (past.length) add(work, eyebrow("Sessions"), add(h("div", "ge-rows ge-pasts"), ...past.map(pastSessionRow)));
 
   const doors = host.tools.map((tool) => add(
     h("section", "ge-panel ge-handoff"),
@@ -861,6 +924,7 @@ function onClick(e) {
   }
   if (at('[data-act="line"]')) return setFolded(!S.folded);
   if ((x = at("[data-link]"))) return openLinked(x);
+  if ((x = at("[data-resume]"))) return copyResume(x.dataset.resume);
   if ((x = at("[data-cards]"))) return setTitles(x.dataset.cards === "titles");
   if ((x = at("[data-picture]"))) return setPicture(x.dataset.picture);
   if (at('[data-act="drift"]')) return S.orbit.toggleDrift();
@@ -1039,7 +1103,7 @@ function drawStage() {
 /**
  * Shows factory `view` in `container`. `host` is what the app lends: where the address points (`ticket`), whether
  * Orbit is offered (`orbit`), whether the factory is being read, its read error, the tools with a ticket page (`tools`),
- * the tools with a page for an agent or a PR's worktree (`linkTools`), the tickets with a worktree here (`withWorktree`),
+ * the tools with a page for an agent, a PR's worktree or a past session (`linkTools`), the tickets with a worktree here (`withWorktree`),
  * what a tool is asked for to show an agent (`agentTarget`, nothing when it can't), the app's labels, and its actions.
  * Called on every update: it draws from scratch only when the factory changes.
  */

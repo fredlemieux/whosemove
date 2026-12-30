@@ -237,6 +237,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     quietAfterMinutes: cfg.serve.quietAfterMinutes,
     orbit: cfg.serve.orbit,
     snapshot: () => snap,
+    history: () => inputs.history,
     webDir: join(ROOT, "web"),
     assetsDir: join(ROOT, "assets"),
     files: loadStatic(join(ROOT, "web"), join(ROOT, "assets")),

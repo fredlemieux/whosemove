@@ -4,11 +4,11 @@ import { join } from "node:path";
 import type { GoResult } from "../actions";
 import { isAppUrl } from "../adapters/apps";
 import type { Wired } from "../collect";
-import type { MergeOutcome } from "../adapters/types";
+import type { MergeOutcome, PastSession } from "../adapters/types";
 import type { PullRequest, Session, Snapshot } from "../types";
 import type { Changes, ServeUpdate } from "../update";
 import type { ReadClock } from "./refresh";
-import { agentLink, prWorktree, proxiedPath, ticketLink, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
+import { agentLink, prWorktree, proxiedPath, sessionLink, ticketLink, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
 
 /** Keys the dashboard may press in an agent's terminal. Nothing that quits apps or switches windows. */
 export const KEYS = ["enter", "escape", "up", "down", "left", "right", "tab", "shift+tab", "backspace", "ctrl+c"];
@@ -75,6 +75,8 @@ export interface ServeDeps {
   boot?: string;
   /** Other local web apps (config "tools"): which are up, and where the pass-through for remote ones answers. */
   tools?: { config: ToolsConfig; list(): ToolInfo[]; proxyOrigin?: string };
+  /** The past sessions last read, with where a session viewer finds each: kept here, never sent to the page. */
+  history?(): PastSession[];
   /** Minutes without activity before a non-waiting agent folds into "quiet" (config serve.quietAfterMinutes). */
   quietAfterMinutes?: number;
   /** Whether a factory's page offers the Orbit chart (config serve.orbit). */
@@ -332,7 +334,7 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
         return json({ ok: true, base: r.base });
       }
 
-      // A tool's page for an agent, a PR's worktree, a factory's ticket, or its home page. Built here from the config and the snapshot,
+      // A tool's page for an agent, a PR's worktree, a past session on a factory's ticket, a factory's ticket, or its home page. Built here from the config and the snapshot,
       // never taken from the request. onMac opens it on this computer instead of handing it to the page.
       case "POST /api/tool": {
         const b = await body(req);
@@ -348,6 +350,13 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
           const w = typeof b.repo === "string" && typeof b.pr === "number" ? prWorktree(deps.snapshot(), b.repo, b.pr) : undefined;
           url = w && worktreeLink(tool, w);
           if (!url) return fail(404, w ? `${tool.name ?? b.tool} has no page for worktrees` : "that PR has no worktree here");
+        } else if (b.session !== undefined) {
+          // Only a past session the snapshot lists on that factory's ticket: the folder in the link is the history's.
+          const card = deps.snapshot().features.find((f) => f.name === b.feature)?.cards.find((c) => c.key === b.ticket);
+          const past = card?.pastSessions.find((p) => p.id === b.session);
+          const s = past && deps.history?.().find((h) => h.sessionId === past.id);
+          url = s && sessionLink(tool, s);
+          if (!url) return fail(404, past ? `${tool.name ?? b.tool} has no page for that session` : "no such session on a ticket here");
         } else if (b.ticket !== undefined) {
           // Only a ticket a factory in the snapshot has: the names in the link are the snapshot's, not the request's.
           const feature = deps.snapshot().features.find((f) => f.name === b.feature);

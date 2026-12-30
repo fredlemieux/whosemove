@@ -1,6 +1,6 @@
 # Adapters
 
-`work` reads from four **ports**. Each port names an **adapter** in config; everything else in that block is the adapter's options.
+`work` reads from five **ports**. Each port names an **adapter** in config; everything else in that block is the adapter's options.
 
 | Port | What it supplies | Built-in adapters |
 |------|------------------|-------------------|
@@ -8,6 +8,7 @@
 | `codeHost` | your open PRs and reviews requested from you | `github`, `command`, `none` |
 | `tickets` | tickets assigned to you | `jira`, `command`, `none` |
 | `sessions` | coding-agent sessions and whether they wait on you | `cmux`, `claude-hook`, `command`, `none` |
+| `history` | past agent sessions, so a factory ticket lists the ones that worked on it | `claude-transcripts` (default), `none` |
 
 A failing adapter never stops the others: its error is shown under the list and the rest still works.
 
@@ -17,6 +18,7 @@ A failing adapter never stops the others: its error is shown under the list and 
 - [Tools: other local apps, one tap away](#tools-other-local-apps-one-tap-away)
 - [`command`: plug in anything](#command-plug-in-anything)
 - [Factories](#factories)
+- [History: past agent sessions](#history-past-agent-sessions)
 - [Writing a built-in adapter](#writing-a-built-in-adapter)
 
 ## Secrets: `envFile` and `env`
@@ -123,7 +125,7 @@ Other web apps running on your computer, such as a session replayer or a diff re
 
 | Link | Shown on | Placeholders |
 |---|---|---|
-| `agent` | each agent | `{sessionId}`; `{project}`: Claude Code's folder name for the agent's directory; `{cwd}` |
+| `agent` | each agent, and each past session on a factory ticket | `{sessionId}`; `{project}`: Claude Code's folder name for the agent's directory; `{cwd}` (live agents only) |
 | `worktree` | each PR with a worktree here | `{path}`, `{branch}`; `{pathHash}`: the first 12 hex digits of the path's SHA-1 |
 | `ticket` | a factory ticket's own view, as **Open in &lt;tool&gt;** | `{feature}`: the factory's name; `{key}`: the ticket's key |
 
@@ -275,6 +277,64 @@ It prints `{ tickets, links }`:
 **A source other than Jira**, like Trello or Linear, can feed a factory this way. Its keys must be what your branches are named after, because whosemove finds a ticket's work by branches and worktrees that start with its key.
 
 What the dashboard shows for a factory is in the [dashboard guide](DASHBOARD.md#factories).
+
+## History: past agent sessions
+
+A factory ticket's view lists the agent sessions that worked on it, finished ones too ([dashboard guide](DASHBOARD.md#a-tickets-view)). The `history` port finds them. It is read in the background with the factories, so `work next` and `work board` never read it.
+
+```json
+"history": { "adapter": "claude-transcripts", "maxAgeDays": 60 }
+```
+
+**How a session is matched to a ticket.** A session is on a ticket when either:
+
+- it opened or pushed to one of the ticket's PRs, or
+- a branch it ran on is one of the ticket's PR or worktree branches, or carries the ticket's key (by `keyPattern`).
+
+Some things never count:
+
+- `HEAD` and the repos' default branches.
+- The folder it ran in alone: a folder can be used again for other work.
+
+**Once a PR merges**, it leaves the open-PR list. A session that only pushed to it, such as an orchestrator, still matches as long as some session opened or pushed to it from a branch carrying the ticket's key. Nothing about matches is stored: the same transcripts and tickets always give the same list.
+
+**Opening one.** A tool's `agent` link opens a past session too, with `{sessionId}` and `{project}`, the folder its transcript is really in. A link that needs `{cwd}` can't: the history keeps no folders.
+
+**The page never gets** a session's folder, prompts or title: only its id, what it did, when it ran, and how many other PRs it had.
+
+### `claude-transcripts` (history)
+
+Reads the transcripts Claude Code keeps in `${CLAUDE_CONFIG_DIR:-~/.claude}/projects`. It only reads them. A subagent's transcript is left out: it belongs to its session.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `dirs` | `["${CLAUDE_CONFIG_DIR:-~/.claude}/projects"]` | projects folders to read, e.g. one per Claude config |
+| `maxAgeDays` | `60` | sessions last written longer ago are left out |
+| `index` | `~/.cache/work/history.json` (or `WORK_HISTORY_INDEX`) | where its index goes |
+
+From each transcript it reads only three things: when the session started, every branch it ran on, and every PR it opened or pushed to (Claude Code writes a `pr-link` line for each). It doesn't parse every line.
+
+**Its index** is one file, `~/.cache/work/history.json`.
+
+- **What's in it:** for each transcript, by its path: its session id, project folder, branches, PRs, start and end times, and how far it has been read. Nothing anyone wrote in a session.
+- **Why it's kept:** transcripts only grow, so each read picks up where the last stopped, and only reads what was appended since.
+- **Its size:** about 300 bytes per session, so around 6 MB for 15,000 sessions.
+- **Its first build** reads every transcript once, which can take a while with many (tens of seconds for gigabytes of them). Later reads take a second or two.
+- **When it's rebuilt:** a new version of whosemove that keeps something else rebuilds it, and so does a corrupt file.
+- **What's dropped:** a transcript that is gone, or older than `maxAgeDays`, leaves it on the next read.
+- **It's safe to delete.** It's a cache: deleting it only costs one slower read, which rebuilds it. Nothing is lost.
+
+**Other agents later.** The port is written so other adapters can follow, such as a `command` adapter for any agent and a `codex` adapter for Codex sessions. Each gives the same shape, one per session:
+
+```
+{ sessionId, source, project, branches: [name], prs: [{ repo, number, branch }], startedAt, endedAt }
+```
+
+`project` is whatever a session viewer finds the session by; `branch` on a PR is the branch the session was on when it opened or pushed to it.
+
+### `none` (history)
+
+No past sessions: ticket views list only live agents.
 
 ## Writing a built-in adapter
 

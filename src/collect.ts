@@ -4,10 +4,11 @@ import { approvalsFor, CACHE_PATH, type Config, type FeatureConfig } from "./con
 import { adapterEnv } from "./adapters/env";
 import { appsFor, withApps } from "./adapters/apps";
 import { buildAdapter } from "./adapters/registry";
-import type { AdapterContext, AdapterOptions, PortName, Ports, TicketSource } from "./adapters/types";
+import type { AdapterContext, AdapterOptions, PastSession, PortName, Ports, TicketSource } from "./adapters/types";
 import { buildSnapshot } from "./engine";
 import { buildFeatures } from "./features";
 import { linkSessions, readLedger } from "./launch/ledger";
+import { pastSessionMatcher } from "./past-sessions";
 import { type FeatureGraph, type PullRequest, SCHEMA_VERSION, type Session, type Snapshot, type Ticket, type Worktree } from "./types";
 
 async function attempt<T>(label: string, errors: string[], fn: () => Promise<T>, fallback: T): Promise<T> {
@@ -46,6 +47,8 @@ export interface Inputs {
   prs: { myPrs: PullRequest[]; reviewRequests: PullRequest[]; viewer?: string };
   tickets: Ticket[];
   sessions: Session[];
+  /** Past agent sessions, read with the features, since only a factory's tickets list them. */
+  history: PastSession[];
   /** Each feature's last read, by name. */
   features: Record<string, FeatureRead>;
   browseUrl?: string;
@@ -81,7 +84,7 @@ export function featuresIn(scope: ReadScope, names: readonly string[]): string[]
   return names.filter((n) => picked.includes(n));
 }
 
-const EMPTY: Inputs = { worktrees: [], prs: { myPrs: [], reviewRequests: [] }, tickets: [], sessions: [], features: {}, errors: {} };
+const EMPTY: Inputs = { worktrees: [], prs: { myPrs: [], reviewRequests: [] }, tickets: [], sessions: [], history: [], features: {}, errors: {} };
 
 /** Each feature's adapter, built once, so what it learns about its source (e.g. Jira's field ids) lasts between reads. */
 const featureAdapters = new WeakMap<FeatureConfig, TicketSource>();
@@ -113,7 +116,9 @@ export async function collectInputs(cfg: Config, scope: ReadScope = EVERYTHING, 
   const next: Inputs = { ...prev, errors: { ...prev.errors } };
   const picked = new Set(featuresIn(scope, cfg.features.map((f) => f.name)));
   const reads = Promise.all(cfg.features.filter((f) => picked.has(f.name)).map(async (f) => [f.name, await readFeature(f, now, prev.features[f.name])] as const));
-  await Promise.all(scope.ports.map(async (port) => {
+  // Past sessions only show on a factory's tickets, so they are read whenever a factory is.
+  const ports: PortName[] = picked.size ? [...scope.ports, "history"] : [...scope.ports];
+  await Promise.all(ports.map(async (port) => {
     const errors: string[] = [];
     const w = tryWire(port, cfg, now, errors);
     if (w) {
@@ -131,6 +136,7 @@ export async function collectInputs(cfg: Config, scope: ReadScope = EVERYTHING, 
           next.sessions = await attempt(w.label, errors, async () => withApps(await s.adapter.collect(s.ctx), appsFor(cfg.sessions)), []);
           break;
         }
+        case "history": next.history = await attempt(w.label, errors, () => (w as Wired<"history">).adapter.collect(w.ctx), prev.history); break;
       }
     }
     next.errors[port] = errors;
@@ -155,7 +161,7 @@ export function assemble(cfg: Config, inputs: Inputs, now = Date.now()): Snapsho
     schemaVersion: SCHEMA_VERSION, generatedAt: new Date(now).toISOString(),
     items, reviewRequests: inputs.prs.reviewRequests, needs, myPrs: myPrStatuses, sessions,
     features: featureViews(cfg, inputs, items, needs),
-    errors: ALL_PORTS.flatMap((p) => inputs.errors[p] ?? []),
+    errors: [...ALL_PORTS, "history" as const].flatMap((p) => inputs.errors[p] ?? []),
   };
 }
 
@@ -165,7 +171,9 @@ const NOT_READ = "Not read yet";
 function featureViews(cfg: Config, inputs: Inputs, items: Snapshot["items"], needs: Snapshot["needs"]) {
   const stations = new Map(cfg.features.map((f) => [f.name, f.stations]));
   const graphs = cfg.features.map((f) => inputs.features[f.name]?.graph ?? { name: f.name, tickets: [], links: [] });
-  return buildFeatures(graphs, items, needs, (name) => stations.get(name)).map((view) => {
+  const defaultBranches = items.flatMap((i) => i.prs.flatMap((p) => (p.defaultBranch ? [p.defaultBranch] : [])));
+  const pastSessionsOf = pastSessionMatcher(inputs.history, { keyPattern: new RegExp(cfg.keyPattern), defaultBranches: ["main", "master", ...defaultBranches] });
+  return buildFeatures(graphs, items, needs, (name) => stations.get(name), pastSessionsOf).map((view) => {
     const read = inputs.features[view.name];
     const why = !read ? NOT_READ : read.error;
     return why ? { ...view, warnings: [why, ...view.warnings] } : view;
