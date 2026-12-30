@@ -892,9 +892,12 @@ function factoryRow(f) {
   return row;
 }
 
+// A focus can hide factories: the overview counts them, with a way back to All.
 function factoryOverview(fs) {
   const head = el("div", "fov-head");
-  head.append(el("b", null, "Factories"), el("span", null, `${fs.length} configured`));
+  const elsewhere = state.focus?.hiddenFactories.length ?? 0;
+  head.append(el("b", null, "Factories"), el("span", null, elsewhere ? `${fs.length} shown · ${elsewhere} in other focuses` : `${fs.length} configured`));
+  if (elsewhere) head.append(showAllButton());
   return [head, ...fs.map(factoryRow)];
 }
 
@@ -968,10 +971,8 @@ function factoryPage(name, f) {
     bar.append(status);
   }
   if (!f && state.focus?.hiddenFactories.includes(name)) {
-    const all = el("button", "clear-filter", "Show All");
-    all.onclick = () => chooseFocus(ALL);
     const note = el("div", "empty", `“${name}” is in another focus. `);
-    note.append(all);
+    note.append(showAllButton());
     return [bar, note];
   }
   if (!f) return [bar, el("div", "empty", `No factory called “${name}” is configured.`)];
@@ -1287,13 +1288,23 @@ function showFocusInAddress(name) {
   if (search !== location.search) history.replaceState(history.state, "", location.pathname + search + location.hash);
 }
 
+// For something a focus hides: a tap shows All.
+function showAllButton() {
+  const all = el("button", "clear-filter", "Show All");
+  all.onclick = () => chooseFocus(ALL);
+  return all;
+}
+
 async function chooseFocus(name) {
   focusWish = name;
   saveFocus(name);
   showFocusInAddress(name);
   if (socket?.readyState === WebSocket.OPEN) return socket.send(JSON.stringify({ type: "focus", focus: name }));
   const s = await api(`/api/state${focusQuery("?")}`);
-  if (s.snapshot) receiveState(s), render();
+  if (!s.snapshot) return;
+  receiveState(s);
+  readOpened();
+  render();
 }
 
 const HIDDEN_KINDS = [["needs", "move", "moves"], ["agents", "agent", "agents"], ["prs", "PR", "PRs"], ["factories", "factory", "factories"]];

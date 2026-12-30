@@ -105,4 +105,10 @@ describe("work --focus", () => {
       expect(work("next", "--focus").err).toContain("--focus takes a focus's name");
     });
   });
+
+  describe("with another flag after it", () => {
+    test("fails saying it takes a name", () => {
+      expect(work("next", "--focus", "--refresh").err).toContain("--focus takes a focus's name");
+    });
+  });
 });

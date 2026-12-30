@@ -226,6 +226,30 @@ describe("the focus switcher", () => {
     });
   });
 
+  describe("on the factory overview, in a focus that hides every factory", () => {
+    beforeEach(async () => {
+      serve();
+      await open("/?focus=side");
+      await page.evaluate(() => (location.hash = "#factory"));
+      await page.locator(".fov-head").waitFor();
+    });
+
+    test("counts the factories other focuses have", async () => {
+      expect(await page.locator(".fov-head span").innerText()).toBe("0 shown · 2 in other focuses");
+    });
+
+    describe("when Show All is tapped", () => {
+      beforeEach(async () => {
+        await page.locator(".fov-head button", { hasText: "Show All" }).click();
+        await page.locator("#focus button.on", { hasText: /^All$/ }).waitFor();
+      });
+
+      test("lists every factory", async () => {
+        expect(await page.locator(".frow").count()).toBe(2);
+      });
+    });
+  });
+
   describe("opened from a link with ?focus=work", () => {
     beforeEach(async () => {
       serve();

@@ -186,6 +186,7 @@ export function parseFocus(raw: unknown): Focus[] {
   if (!isObject(raw)) throw new Error(`Config "focus" must be an object of named focuses, e.g. { "work": ["acme/*"] }`);
   return Object.entries(raw).map(([name, spec]) => {
     if (!name.trim()) throw new Error(`Config "focus" has a focus with no name`);
+    if (name.trim().toLowerCase() === "all") throw new Error(`Config "focus": "${name}" is taken, by the switcher's All`);
     return parseOneFocus(name, spec);
   });
 }

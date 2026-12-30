@@ -71,7 +71,7 @@ async function main() {
   const refresh = rest.includes("--refresh");
   const all = rest.includes("--all");
   const focus = flagValue(rest, "--focus");
-  if (rest.includes("--focus") && !focus) throw new Error("--focus takes a focus's name");
+  if (rest.includes("--focus") && (!focus || focus.startsWith("-"))) throw new Error("--focus takes a focus's name");
   switch (cmd) {
     case "next":
     case undefined: {

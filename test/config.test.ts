@@ -443,6 +443,12 @@ describe("parseConfig focus", () => {
     });
   });
 
+  describe("with a focus named All", () => {
+    test("is refused, since the switcher's All has that name", () => {
+      expect(() => parseConfig({ focus: { all: ["acme/*"] } })).toThrow(`"all" is taken`);
+    });
+  });
+
   describe("with a focus that claims nothing", () => {
     test("is refused", () => {
       expect(() => parseConfig({ focus: { work: [] } })).toThrow(`Focus "work": claims nothing`);
