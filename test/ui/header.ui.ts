@@ -89,7 +89,7 @@ async function open(width: number, { bare = false, quiet = false } = {}) {
     ...(!bare && {
       tools: {
         config: toolConfig,
-        list: () => TOOLS.map((t) => ({ ...t, remote: false, up: true, links: { agent: false, worktree: false, ticket: false } })),
+        list: () => TOOLS.map((t) => ({ ...t, remote: false, up: true, links: { agent: false, worktree: false, ticket: false, session: false } })),
       },
     }),
   };

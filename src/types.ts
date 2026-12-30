@@ -231,6 +231,22 @@ export interface FeatureCard extends Omit<FeatureTicket, "station"> {
   move?: Move;
   prs: PullRequest[];
   sessions: Session[];
+  /** The agent sessions that worked on it, finished or not, newest first, apart from the live ones in `sessions`. */
+  pastSessions: PastSessionRef[];
+}
+
+/**
+ * A past agent session on a ticket, as the page gets it: never its folder, prompts or title. "built": it ran on the
+ * ticket's branch, or the only PR it linked is the ticket's. "orchestrated": it only linked the ticket's PRs among
+ * `otherPrs` others.
+ */
+export interface PastSessionRef {
+  id: string;
+  role: "built" | "orchestrated";
+  startedAt: string;
+  endedAt: string;
+  /** How many PRs it linked that aren't this ticket's. */
+  otherPrs: number;
 }
 
 export interface FeatureView {

@@ -2,9 +2,10 @@
 import { afterAll, afterEach, beforeAll } from "bun:test";
 import { join } from "node:path";
 import { type Browser, type BrowserContext, chromium, type Locator, type Page } from "playwright";
-import type { SessionSource } from "../../src/adapters/types";
+import type { PastSession, SessionSource } from "../../src/adapters/types";
 import { buildSnapshot } from "../../src/engine";
 import { buildFeature } from "../../src/features";
+import { pastSessionMatcher } from "../../src/past-sessions";
 import { handle, type ServeDeps, state } from "../../src/serve/app";
 import { type ToolConfig, toolInfo } from "../../src/serve/tools";
 import { type FeatureGraph, type FeatureTicket, type PullRequest, SCHEMA_VERSION, type Session, type Snapshot, type Station, type Worktree } from "../../src/types";
@@ -31,6 +32,7 @@ export const pr = (number: number, branch: string, over: Partial<PullRequest> = 
   reviews: [], lastCommitAt: "2026-11-29T00:00:00Z", requestedReviewers: ["rev"], ...over,
 });
 const link = (blocker: string, blocked: string) => ({ blocker, blocked });
+const KEY_PATTERN = /^([A-Z]+-\d+)/;
 
 /**
  * Four waves in two lanes. Payments: CHK-1 is done, then CHK-2 (in review, PR #12, an agent on it), CHK-3 and CHK-4
@@ -113,6 +115,8 @@ interface Opening {
   linkTools?: LinkTool[];
   /** The work whosemove sees, in place of the neutral factory's: PRs #12 and #15, one agent on CHK-2, and no worktrees. */
   work?: { prs?: PullRequest[]; sessions?: Session[]; worktrees?: Worktree[] };
+  /** Past agent sessions, matched to the tickets as the server matches them. None by default. */
+  history?: PastSession[];
 }
 
 export interface LinkTool {
@@ -123,14 +127,14 @@ export interface LinkTool {
 }
 
 /** Serves the dashboard with one factory and opens it at `hash`, ready once it has rendered. */
-export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DESKTOP, touch = false, cards, picture, orbit = true, motion = false, tool, linkTools = [], work = {} }: Opening = {}) {
+export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DESKTOP, touch = false, cards, picture, orbit = true, motion = false, tool, linkTools = [], work = {}, history = [] }: Opening = {}) {
   const sessions = work.sessions ?? SESSIONS;
   const { items, needs, myPrs } = buildSnapshot({
-    worktrees: work.worktrees ?? [], myPrs: work.prs ?? PRS, reviewRequests: [], tickets: [], sessions, keyPattern: /^([A-Z]+-\d+)/, now: NOW, staleAfterMs: 7 * 86_400_000,
+    worktrees: work.worktrees ?? [], myPrs: work.prs ?? PRS, reviewRequests: [], tickets: [], sessions, keyPattern: KEY_PATTERN, now: NOW, staleAfterMs: 7 * 86_400_000,
   });
   snapshot = {
     schemaVersion: SCHEMA_VERSION, generatedAt: new Date(NOW).toISOString(), items, reviewRequests: [], needs, myPrs, sessions,
-    features: [buildFeature(graph, items, needs, STATIONS)], errors: [],
+    features: [buildFeature(graph, items, needs, STATIONS, pastSessionMatcher(history, { keyPattern: KEY_PATTERN, defaultBranches: ["main"] }))], errors: [],
   };
   openedOnMac = [];
   focused = [];
@@ -152,6 +156,7 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
     assetsDir: join(ROOT, "assets"),
     refreshNow: async () => snapshot.generatedAt,
     orbit,
+    history: () => history,
     ...(Object.keys(config).length && { tools: { config, list: () => toolInfo(config, up) } }),
   };
   server = Bun.serve({

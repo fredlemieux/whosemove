@@ -61,6 +61,8 @@ export interface Config {
   codeHost: AdapterOptions;
   tickets: AdapterOptions;
   sessions: AdapterOptions;
+  /** Past agent sessions, so a factory ticket lists the ones that worked on it. Read with the factories. */
+  history: AdapterOptions;
   /** Features (factories) laid out in waves, each read from its own source on its own schedule. */
   features: FeatureConfig[];
   agent: AgentConfig;
@@ -173,7 +175,7 @@ export function promptSwallowedBy(command: string): string | undefined {
   return undefined;
 }
 
-export const PORTS: PortName[] = ["worktrees", "codeHost", "tickets", "sessions"];
+export const PORTS: PortName[] = ["worktrees", "codeHost", "tickets", "sessions", "history"];
 
 const DEFAULTS: Config = {
   keyPattern: "^(?:[\\w-]+/)?([A-Z][A-Z0-9]+-\\d+)",
@@ -183,6 +185,7 @@ const DEFAULTS: Config = {
   codeHost: { adapter: "github" },
   tickets: { adapter: "none" },
   sessions: { adapter: "none" },
+  history: { adapter: "claude-transcripts" },
   features: [],
   agent: { command: "claude {prompt}" },
   checkout: { strategy: "none" },
