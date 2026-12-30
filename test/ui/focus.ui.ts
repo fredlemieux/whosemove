@@ -60,9 +60,9 @@ function serve({ unfocused = false, fallback }: { unfocused?: boolean; fallback?
   });
 }
 
-/** Opens the dashboard at `path` (with the token), and waits for the first state. */
-async function open(path = "/") {
-  page = await browser.newPage({ viewport: { width: 1512, height: 900 }, timezoneId: "UTC", locale: "en-GB" });
+/** Opens the dashboard at `path` (with the token) in a window `width` wide, and waits for the first state. */
+async function open(path = "/", width = 1512) {
+  page = await browser.newPage({ viewport: { width, height: 900 }, timezoneId: "UTC", locale: "en-GB" });
   await page.goto(`http://127.0.0.1:${server!.port}${path}#token=${TOKEN}`);
   await page.locator("#updated").filter({ hasText: /\d/ }).waitFor();
 }
@@ -174,22 +174,55 @@ describe("the focus switcher", () => {
     });
   });
 
-  describe("in a window where the header only just fits", () => {
+  // A switch renders once, and what it adds (the hint) must be fitted by that render: at some width the hint tips the
+  // header into another layout, so every width from wide to narrow is tried. A resize fits the header by itself, so the
+  // switches come after each one.
+  describe("at every window width, after a switch", () => {
+    let stale: string[];
     beforeEach(async () => {
       serve();
       await open();
-      await choose("side");
-      await page.setViewportSize({ width: 1024, height: 900 });
-      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      stale = [];
+      for (let width = 1600; width >= 700; width -= 20) {
+        await page.setViewportSize({ width, height: 900 });
+        await choose("All");
+        await choose("side");
+        const was = await page.evaluate(() => {
+          const header = document.querySelector("header")!;
+          const shown = header.dataset.fit;
+          (window as unknown as { fitHeader(): void }).fitHeader();
+          return shown === header.dataset.fit ? null : `${innerWidth}px: ${shown}, not ${header.dataset.fit}`;
+        });
+        if (was) stale.push(was);
+      }
     });
 
-    test("fits the counters, switcher and hint included", async () => {
-      expect(await page.locator("#counters").evaluate((c) => c.scrollWidth <= c.clientWidth)).toBe(true);
+    test("leaves the header in the layout it fits", () => {
+      expect(stale).toEqual([]);
+    });
+  });
+
+  describe("on a factory's address, in a focus that hides it", () => {
+    beforeEach(async () => {
+      serve();
+      await open("/?focus=side");
+      await page.evaluate(() => (location.hash = "#factory=Checkout"));
+      await page.locator("#factory-view .empty").waitFor();
     });
 
-    test("keeps the connection controls inside the header", async () => {
-      const [conn, header] = await Promise.all([page.locator(".conn").boundingBox(), page.locator("header").boundingBox()]);
-      expect(conn!.x + conn!.width).toBeLessThanOrEqual(header!.x + header!.width);
+    test("says the factory is in another focus", async () => {
+      expect(await page.locator("#factory-view .empty").innerText()).toStartWith("“Checkout” is in another focus.");
+    });
+
+    describe("when Show All is tapped", () => {
+      beforeEach(async () => {
+        await page.locator("#factory-view button", { hasText: "Show All" }).click();
+        await page.locator("#focus button.on", { hasText: /^All$/ }).waitFor();
+      });
+
+      test("shows the factory", async () => {
+        expect(await page.locator("#factory-view").innerText()).toContain("Basket totals");
+      });
     });
   });
 

@@ -1249,6 +1249,10 @@ describe("work serve focus", () => {
       test("hides nothing", async () => {
         expect((await stateOf()).focus.hidden).toEqual({ needs: 0, agents: 0, prs: 0, factories: 0 });
       });
+
+      test("hides no factory", async () => {
+        expect((await stateOf()).focus.hiddenFactories).toEqual([]);
+      });
     });
 
     describe("with ?focus=side", () => {
@@ -1262,6 +1266,10 @@ describe("work serve focus", () => {
 
       test("groups only that focus's agents", async () => {
         expect((await stateOf("?focus=side")).agents.waiting).toEqual(["SF-2"]);
+      });
+
+      test("names the factories it hides", async () => {
+        expect((await stateOf("?focus=side")).focus.hiddenFactories).toEqual(["Checkout", "Allotment"]);
       });
 
       test("counts what it hides, by kind", async () => {

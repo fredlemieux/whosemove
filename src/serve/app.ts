@@ -206,7 +206,7 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
   return {
     snapshot,
     agents,
-    focus: deps.focus ? { names: deps.focus.names, current: focus, hidden: hiddenBy(listed(whole, groupAgents(whole.sessions, Date.now(), quietAfterMinutes)), listed(snapshot, agents)) } : null,
+    focus: deps.focus ? { names: deps.focus.names, current: focus, ...hiddenBy(whole, snapshot, agents, quietAfterMinutes) } : null,
     quietAfterMinutes,
     orbit: deps.orbit ?? false,
     playbookKinds: deps.playbookKinds,
@@ -219,9 +219,19 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
   };
 }
 
-/** What a focus leaves out, by kind, so the page can say so rather than let it vanish. */
-function hiddenBy(whole: ReturnType<typeof listed>, shown: ReturnType<typeof listed>) {
-  return { needs: whole.needs - shown.needs, agents: whole.agents - shown.agents, prs: whole.prs - shown.prs, factories: whole.factories - shown.factories };
+/**
+ * What a focus leaves out, so the page can say so rather than let it vanish: how many of each kind, and the factories by
+ * name, so a link to one says where it went. All leaves out nothing.
+ */
+function hiddenBy(whole: Snapshot, shown: Snapshot, shownAgents: AgentGroups, quietAfterMinutes: number) {
+  if (whole === shown) return { hidden: { needs: 0, agents: 0, prs: 0, factories: 0 }, hiddenFactories: [] };
+  const all = listed(whole, groupAgents(whole.sessions, Date.now(), quietAfterMinutes));
+  const left = listed(shown, shownAgents);
+  const kept = new Set(shown.features.map((f) => f.name));
+  return {
+    hidden: { needs: all.needs - left.needs, agents: all.agents - left.agents, prs: all.prs - left.prs, factories: all.factories - left.factories },
+    hiddenFactories: whole.features.filter((f) => !kept.has(f.name)).map((f) => f.name),
+  };
 }
 
 /** What a dashboard's connection keeps: the focus it's shown (ALL for every focus). */

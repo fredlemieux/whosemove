@@ -43,7 +43,8 @@ const factoryHash = (name, ticket) => `#factory${name ? `=${encodeURIComponent(n
 let route = readRoute();
 const factories = () => state?.snapshot.features ?? [];
 // Factory mode needs a factory: with none configured the address is ignored and the page is Your moves.
-const inFactory = () => route.factory !== null && factories().length > 0;
+// A factory the focus hides still opens, to say where it went.
+const inFactory = () => route.factory !== null && (factories().length > 0 || !!state?.focus?.hiddenFactories.length);
 
 // The server's reply and its HTTP status, for a caller that treats one kind of failure differently.
 async function request(path, body) {
@@ -965,6 +966,13 @@ function factoryPage(name, f) {
     const status = el("span", "freading", "reading…");
     status.setAttribute("role", "status");
     bar.append(status);
+  }
+  if (!f && state.focus?.hiddenFactories.includes(name)) {
+    const all = el("button", "clear-filter", "Show All");
+    all.onclick = () => chooseFocus(ALL);
+    const note = el("div", "empty", `“${name}” is in another focus. `);
+    note.append(all);
+    return [bar, note];
   }
   if (!f) return [bar, el("div", "empty", `No factory called “${name}” is configured.`)];
   const parts = [bar];
