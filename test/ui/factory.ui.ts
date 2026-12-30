@@ -82,7 +82,6 @@ interface Opening {
   readFails?: string;
   /** Keeps a factory's read going until `finishRead()`. */
   holdRead?: boolean;
-  /** Puts an agent on CHK-2. */
   /** An agent on CHK-2: at work, or as these fields say. */
   agent?: boolean | Partial<Session>;
   /** Configures a tool shown as a tab, named Review. */
@@ -611,7 +610,7 @@ describe("a factory's wave board", () => {
 
 describe("a card whose ticket's agent is paused on a usage limit", () => {
   beforeEach(async () => {
-    await open({ agent: { state: "paused", resets: "22:00" }, viewport: PHONE });
+    await open({ agent: { state: "paused", resetsAt: new Date(Date.now() + 3_600_000).toISOString() }, viewport: PHONE });
     await openFactory();
   });
 

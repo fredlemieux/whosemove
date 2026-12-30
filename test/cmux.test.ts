@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import type { SessionState } from "../src/session-state";
 import { activateCommand, agentInForeground, windowOf, tabTtys, type CmuxNotification, cleanTitle, liveStates, mergeSessions, parseCreatedRef, tabTitles, waitingWorkspaces } from "../src/adapters/cmux";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
@@ -133,24 +134,43 @@ describe("mergeSessions", () => {
 });
 
 describe("mergeSessions with an agent paused on a usage limit", () => {
-  let merged: ReturnType<typeof mergeSessions>;
+  // cmux flags the workspace as needing input, as it does when a turn ends.
+  const cmux = [{ workspaceRef: "workspace:1", workspaceId: "ws-1", title: "DEV-1 tab", cwd: "/home", waiting: true, source: "cmux" as const }];
+  const RESETS = "2026-11-30T22:00:00.000Z";
+  let paused: SessionState;
 
   beforeEach(() => {
-    // cmux flags the workspace as needing input, as it does when a turn ends.
-    const cmux = [{ workspaceRef: "workspace:1", workspaceId: "ws-1", title: "DEV-1 tab", cwd: "/home", waiting: true, source: "cmux" as const }];
-    merged = mergeSessions(cmux, [{ sessionId: "s", state: "paused", resets: "22:00", cwd: "/wt/DEV-1", workspaceId: "ws-1", updatedAt: "2026-11-30T11:00:00Z" }]);
+    paused = { sessionId: "s", state: "paused", resetsAt: RESETS, cwd: "/wt/DEV-1", workspaceId: "ws-1", updatedAt: "2026-11-30T11:00:00Z" };
   });
 
-  test("is not waiting on you, whatever cmux says", () => {
-    expect(merged[0]?.waiting).toBe(false);
+  describe("before the limit resets", () => {
+    test("is not waiting on you, whatever cmux says", () => {
+      expect(mergeSessions(cmux, [paused], new Map(), NOW)[0]?.waiting).toBe(false);
+    });
+
+    test("passes on the paused state", () => {
+      expect(mergeSessions(cmux, [paused], new Map(), NOW)[0]?.state).toBe("paused");
+    });
+
+    test("passes on when the limit resets", () => {
+      expect(mergeSessions(cmux, [paused], new Map(), NOW)[0]?.resetsAt).toBe(RESETS);
+    });
   });
 
-  test("passes on the paused state", () => {
-    expect(merged[0]?.state).toBe("paused");
-  });
+  describe("once the limit has reset with nothing carrying it on", () => {
+    const later = Date.parse("2026-11-30T23:00:00Z");
 
-  test("passes on when the limit resets", () => {
-    expect(merged[0]?.resets).toBe("22:00");
+    test("has finished", () => {
+      expect(mergeSessions(cmux, [paused], new Map(), later)[0]?.state).toBe("finished");
+    });
+
+    test("is waiting when cmux says its workspace needs input", () => {
+      expect(mergeSessions(cmux, [paused], new Map(), later)[0]?.waiting).toBe(true);
+    });
+
+    test("drops the reset time", () => {
+      expect(mergeSessions(cmux, [paused], new Map(), later)[0]?.resetsAt).toBeUndefined();
+    });
   });
 });
 

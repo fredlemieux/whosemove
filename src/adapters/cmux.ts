@@ -1,4 +1,4 @@
-import { readStates, type SessionState } from "../session-state";
+import { readStates, type SessionState, stateAt } from "../session-state";
 import type { Session } from "../types";
 import { run } from "./exec";
 import type { AdapterOptions, SessionHandle, SessionSource } from "./types";
@@ -100,11 +100,13 @@ export function liveStates(states: SessionState[], tabs: Map<string, string> | n
  * Workspaces with no hook state (sessions started before the hook) keep the cmux fallback.
  * A hook session is named after its own tab when known, since several can share a workspace.
  * A finished agent is waiting when cmux says its workspace needs input (Claude Code's "waiting for your
- * input" notice), so it waits exactly as long as cmux shows it, not for every turn that ever ended.
+ * input" notice), so it waits exactly as long as cmux shows it, not for every turn that ever ended. A paused agent
+ * isn't, until its limit has reset at `now` with nothing carrying it on: then it has finished.
  */
-export function mergeSessions(cmux: Session[], hook: SessionState[], tabs: Map<string, string> = new Map()): Session[] {
+export function mergeSessions(cmux: Session[], hookStates: SessionState[], tabs: Map<string, string> = new Map(), now = Date.now()): Session[] {
   const titles = new Map(cmux.map((s) => [s.workspaceId, s.title]));
   const needsInput = new Set(cmux.filter((s) => s.waiting).map((s) => s.workspaceId));
+  const hook = hookStates.map((h) => ({ ...h, state: stateAt(h, now) }));
   const fromHook: Session[] = hook.map((h) => ({
     workspaceRef: h.workspaceId ?? "",
     surfaceId: h.surfaceId,
@@ -115,7 +117,7 @@ export function mergeSessions(cmux: Session[], hook: SessionState[], tabs: Map<s
     question: h.question ?? (h.state === "blocked" ? "needs permission" : undefined),
     source: "hook",
     state: h.state,
-    ...(h.resets && { resets: h.resets }),
+    ...(h.state === "paused" && h.resetsAt && { resetsAt: h.resetsAt }),
     updatedAt: h.updatedAt,
     hookSessionId: h.sessionId,
   }));

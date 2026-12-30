@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -11,8 +11,8 @@ export interface SessionState {
   sessionId: string;
   state: AgentState;
   question?: string;
-  /** While paused: when the limit resets, as the clock reads it ("22:00"), when it could be told. */
-  resets?: string;
+  /** While paused: when the limit resets (ISO), when it could be told. */
+  resetsAt?: string;
   cwd: string;
   branch?: string;
   workspaceId?: string;
@@ -70,28 +70,64 @@ export function questionSummary(text: string): string | undefined {
 }
 
 const RATE_LIMIT = "rate_limit";
-const RESETS = /\bresets\s+(?:[a-z]{3,9}\s+\d{1,2},?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i;
-const pad = (n: number) => String(n).padStart(2, "0");
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** "resets 10pm (Europe/Madrid)", "resets 3:30am", "resets Jan 2, 9pm (UTC)". */
+const RESETS = /\bresets\s+(?:([a-z]{3})[a-z]*\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b(?:\s*\(([^)]+)\))?/i;
+const DAY_MS = 86_400_000;
 
-/** The reset time in a limit's message ("resets 10pm (Europe/Madrid)") on a 24-hour clock ("22:00"). */
-export function resetClock(text: string | undefined): string | undefined {
+/** A clock's reading in `zone` at `t`, as if that reading were UTC: the difference from `t` is the zone's offset. */
+function wallClock(t: number, zone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric",
+  }).formatToParts(t);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"));
+}
+
+const knownZone = (zone: string | undefined): zone is string => {
+  try {
+    return !!zone && !!new Intl.DateTimeFormat("en-US", { timeZone: zone });
+  } catch {
+    return false; // not a zone name, e.g. "local time"
+  }
+};
+
+/**
+ * When a limit's message says it resets ("resets 10pm (Europe/Madrid)"): the first such time after `now`, in the zone
+ * it names, or this computer's when it names none. Undefined when no time can be read.
+ */
+export function resetTime(text: string | undefined, now = Date.now()): Date | undefined {
   const m = text?.match(RESETS);
   if (!m) return undefined;
-  const hour = Number(m[1]);
-  const minute = Number(m[2] ?? 0);
-  if (hour < 1 || hour > 12 || minute > 59) return undefined;
-  return `${pad((hour % 12) + (m[3]!.toLowerCase() === "pm" ? 12 : 0))}:${pad(minute)}`;
+  const [, month, day, hour12, minute = "0", half, named] = m;
+  if (Number(hour12) < 1 || Number(hour12) > 12 || Number(minute) > 59) return undefined;
+  const hour = (Number(hour12) % 12) + (half!.toLowerCase() === "pm" ? 12 : 0);
+  const zone = knownZone(named) ? named : Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const today = new Date(wallClock(now, zone));
+  const monthAt = month ? MONTHS.indexOf(month.toLowerCase()) : today.getUTCMonth();
+  if (monthAt < 0) return undefined;
+  // The reading in the zone, then back to a real time by the zone's offset then.
+  const at = (dayShift: number, yearShift = 0) => {
+    const wall = Date.UTC(today.getUTCFullYear() + yearShift, monthAt, (month ? Number(day) : today.getUTCDate()) + dayShift, hour, Number(minute));
+    return wall - (wallClock(wall, zone) - wall);
+  };
+  const first = at(0);
+  if (first > now) return new Date(first);
+  return new Date(month ? at(0, 1) : at(1));
 }
 
-/** Unix seconds on a 24-hour clock ("22:00"), in `timeZone` (this computer's by default). */
-export function clockAt(seconds: number, timeZone?: string): string {
-  return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(seconds * 1000);
+/** A turn that ended on a usage or rate limit: paused, until the reset the transcript or the limit's message gives. */
+function pausedOn(message: string | undefined, apiError: ApiError | undefined, now: number): Pick<SessionState, "state" | "resetsAt"> {
+  const resets = apiError?.resetsAt ? new Date(apiError.resetsAt * 1000) : resetTime(message, now) ?? resetTime(apiError?.text, now);
+  return resets ? { state: "paused", resetsAt: resets.toISOString() } : { state: "paused" };
 }
 
-/** A turn that ended on a usage or rate limit: paused, with when it resets if the hook's message or the transcript says. */
-function pausedOn(message: string | undefined, apiError: ApiError | undefined): Pick<SessionState, "state" | "resets"> {
-  const resets = resetClock(message) ?? resetClock(apiError?.text) ?? (apiError?.resetsAt ? clockAt(apiError.resetsAt) : undefined);
-  return resets ? { state: "paused", resets } : { state: "paused" };
+/**
+ * The state as it stands at `now`: a pause whose limit has reset, with nothing carrying the agent on, is a turn that
+ * has ended, so your prompt is next.
+ */
+export function stateAt(s: Pick<SessionState, "state" | "resetsAt">, now = Date.now()): AgentState {
+  return s.state === "paused" && s.resetsAt && Date.parse(s.resetsAt) <= now ? "finished" : s.state;
 }
 
 /**
@@ -112,7 +148,8 @@ export function nextState(
   lastMessage: string | undefined,
   prev?: Pick<SessionState, "state">,
   apiError?: ApiError,
-): Pick<SessionState, "state" | "question" | "resets"> | null {
+  now = Date.now(),
+): Pick<SessionState, "state" | "question" | "resetsAt"> | null {
   switch (input.hook_event_name) {
     case "UserPromptSubmit":
       return { state: "working" };
@@ -133,10 +170,10 @@ export function nextState(
         ? { state: "blocked", question: input.message?.slice(0, 120) }
         : null;
     case "StopFailure":
-      // Any other API error ends the turn too, but nothing resets it: it is left as it was.
-      return (input.error ?? apiError?.error) === RATE_LIMIT ? pausedOn(input.last_assistant_message, apiError) : null;
+      // Any other API error ends the turn with nothing to carry it on: your prompt is next, as after Stop.
+      return (input.error ?? apiError?.error) === RATE_LIMIT ? pausedOn(input.last_assistant_message, apiError, now) : { state: "finished" };
     case "Stop":
-      if (apiError?.error === RATE_LIMIT) return pausedOn(lastMessage, apiError);
+      if (apiError?.error === RATE_LIMIT) return pausedOn(lastMessage, apiError, now);
       return lastMessage && endsWithQuestion(lastMessage)
         ? { state: "asking", question: questionSummary(lastMessage) }
         : { state: "finished" };
@@ -145,16 +182,37 @@ export function nextState(
   }
 }
 
+/** The parts of a transcript entry read here. */
+interface TranscriptEntry {
+  type?: string;
+  message?: { content?: { type?: string; text?: string }[] };
+  /** Set on an entry Claude Code wrote in place of a reply when a request failed. */
+  isApiErrorMessage?: boolean;
+  error?: unknown;
+  apiErrorParams?: { rate_limit_info?: { resetsAt?: unknown } };
+}
+
+/** The last `bytes` of a file. */
+function tailOf(path: string, bytes: number): string {
+  const size = statSync(path).size;
+  const length = Math.min(size, bytes);
+  const buf = Buffer.alloc(length);
+  const fd = openSync(path, "r");
+  try {
+    readSync(fd, buf, 0, length, size - length);
+  } finally {
+    closeSync(fd);
+  }
+  return buf.toString("utf-8");
+}
+
 /** The transcript's assistant entries, last first, reading only the file's tail. */
-function* assistantEntries(transcriptPath: string, tailBytes: number): Generator<any> {
+function* assistantEntries(transcriptPath: string, tailBytes: number): Generator<TranscriptEntry> {
   if (!existsSync(transcriptPath)) return;
-  const size = statSync(transcriptPath).size;
-  const buf = readFileSync(transcriptPath);
-  const lines = buf.subarray(Math.max(0, size - tailBytes)).toString("utf-8").split("\n").reverse();
-  for (const line of lines) {
+  for (const line of tailOf(transcriptPath, tailBytes).split("\n").reverse()) {
     if (!line.includes('"assistant"')) continue;
     try {
-      const entry = JSON.parse(line);
+      const entry = JSON.parse(line) as TranscriptEntry;
       if (entry.type === "assistant") yield entry;
     } catch {
       // partial first line of the tail window
@@ -162,9 +220,9 @@ function* assistantEntries(transcriptPath: string, tailBytes: number): Generator
   }
 }
 
-const textOf = (entry: any): string => (entry.message?.content ?? [])
-  .filter((c: any) => c.type === "text")
-  .map((c: any) => c.text)
+const textOf = (entry: TranscriptEntry): string => (entry.message?.content ?? [])
+  .filter((c) => c.type === "text")
+  .map((c) => c.text)
   .join("\n");
 
 /** Last assistant text from a Claude Code JSONL transcript, reading only the file's tail. */

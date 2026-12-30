@@ -647,9 +647,10 @@ function prRow(pr) {
   return add(row, h("b", null, `#${pr.number}`), h("span", null, pr.title), h("span", "ge-out", "↗"), checks);
 }
 
-/** What an agent is doing, in words: waiting on you, paused on a usage limit (until when, if known), or at work. */
-const agentWords = (s) => (s.waiting ? "waiting on you" : s.state === "paused" ? S.host.pausedWords(s) : "at work");
-const agentTone = (s) => (s.waiting ? "needs-you" : s.state === "paused" ? "paused" : "building");
+/** What an agent is doing, by the state the app gives it: waiting on you, paused on a usage limit, or else at work. */
+const agentWords = (s) => ({ waiting: "waiting on you", paused: S.host.pausedWords(s) })[S.host.agentState(s)] ?? "at work";
+/** The colour an agent's row takes for that state. */
+const agentTone = (s) => ({ waiting: "needs-you", paused: "paused" })[S.host.agentState(s)] ?? "building";
 
 const agentRow = (s, i) => add(h("button", `ge-row ge-agent s-${agentTone(s)}`, null, { type: "button", "data-agent": i }),
   h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, agentWords(s), { title: agentWords(s) }));
@@ -1044,8 +1045,8 @@ function drawStage() {
  * Shows factory `view` in `container`. `host` is what the app lends: where the address points (`ticket`), whether
  * Orbit is offered (`orbit`), whether the factory is being read, its read error, the tools with a ticket page (`tools`),
  * the tools with a page for an agent or a PR's worktree (`linkTools`), the tickets with a worktree here (`withWorktree`),
- * what a tool is asked for to show an agent (`agentTarget`, nothing when it can't), how a paused agent is put in words
- * (`pausedWords`), the app's labels, and its actions.
+ * what a tool is asked for to show an agent (`agentTarget`, nothing when it can't), which state an agent is in
+ * (`agentState`) and how a paused one is put in words (`pausedWords`), the app's labels, and its actions.
  * Called on every update: it draws from scratch only when the factory changes.
  */
 function render(container, view, host) {

@@ -4,22 +4,24 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import type { Session } from "../../src/types";
 import { CHECKOUT_HASH, node, open, page, pr } from "./gods-eye.harness";
 
+/** Ten tonight on this computer's clock (the browser's too), so the page writes it "22:00" whenever the test runs. */
+const tonightAtTen = () => new Date(new Date().setHours(22, 0, 0, 0)).toISOString();
 /** CHK-2's agent, stopped on a usage limit that resets at ten. */
 const PAUSED: Session = {
   workspaceRef: "WS-1", title: "Payment form", cwd: "/w/CHK-2-payment-form", waiting: false, source: "hook", itemKey: "CHK-2",
-  state: "paused", resets: "22:00",
+  state: "paused", resetsAt: tonightAtTen(),
 };
 const work = (agent: Session) => ({ prs: [pr(12, "CHK-2-payment-form")], sessions: [agent] });
 
 const agentRow = () => page.locator(".ge-ticket .ge-agent");
-const cardLines = () => node("CHK-2").locator(".ge-extra span");
+const workLine = () => node("CHK-2").locator(".ge-extra span", { hasText: "PR #12" });
 
 describe("A paused agent's ticket card", () => {
   describe("with a reset time", () => {
     beforeEach(() => open({ work: work(PAUSED) }));
 
     test("says its agent is paused until the reset", async () => {
-      expect(await cardLines().nth(2).textContent()).toBe("PR #12 CI green · agent paused · usage limit, resets 22:00");
+      expect(await workLine().textContent()).toBe("PR #12 CI green · agent paused · usage limit, resets 22:00");
     });
 
     test("doesn't make the ticket your move", async () => {
@@ -46,7 +48,7 @@ describe("A paused agent's row in its ticket's view", () => {
 
   describe("with no reset time", () => {
     beforeEach(async () => {
-      await open({ hash: `${CHECKOUT_HASH}&ticket=CHK-2`, work: work({ ...PAUSED, resets: undefined }) });
+      await open({ hash: `${CHECKOUT_HASH}&ticket=CHK-2`, work: work({ ...PAUSED, resetsAt: undefined }) });
       await agentRow().waitFor();
     });
 

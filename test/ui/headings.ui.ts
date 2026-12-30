@@ -29,7 +29,9 @@ const agent = (name: string, over: Partial<Session> = {}): Session => ({
 });
 const waitingAgent = (name: string) => agent(name, { waiting: true, state: "asking", question: "Which one?" });
 const finishedAgent = (name: string, over: Partial<Session> = {}) => agent(name, { state: "finished", ...over });
-const pausedAgent = (name: string, over: Partial<Session> = {}) => agent(name, { state: "paused", resets: "22:00", ...over });
+/** Ten tonight on this computer's clock (the browser's too), so the page writes it "22:00" whenever the test runs. */
+const tonightAtTen = () => new Date(new Date().setHours(22, 0, 0, 0)).toISOString();
+const pausedAgent = (name: string, over: Partial<Session> = {}) => agent(name, { state: "paused", resetsAt: tonightAtTen(), ...over });
 
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve> | undefined;
@@ -75,7 +77,7 @@ async function open(s: { prs?: PullRequest[]; sessions?: Session[] }) {
     fetch: (req, srv) => (new URL(req.url).pathname === "/ws" ? (srv.upgrade(req, { data: undefined }) ? undefined : new Response("no", { status: 400 })) : handle(req, deps)),
     websocket: { open: (ws) => void ws.send(JSON.stringify({ type: "state", ...state(deps) })), message: () => {} },
   });
-  page = await browser.newPage();
+  page = await browser.newPage({ timezoneId: "UTC" }); // bun test's clock, so a time made here reads the same there
   await page.goto(`http://127.0.0.1:${server.port}/#token=${TOKEN}`);
   await page.locator("#counters .counter").first().waitFor();
 }
@@ -273,10 +275,20 @@ describe("an agent tile's state", () => {
   });
 
   describe("for an agent paused with no reset time", () => {
-    beforeEach(() => open({ sessions: [pausedAgent("one", { resets: undefined })] }));
+    beforeEach(() => open({ sessions: [pausedAgent("one", { resetsAt: undefined })] }));
 
     test("says only that it's paused on a usage limit", async () => {
       expect(await page.locator(`${agentTile("one")} .pause`).textContent()).toBe("paused · usage limit");
+    });
+  });
+
+  describe("for an agent paused until another day", () => {
+    const at = new Date(new Date().setHours(9, 30, 0, 0) + 3 * 86_400_000);
+    beforeEach(() => open({ sessions: [pausedAgent("one", { resetsAt: at.toISOString() })] }));
+
+    test("says the day as well as the time", async () => {
+      const day = at.toLocaleDateString("en-GB", { weekday: "short" });
+      expect(await page.locator(`${agentTile("one")} .pause`).textContent()).toBe(`paused · usage limit, resets ${day} 09:30`);
     });
   });
 

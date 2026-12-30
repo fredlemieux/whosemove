@@ -168,7 +168,8 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
   });
   if (tool === "tab") config["great-scott"]!.url = `http://127.0.0.1:${server.port}`; // its tab loads this server, not somewhere outside the test
   // Reduced motion, so the camera is where it's going as soon as it's sent there.
-  context = await browser.newContext({ viewport, reducedMotion: motion ? "no-preference" : "reduce", ...(touch && { hasTouch: true, isMobile: true }) });
+  // On bun test's clock (UTC), so a time made here reads the same on the page.
+  context = await browser.newContext({ viewport, timezoneId: "UTC", reducedMotion: motion ? "no-preference" : "reduce", ...(touch && { hasTouch: true, isMobile: true }) });
   page = await context.newPage();
   await page.addInitScript(([token, remembered, chart]) => {
     localStorage.setItem("work-token", token!);

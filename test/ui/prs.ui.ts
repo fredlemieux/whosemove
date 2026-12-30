@@ -159,7 +159,7 @@ describe("Your PRs rows", () => {
   });
 
   describe("a PR whose agent is paused on a usage limit", () => {
-    beforeEach(() => open({ prs: [pr(1)], sessions: [agent("ABC-1", { state: "paused", resets: "22:00" })] }));
+    beforeEach(() => open({ prs: [pr(1)], sessions: [agent("ABC-1", { state: "paused", resetsAt: new Date(Date.now() + 3_600_000).toISOString() })] }));
 
     test("says the agent is paused", async () => {
       expect(await chip(1, "Agent paused").count()).toBe(1);

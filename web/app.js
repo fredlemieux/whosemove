@@ -124,11 +124,22 @@ const canOpen = (s) => !!(s.workspaceRef || (s.app && !s.app.archived));
 // "Agent", or "Agent ×2" when there's more than one, so a duplicate is visible without tapping.
 const agentLabel = (agents, base = "Agent") => (agents.length > 1 ? `${base} ×${agents.length}` : base);
 
-// An agent stopped on a usage or rate limit, in words: when it resets, if its message said.
-const pausedWords = (s) => (s.resets ? `paused · usage limit, resets ${s.resets}` : "paused · usage limit");
+// When a limit resets, on a 24-hour clock, with the day when it isn't today: "22:00", "Fri 22:00".
+function resetWords(iso) {
+  const at = new Date(iso);
+  const clock = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return at.toDateString() === new Date().toDateString() ? clock : `${at.toLocaleDateString("en-GB", { weekday: "short" })} ${clock}`;
+}
 
-// An agent's chip on a row: its class and words, for one waiting on you or paused on a limit.
-const agentChip = (s) => (s.waiting ? ["waiting", "Agent waiting"] : s.state === "paused" ? ["paused", "Agent paused"] : ["", "Agent"]);
+// An agent stopped on a usage or rate limit, in words: when it resets, if that could be told.
+const pausedWords = (s) => (s.resetsAt ? `paused · usage limit, resets ${resetWords(s.resetsAt)}` : "paused · usage limit");
+
+// An agent's chip on a row: its state's class and words when it's waiting on you or paused on a limit, else plain.
+const AGENT_CHIP = { waiting: "Agent waiting", paused: "Agent paused" };
+function agentChip(s) {
+  const is = agentState(s);
+  return AGENT_CHIP[is] ? [is, AGENT_CHIP[is]] : ["", "Agent"];
+}
 
 // The agents on one item, to pick from. From a need, it can also start a new one with the playbook.
 function openPicker(itemKey, agents, target, title = itemName(itemKey)) {
@@ -990,7 +1001,7 @@ function renderFactory() {
     // It keeps what it has drawn and changes only what this update changed, so it is handed the view, not rebuilt.
     return eye.render(view, f, {
       ticket: route.ticket, orbit: !!state?.orbit, reading: reading.has(f.name), error: readErrors.get(f.name), tools: lentTools("ticket"),
-      linkTools: { agent: lentTools("agent"), worktree: lentTools("worktree") }, withWorktree: f.cards.filter((c) => hasWorktree(c.key)).map((c) => c.key), agentTarget, pausedWords,
+      linkTools: { agent: lentTools("agent"), worktree: lentTools("worktree") }, withWorktree: f.cards.filter((c) => hasWorktree(c.key)).map((c) => c.key), agentTarget, agentState, pausedWords,
       labels: { LINE_STATES, LINE_LABEL, MOVE_WHO }, factoryHash, navigate, openPr, openAgent, openTool, toast,
     });
   }
