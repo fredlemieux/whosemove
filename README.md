@@ -443,6 +443,8 @@ bun run test:ui
 
 CI (`.github/workflows/ci.yml`) runs the typecheck and both suites on every push to main and every pull request.
 
+`bun run readme-shots` retakes the screenshots in `assets/readme/`, dark and light, from the made-up data in `scripts/readme-shots/`.
+
 ## License
 
 MIT
