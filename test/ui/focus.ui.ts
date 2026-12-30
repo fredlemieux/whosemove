@@ -242,6 +242,17 @@ describe("the focus switcher", () => {
       expect(await page.locator(".fov-head span").innerText()).toBe("0 shown · 2 in other focuses");
     });
 
+    describe("when Your moves is tapped", () => {
+      beforeEach(async () => {
+        await page.locator("#mode-moves").click({ timeout: 2000 }); // hidden, it fails here rather than at the hook timeout
+        await page.waitForFunction(() => location.hash === "");
+      });
+
+      test("shows the focus's own moves", async () => {
+        expect(await page.locator("#factory-view").isVisible()).toBe(false);
+      });
+    });
+
     describe("when Show All is tapped", () => {
       beforeEach(async () => {
         await page.locator(".fov-head button", { hasText: "Show All" }).click();

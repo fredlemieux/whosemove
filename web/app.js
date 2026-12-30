@@ -767,7 +767,7 @@ async function readFactory(name) {
 
 function renderMode() {
   const n = factories().length;
-  $("mode").hidden = !n;
+  $("mode").hidden = !n && !inFactory(); // on a factory the focus hides, Your moves is still the way back
   $("mode-count").textContent = String(n);
   // With a tool on show neither view is: the tool's own tab is the one lit.
   const moves = !toolView && !inFactory();
