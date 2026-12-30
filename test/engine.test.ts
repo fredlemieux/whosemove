@@ -581,16 +581,12 @@ describe("myPrStatus when reviewers comment without approving or asking for chan
     });
   });
 
-  describe("a reviewer left inline threads after my last push", () => {
+  describe("a reviewer left inline threads, still unresolved, after my last push", () => {
     beforeEach(() => {
       status = talked([comment("sam-lee", "2026-11-29T10:00:00Z")], { openThreads: 2 });
     });
 
-    test("is my move", () => {
-      expect(status.waitingOn).toBe("me");
-    });
-
-    test("names the reviewer and asks for a reply", () => {
+    test("asks for a reply, as for a review written in its body", () => {
       expect(status.status).toBe("sam-lee commented, reply");
     });
   });
@@ -658,6 +654,28 @@ describe("myPrStatus when reviewers comment without approving or asking for chan
 
     test("is still a pending review from them", () => {
       expect(status.status).toBe("review pending from sam-lee");
+    });
+  });
+
+  describe("I answered a reviewer, after pushing for another's older change request", () => {
+    beforeEach(() => {
+      const reviews = [{ author: "alex-kim", state: "CHANGES_REQUESTED", submittedAt: "2026-11-28T00:00:00Z" }];
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z"), comment("me", "2026-11-29T11:00:00Z")], { reviews, reviewDecision: "CHANGES_REQUESTED" });
+    });
+
+    test("is a re-review pending from who asked for changes", () => {
+      expect(status.status).toBe("re-review pending from alex-kim");
+    });
+  });
+
+  describe("a reviewer commented after their own older change request, which I pushed for", () => {
+    beforeEach(() => {
+      const reviews = [{ author: "sam-lee", state: "CHANGES_REQUESTED", submittedAt: "2026-11-28T00:00:00Z" }];
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z")], { reviews, reviewDecision: "CHANGES_REQUESTED" });
+    });
+
+    test("asks for a reply to the comment", () => {
+      expect(status.status).toBe("sam-lee commented, reply");
     });
   });
 

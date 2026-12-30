@@ -1,4 +1,4 @@
-import type { FeatureGraph, FeatureTicket, Hold, PullRequest, Session, Ticket, Worktree } from "../types";
+import type { FeatureGraph, FeatureTicket, Hold, PrComment, PullRequest, Session, Ticket, Worktree } from "../types";
 import { fillTemplate, sh } from "./exec";
 import type { AdapterContext, AdapterOptions, CodeHost, SessionSource, TicketSource, WorktreeSource } from "./types";
 
@@ -33,10 +33,10 @@ export function toTickets(value: unknown): Ticket[] {
   });
 }
 
-function toComments(port: string, index: number, value: unknown): PullRequest["comments"] {
-  const ok = Array.isArray(value) && value.every((c) => typeof c?.author === "string" && typeof c.at === "string");
-  if (!ok) throw new Error(`command (${port}): item ${index}'s comments must be a list of { author, at, bot }`);
-  return (value as NonNullable<PullRequest["comments"]>).map((c) => ({ author: c.author, at: c.at, ...(c.bot === true && { bot: true }) }));
+function toComments(port: string, index: number, value: unknown): PrComment[] {
+  const ok = Array.isArray(value) && value.every((c) => typeof c?.author === "string" && typeof c.at === "string" && !Number.isNaN(Date.parse(c.at)));
+  if (!ok) throw new Error(`command (${port}): item ${index}'s comments must be a list of { author, at (ISO time), bot? }`);
+  return (value as PrComment[]).map((c) => ({ author: c.author, at: c.at, ...(c.bot === true && { bot: true }) }));
 }
 
 function toPrs(port: string, value: unknown): PullRequest[] {

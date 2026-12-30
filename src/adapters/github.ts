@@ -1,4 +1,4 @@
-import type { CiState, PullRequest, ReviewDecision } from "../types";
+import type { CiState, PrComment, PullRequest, ReviewDecision } from "../types";
 import { run } from "./exec";
 import type { AdapterContext, AdapterOptions, CodeHost, MergeOutcome } from "./types";
 
@@ -149,17 +149,16 @@ const isBot = (author: any) => author?.__typename === "Bot";
  * and the latest few (where the author's replies in threads are), and the latest few conversation comments. An
  * approval or change request is a review, not a comment. Undefined when GitHub wasn't asked.
  */
-function commentsOf(n: any): PullRequest["comments"] {
+function commentsOf(n: any): PrComment[] | undefined {
   if (!n.latestReviews && !n.reviews && !n.comments) return undefined;
   const reviews = [...(n.latestReviews?.nodes ?? []), ...(n.reviews?.nodes ?? [])].filter((r: any) => r.state === "COMMENTED");
-  const said = [
+  const said: PrComment[] = [
     ...reviews.map((r: any) => ({ author: r.author?.login ?? "", at: r.submittedAt, bot: isBot(r.author) })),
     ...(n.comments?.nodes ?? []).map((c: any) => ({ author: c.author?.login ?? "", at: c.createdAt, bot: isBot(c.author) })),
   ];
-  const seen = new Set<string>();
-  return said
-    .filter((c) => c.author && !seen.has(`${c.author} ${c.at}`) && seen.add(`${c.author} ${c.at}`))
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  // The same review can be both a reviewer's latest and among the latest few.
+  const once = new Map(said.filter((c) => c.author).map((c) => [`${c.author} ${c.at}`, c]));
+  return [...once.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
 export function toPr(n: any, ignore: string[] = []): PullRequest {

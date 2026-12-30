@@ -76,6 +76,13 @@ describe("toCodeHost", () => {
     });
   });
 
+  describe("when a PR's comment has a time that isn't one", () => {
+    test("throws naming the list", () => {
+      const pr = { repo: "acme/app", number: 1, title: "T", url: "u", branch: "b", comments: [{ author: "sam-lee", at: "yesterday" }] };
+      expect(() => toCodeHost({ myPrs: [pr] })).toThrow("codeHost.myPrs): item 0's comments");
+    });
+  });
+
   describe("when a PR lacks a number", () => {
     test("throws naming the list", () => {
       expect(() => toCodeHost({ myPrs: [{ repo: "o/r", title: "T", url: "u", branch: "b" }] })).toThrow("codeHost.myPrs");
