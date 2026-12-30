@@ -191,7 +191,7 @@ A ticket's **›** opens its own view: its way down the line, what it needs and 
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/ticket-dark.png">
-  <img src="../assets/readme/ticket-light.png" width="800" alt="One ticket's view: its stations from Build to Review to Merge, whose move it is, what it needs and unblocks, its PR, its agent and a past session that built it, the agent and the session each with a chip that opens it in Great Scott">
+  <img src="../assets/readme/ticket-light.png" width="800" alt="One ticket's view: its stations from Build to Review to Merge, whose move it is, what it needs and unblocks, its PR, then its agent and the session that built it, each with a chip that opens it in Great Scott">
 </picture></p>
 
 ### Orbit
