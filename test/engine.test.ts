@@ -601,6 +601,30 @@ describe("myPrStatus when reviewers comment without approving or asking for chan
     });
   });
 
+  describe("a reviewer commented again after my reply", () => {
+    beforeEach(() => {
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z"), comment("me", "2026-11-29T11:00:00Z"), comment("sam-lee", "2026-11-29T12:00:00Z")]);
+    });
+
+    test("is my move", () => {
+      expect(status.waitingOn).toBe("me");
+    });
+
+    test("counts the wait from their latest comment", () => {
+      expect(status.since).toBe("2026-11-29T12:00:00Z");
+    });
+  });
+
+  describe("my replies listed out of order, the latest after the reviewer's comment", () => {
+    beforeEach(() => {
+      status = talked([comment("me", "2026-11-29T12:00:00Z"), comment("sam-lee", "2026-11-29T11:00:00Z"), comment("me", "2026-11-29T10:00:00Z")]);
+    });
+
+    test("is waiting on the reviewer", () => {
+      expect(status.waitingOn).toBe("reviewers");
+    });
+  });
+
   describe("two reviewers commented since my last push", () => {
     beforeEach(() => {
       status = talked([comment("alex-kim", "2026-11-29T12:00:00Z"), comment("sam-lee", "2026-11-29T10:00:00Z")]);
@@ -665,6 +689,17 @@ describe("myPrStatus when reviewers comment without approving or asking for chan
 
     test("is a re-review pending from who asked for changes", () => {
       expect(status.status).toBe("re-review pending from alex-kim");
+    });
+  });
+
+  describe("I answered a reviewer, and only a bot has approved or asked for changes", () => {
+    beforeEach(() => {
+      const reviews = [{ author: "coderabbitai", state: "CHANGES_REQUESTED", submittedAt: "2026-11-28T00:00:00Z", bot: true }];
+      status = talked([comment("sam-lee", "2026-11-29T10:00:00Z"), comment("me", "2026-11-29T11:00:00Z")], { reviews });
+    });
+
+    test("is waiting on the reviewer", () => {
+      expect(status.status).toBe("waiting on sam-lee after your reply");
     });
   });
 

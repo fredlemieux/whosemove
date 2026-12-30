@@ -34,8 +34,8 @@ export function toTickets(value: unknown): Ticket[] {
 }
 
 function toComments(port: string, index: number, value: unknown): PrComment[] {
-  const ok = Array.isArray(value) && value.every((c) => typeof c?.author === "string" && typeof c.at === "string" && !Number.isNaN(Date.parse(c.at)));
-  if (!ok) throw new Error(`command (${port}): item ${index}'s comments must be a list of { author, at (ISO time), bot? }`);
+  const ok = Array.isArray(value) && value.every((c) => typeof c?.author === "string" && typeof c.at === "string" && !Number.isNaN(Date.parse(c.at)) && (c.bot === undefined || typeof c.bot === "boolean"));
+  if (!ok) throw new Error(`command (${port}): item ${index}'s comments must be a list of { author, at (ISO time), bot? (true or false) }`);
   return (value as PrComment[]).map((c) => ({ author: c.author, at: c.at, ...(c.bot === true && { bot: true }) }));
 }
 

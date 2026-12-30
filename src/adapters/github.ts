@@ -149,12 +149,14 @@ const isBot = (author: any) => author?.__typename === "Bot";
  * and the latest few (where the author's replies in threads are), and the latest few conversation comments. An
  * approval or change request is a review, not a comment. Undefined when GitHub wasn't asked.
  */
+const comment = (author: any, at: string): PrComment => ({ author: author?.login ?? "", at, ...(isBot(author) && { bot: true }) });
+
 function commentsOf(n: any): PrComment[] | undefined {
   if (!n.latestReviews && !n.reviews && !n.comments) return undefined;
   const reviews = [...(n.latestReviews?.nodes ?? []), ...(n.reviews?.nodes ?? [])].filter((r: any) => r.state === "COMMENTED");
   const said: PrComment[] = [
-    ...reviews.map((r: any) => ({ author: r.author?.login ?? "", at: r.submittedAt, bot: isBot(r.author) })),
-    ...(n.comments?.nodes ?? []).map((c: any) => ({ author: c.author?.login ?? "", at: c.createdAt, bot: isBot(c.author) })),
+    ...reviews.map((r: any) => comment(r.author, r.submittedAt)),
+    ...(n.comments?.nodes ?? []).map((c: any) => comment(c.author, c.createdAt)),
   ];
   // The same review can be both a reviewer's latest and among the latest few.
   const once = new Map(said.filter((c) => c.author).map((c) => [`${c.author} ${c.at}`, c]));

@@ -59,7 +59,7 @@ describe("toCodeHost", () => {
     });
 
     test("keeps them, with who is a bot", () => {
-      expect(prs[0]?.comments).toEqual([{ author: "sam-lee", at: "2026-12-01T10:00:00Z" }, { author: "coderabbitai", at: "2026-12-01T11:00:00Z", bot: true }]);
+      expect(prs[0]?.comments).toStrictEqual([{ author: "sam-lee", at: "2026-12-01T10:00:00Z" }, { author: "coderabbitai", at: "2026-12-01T11:00:00Z", bot: true }]);
     });
   });
 
@@ -79,6 +79,13 @@ describe("toCodeHost", () => {
   describe("when a PR's comment has a time that isn't one", () => {
     test("throws naming the list", () => {
       const pr = { repo: "acme/app", number: 1, title: "T", url: "u", branch: "b", comments: [{ author: "sam-lee", at: "yesterday" }] };
+      expect(() => toCodeHost({ myPrs: [pr] })).toThrow("codeHost.myPrs): item 0's comments");
+    });
+  });
+
+  describe("when a PR's comment says it's a bot with something other than true or false", () => {
+    test("throws naming the list", () => {
+      const pr = { repo: "acme/app", number: 1, title: "T", url: "u", branch: "b", comments: [{ author: "ci", at: "2026-12-01T10:00:00Z", bot: "yes" }] };
       expect(() => toCodeHost({ myPrs: [pr] })).toThrow("codeHost.myPrs): item 0's comments");
     });
   });

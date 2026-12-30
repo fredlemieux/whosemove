@@ -545,7 +545,7 @@ describe("toPr comments", () => {
     });
 
     test("keeps it as their comment", () => {
-      expect(comments).toEqual([{ author: "sam-lee", at: "2026-12-01T10:00:00Z", bot: false }]);
+      expect(comments).toStrictEqual([{ author: "sam-lee", at: "2026-12-01T10:00:00Z" }]);
     });
   });
 
@@ -555,7 +555,7 @@ describe("toPr comments", () => {
     });
 
     test("keeps it as the author's comment", () => {
-      expect(comments).toEqual([{ author: "me", at: "2026-12-01T11:00:00Z", bot: false }]);
+      expect(comments).toStrictEqual([{ author: "me", at: "2026-12-01T11:00:00Z" }]);
     });
   });
 
@@ -565,7 +565,7 @@ describe("toPr comments", () => {
     });
 
     test("keeps it at the time it was written", () => {
-      expect(comments).toEqual([{ author: "sam-lee", at: "2026-12-01T12:00:00Z", bot: false }]);
+      expect(comments).toStrictEqual([{ author: "sam-lee", at: "2026-12-01T12:00:00Z" }]);
     });
   });
 
