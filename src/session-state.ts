@@ -71,8 +71,8 @@ export function questionSummary(text: string): string | undefined {
 
 const RATE_LIMIT = "rate_limit";
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-/** "resets 10pm (Europe/Madrid)", "resets 3:30am", "resets Jan 2, 9pm (UTC)". */
-const RESETS = /\bresets\s+(?:([a-z]{3})[a-z]*\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b(?:\s*\(([^)]+)\))?/i;
+/** "resets 10pm (Europe/Madrid)", "resets at 3:30am", "resets Jan 2, 9pm (UTC)". */
+const RESETS = /\bresets\s+(?:at\s+)?(?:([a-z]{3})[a-z]*\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b(?:\s*\(([^)]+)\))?/i;
 const DAY_MS = 86_400_000;
 
 /** A clock's reading in `zone` at `t`, as if that reading were UTC: the difference from `t` is the zone's offset. */

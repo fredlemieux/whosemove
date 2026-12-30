@@ -369,6 +369,12 @@ describe("resetTime", () => {
     });
   });
 
+  describe("with \"at\" before the time", () => {
+    test("reads the time", () => {
+      expect(resetTime("Limit reached · resets at 10pm (UTC)", AT)?.toISOString()).toBe(iso("2026-12-30T22:00:00Z"));
+    });
+  });
+
   describe("with an hour already gone today", () => {
     test("is tomorrow at that hour", () => {
       expect(resetTime("You've hit your session limit · resets 9am (UTC)", AT)?.toISOString()).toBe(iso("2026-12-31T09:00:00Z"));
