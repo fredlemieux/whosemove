@@ -79,11 +79,47 @@ export interface SessionHandle {
   id?: string;
 }
 
+/** A PR a past session opened or pushed to, and the branch the session was on when it did, when known. */
+export interface PastPr {
+  repo: string;
+  number: number;
+  branch?: string;
+}
+
+/**
+ * One agent session from the past (or still going), as a history adapter finds it. Nothing a person wrote or read in
+ * it: only what ties it to a ticket and where a session viewer finds it.
+ */
+export interface PastSession {
+  sessionId: string;
+  /** Which adapter found it, e.g. "claude-transcripts". */
+  source: string;
+  /** Where a session viewer finds it: for Claude Code, its folder name under projects/. Never sent to the page. */
+  project: string;
+  /** Every branch it ran on, first seen first. */
+  branches: string[];
+  /** The PRs it opened or pushed to, first first. */
+  prs: PastPr[];
+  /** ISO. */
+  startedAt: string;
+  /** ISO: when it last wrote anything. */
+  endedAt: string;
+}
+
+/**
+ * The agent sessions that have run, finished or not, so a ticket can list the ones that worked on it. Read in the
+ * background with the factories; an adapter should keep its own cache, since it is read every few minutes.
+ */
+export interface HistorySource {
+  collect(ctx: AdapterContext): Promise<PastSession[]>;
+}
+
 export interface Ports {
   worktrees: WorktreeSource;
   codeHost: CodeHost;
   tickets: TicketSource;
   sessions: SessionSource;
+  history: HistorySource;
 }
 
 export type PortName = keyof Ports;

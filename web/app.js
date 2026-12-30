@@ -183,8 +183,8 @@ function openAgent(s) {
 // ── other tools (config "tools"): a tab shows one under this header, a button opens one on its own
 const upTools = (link) => (state?.tools ?? []).filter((t) => t.up && (!link || t.links[link]));
 
-// target: {} for its home page, { agent } or { pr, repo } for the page about that agent or PR, or { feature, ticket }
-// for the page about a factory's ticket.
+// target: {} for its home page, { agent } or { pr, repo } for the page about that agent or PR, { feature, ticket } for
+// the page about a factory's ticket, or { session, feature, ticket } for the page about a past session on that ticket.
 async function openTool(t, target = {}) {
   const r = await api("/api/tool", { tool: t.id, ...target });
   if (!r.ok) return toast(r.error, true);
@@ -1001,7 +1001,7 @@ function renderFactory() {
     // It keeps what it has drawn and changes only what this update changed, so it is handed the view, not rebuilt.
     return eye.render(view, f, {
       ticket: route.ticket, orbit: !!state?.orbit, reading: reading.has(f.name), error: readErrors.get(f.name), tools: lentTools("ticket"),
-      linkTools: { agent: lentTools("agent"), worktree: lentTools("worktree") }, withWorktree: f.cards.filter((c) => hasWorktree(c.key)).map((c) => c.key), agentTarget, agentState, pausedWords,
+      linkTools: { agent: lentTools("agent"), worktree: lentTools("worktree"), session: lentTools("session") }, withWorktree: f.cards.filter((c) => hasWorktree(c.key)).map((c) => c.key), agentTarget, agentState, pausedWords,
       labels: { LINE_STATES, LINE_LABEL, MOVE_WHO }, factoryHash, navigate, openPr, openAgent, openTool, toast,
     });
   }

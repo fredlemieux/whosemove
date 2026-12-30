@@ -300,7 +300,7 @@ Placeholders, checkout details and the config check are all in the [agents guide
 
 ## Adapters
 
-`work` reads from four **ports**. Each port names an **adapter** in config; everything else in that block is the adapter's options.
+`work` reads from five **ports**. Each port names an **adapter** in config; everything else in that block is the adapter's options.
 
 | Port | What it supplies | Built-in adapters |
 |------|------------------|-------------------|
@@ -308,6 +308,7 @@ Placeholders, checkout details and the config check are all in the [agents guide
 | `codeHost` | your open PRs and reviews requested from you | `github`, `command`, `none` |
 | `tickets` | tickets assigned to you | `jira`, `command`, `none` |
 | `sessions` | coding-agent sessions and whether they wait on you | `cmux`, `claude-hook`, `command`, `none` |
+| `history` | past agent sessions, so a factory ticket lists the ones that worked on it | `claude-transcripts` (default), `none` |
 
 A failing adapter never stops the others: its error is shown under the list and the rest still works.
 
@@ -327,6 +328,7 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 - [session apps](docs/ADAPTERS.md#session-apps) such as Conductor
 - [tools](docs/ADAPTERS.md#tools-other-local-apps-one-tap-away): other local web apps, one tap away
 - [factories](docs/ADAPTERS.md#factories)
+- [history](docs/ADAPTERS.md#history-past-agent-sessions): past agent sessions on a factory's tickets
 - [writing a built-in adapter](docs/ADAPTERS.md#writing-a-built-in-adapter)
 
 ## Claude Code hook (optional)
@@ -360,7 +362,8 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 | `keyPattern` | `^(?:[\w-]+/)?([A-Z][A-Z0-9]+-\d+)` | regex for the ticket key in a branch name; first capture group is the key |
 | `staleAfterHours` | `48` | an In Progress item with no commits for this long is stale |
 | `cacheTtlSeconds` | `60` | how long a snapshot is reused |
-| `worktrees` / `codeHost` / `tickets` / `sessions` | `git` / `github` / `none` / `none` | adapter per port, see [Adapters](docs/ADAPTERS.md) |
+| `worktrees` / `codeHost` / `tickets` / `sessions` / `history` | `git` / `github` / `none` / `none` / `claude-transcripts` | adapter per port, see [Adapters](docs/ADAPTERS.md) |
+| `history.maxAgeDays` | `60` | how far back a factory ticket's past sessions go, see [History](docs/ADAPTERS.md#history-past-agent-sessions) |
 | `features` | `[]` | factories, see [Factories](docs/ADAPTERS.md#factories) |
 | `sessions.apps` | every app (`["conductor"]`) | desktop apps whose agents open in the app, see [Session apps](docs/ADAPTERS.md#session-apps) |
 | `tools` | `{}` | other local web apps, see [Tools](docs/ADAPTERS.md#tools-other-local-apps-one-tap-away) |
@@ -382,6 +385,7 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 | `WORK_CONFIG` | config path |
 | `WORK_CACHE` | snapshot path |
 | `WORK_SESSIONS_DIR` | hook state |
+| `WORK_HISTORY_INDEX` | the index of past sessions (a cache, safe to delete) |
 | `WORK_LEDGER` | sessions `--session` launched |
 | `WORK_PROMPTS_DIR` | prompt files |
 | `WORK_UPDATE_STATE` | last update check |

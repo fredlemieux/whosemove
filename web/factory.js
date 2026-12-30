@@ -3,7 +3,7 @@
 // address); it draws once, then changes only what a live update changed, so the camera and the selection stay put.
 // Orbit (web/orbit.js) is a second picture of the same factory, with the same selection, tiles, line and ticket view.
 // All data is inserted with textContent: titles and reasons come from other people's tickets.
-import { detailAt, frame, insideAt, keyPad, labelAt, layout, pinchRange, startScale, walk, ZOOM } from "./factory-layout.js";
+import { detailAt, frame, insideAt, keyPad, labelAt, layout, pinchRange, spreadColumn, startScale, walk, ZOOM } from "./factory-layout.js";
 import { createNavigator, mark, wirePan } from "./navigator.js";
 import { createOrbit } from "./orbit.js";
 import { wirePinch } from "./pinch.js";
@@ -308,22 +308,40 @@ function stageHeight(asked) {
   return stage.clientHeight;
 }
 
+/**
+ * Lays the picture out again with its waves `column` apart: a stage wider than the picture at its start zoom has
+ * them spread to fill it, so the cards stay the size the height allows. Zooming leaves the spacing alone; only a
+ * stage that changed its size changes it. Gives how far across the picture the stage's middle was, for `fit` to
+ * put back, or nothing when the waves are that far apart already.
+ */
+function respread(column) {
+  const { stage, laid, scale } = S;
+  if (column === laid.column) return null;
+  const middle = (stage.scrollLeft + stage.clientWidth / 2) / (laid.width * scale);
+  drawPicture(column);
+  applyLight();
+  return middle;
+}
+
 /** The stage's size as the camera's sums want it. */
 const stageSize = () => ({ width: S.stage.clientWidth, height: S.stage.clientHeight });
 
 function fit() {
-  const { stage, laid } = S;
+  const { stage } = S;
   const width = stage.clientWidth;
-  if (!width || !laid || inOrbit()) return; // the orbit chart fits itself
+  if (!width || !S.laid || inOrbit()) return; // the orbit chart fits itself
   // Turned or resized: start again from the start. The width with its border, so only a real resize counts.
   if (S.fitWidth !== stage.offsetWidth) S.zoom = null;
   S.fitWidth = stage.offsetWidth;
-  const height = stageHeight(Math.round(laid.height * startScale({ width, height: Infinity }, laid, S.titles, S.insisted).start));
-  const { start, titles } = startScale({ width, height }, laid, S.titles, S.insisted);
+  const { natural } = S.laid;
+  const height = stageHeight(Math.round(natural.height * startScale({ width, height: Infinity }, natural, S.titles, S.insisted).start));
+  const { start, titles } = startScale({ width, height }, natural, S.titles, S.insisted);
   if (titles !== S.asTitles) {
     S.asTitles = titles;
     drawCards();
   }
+  const middle = respread(spreadColumn(width, S.laid, start));
+  const { laid } = S;
   const box = !S.zoom && S.region ? frame(laid, members(S.region).map((c) => c.key)) : null;
   let scale = S.zoom ?? start;
   let pad = 0;
@@ -332,6 +350,8 @@ function fit() {
     scale = clamp(Math.min((width - pad) / box.w, height / box.h), start, Math.max(start * 2.1, 1.05));
   }
   applyScale(scale, S.region && width >= 900 ? PANEL : 0);
+  // A reader zoomed in keeps the part of the picture they were on, though its waves have moved.
+  if (S.zoom && middle !== null) stage.scrollLeft = middle * laid.width * scale - width / 2;
   if (box) {
     stage.scrollTo({
       left: (box.x + box.w / 2) * scale - (width - pad) / 2,
@@ -349,7 +369,7 @@ function pictureAt(x, y) {
 
 /** Zooms to `scale`, keeping the picture's point `at` under the screen's point (x, y). */
 function zoomAt(scale, x, y, at) {
-  const { min, max } = pinchRange(stageSize(), S.laid, S.titles, S.insisted);
+  const { min, max } = pinchRange(stageSize(), S.laid.natural, S.titles, S.insisted);
   const to = clamp(scale, min, max);
   S.zoom = to;
   applyScale(to, S.region && S.stage.clientWidth >= 900 ? PANEL : 0);
@@ -661,9 +681,68 @@ function agentRow(s, i) {
     h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, words, { title: words }));
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const two = (n) => String(n).padStart(2, "0");
+
+/** How long a session ran, from its first line to its last: "40 min", "2 h 5 min", "3 days". */
+function lasted(fromIso, toIso) {
+  const minutes = Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 60_000);
+  if (!(minutes >= 1)) return "under a minute";
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+  return plural(Math.round(minutes / (24 * 60)), "day");
+}
+
+/** When a session started, in this device's time: "30 Nov 09:05". */
+function startedOn(iso) {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** What a past session did for the ticket: built it, or orchestrated it among other PRs. */
+const pastRole = (p) => (p.role === "orchestrated" ? ["Orchestrated", `also ${plural(p.otherPrs, "other PR")}`] : ["Built it", ""]);
+
+function pastRow(p) {
+  const [role, also] = pastRole(p);
+  return add(h("div", `ge-row ge-past s-${p.role === "orchestrated" ? "in-review" : "done"}`),
+    h("i"), h("b", null, role), h("span", null, also), h("em", null, `${startedOn(p.startedAt)} · ${lasted(p.startedAt, p.endedAt)}`));
+}
+
+const resumeCommand = (p) => `claude --resume ${p.id}`;
+
+/** A past session's row, with a chip for each running tool that has a page for it, or else a way to resume it by hand. */
+function pastSessionRow(p, i) {
+  if (S.host.linkTools.session.length) return linked(pastRow(p), "session", i);
+  const copy = h("button", "row-chip", "Copy resume", { type: "button", "data-resume": i, "aria-label": `Copy ${resumeCommand(p)}`, title: resumeCommand(p) });
+  return add(h("div", "ge-linked"), pastRow(p), add(h("div", "ge-chips"), copy));
+}
+
+/** Puts text on the clipboard: through the Clipboard API where the page may use it, else through a selection. */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = h("textarea", "ge-copy", text);
+    document.body.append(area);
+    area.select();
+    const done = document.execCommand("copy");
+    area.remove();
+    return done;
+  }
+}
+
+async function copyResume(at) {
+  const p = card(S.ticket).pastSessions[Number(at)];
+  const text = resumeCommand(p);
+  const copied = await copyText(text);
+  S.host.toast(copied ? `Copied: ${text}` : `Couldn't copy it: ${text}`, !copied);
+}
+
 /**
- * A PR's or an agent's row, with a chip beside it for each running tool that has a page for it (`link`: "worktree" or
- * "agent"). `at` is the PR's place in the ticket's PRs, or the agent's in its agents. No tool for it leaves the row alone.
+ * A PR's, an agent's or a past session's row, with a chip beside it for each running tool that has a page for it
+ * (`link`: "worktree", "agent" or "session"). `at` is its place in the ticket's PRs, agents or past sessions. No tool
+ * for it leaves the row alone.
  */
 function linked(row, link, at) {
   const tools = S.host.linkTools[link];
@@ -674,7 +753,7 @@ function linked(row, link, at) {
   return add(h("div", "ge-linked"), row, add(h("div", "ge-chips"), ...chips));
 }
 
-/** Opens a tool's page for the PR's worktree, or for the agent, a chip stands for. */
+/** Opens a tool's page for the PR's worktree, the agent or the past session a chip stands for. */
 function openLinked(chip) {
   const { link, linkTool, at } = chip.dataset;
   const c = card(S.ticket);
@@ -682,6 +761,7 @@ function openLinked(chip) {
   const tool = S.host.linkTools[link].find((t) => t.id === linkTool);
   if (!tool) return S.host.toast("That tool isn't running any more", true);
   if (link === "agent") return S.host.openTool(tool, S.host.agentTarget(c.sessions[Number(at)]));
+  if (link === "session") return S.host.openTool(tool, { session: c.pastSessions[Number(at)].id, feature: S.name, ticket: c.key });
   const pr = c.prs[Number(at)];
   S.host.openTool(tool, { pr: pr.number, repo: pr.repo });
 }
@@ -737,9 +817,12 @@ function drawTicket() {
   // A PR's worktree, when there is one here, and an agent with a session id each open in any tool that has a page for them.
   const worktree = host.withWorktree.includes(c.key);
   add(work, c.prs.length ? add(h("div", "ge-prs"), ...c.prs.map((pr, i) => (worktree ? linked(prRow(pr), "worktree", i) : prRow(pr)))) : h("p", "ge-none", "No PR yet."));
+  const past = c.pastSessions ?? [];
   add(work, c.sessions.length
     ? add(h("div", "ge-rows"), ...c.sessions.map((s, i) => (host.agentTarget(s) ? linked(agentRow(s, i), "agent", i) : agentRow(s, i))))
-    : h("p", "ge-none", "No agent on it."));
+    : !past.length && h("p", "ge-none", "No agent on it."));
+  // The sessions that worked on it before, finished or not: each opens in a tool with a page for it, or resumes by hand.
+  if (past.length) add(work, eyebrow("Sessions"), add(h("div", "ge-rows ge-pasts"), ...past.map(pastSessionRow)));
 
   const doors = host.tools.map((tool) => add(
     h("section", "ge-panel ge-handoff"),
@@ -872,6 +955,7 @@ function onClick(e) {
   }
   if (at('[data-act="line"]')) return setFolded(!S.folded);
   if ((x = at("[data-link]"))) return openLinked(x);
+  if ((x = at("[data-resume]"))) return copyResume(x.dataset.resume);
   if ((x = at("[data-cards]"))) return setTitles(x.dataset.cards === "titles");
   if ((x = at("[data-picture]"))) return setPicture(x.dataset.picture);
   if (at('[data-act="drift"]')) return S.orbit.toggleDrift();
@@ -1029,9 +1113,10 @@ function mount(container, name) {
   wirePinch(orbit.scroller, { live: () => live() && inOrbit(), ...orbit.camera });
 }
 
-function drawPicture() {
+/** Draws the picture on show. God's-eye keeps its waves as far apart as they were, unless `column` says otherwise. */
+function drawPicture(column = S.laid?.column) {
   if (inOrbit()) return S.orbit.draw(S.view, { heavy: S.heavy, region: S.region, labels: S.host.labels, titles: S.titles, who, url: safeUrl });
-  S.laid = layout(S.view); // one card size at every zoom, so zooming never moves a card
+  S.laid = layout(S.view, { column }); // one card size at every zoom, so zooming never moves a card
   drawDecor();
   drawNodes();
   drawEdges();
@@ -1050,7 +1135,7 @@ function drawStage() {
 /**
  * Shows factory `view` in `container`. `host` is what the app lends: where the address points (`ticket`), whether
  * Orbit is offered (`orbit`), whether the factory is being read, its read error, the tools with a ticket page (`tools`),
- * the tools with a page for an agent or a PR's worktree (`linkTools`), the tickets with a worktree here (`withWorktree`),
+ * the tools with a page for an agent, a PR's worktree or a past session (`linkTools`), the tickets with a worktree here (`withWorktree`),
  * what a tool is asked for to show an agent (`agentTarget`, nothing when it can't), which state an agent is in
  * (`agentState`) and how a paused one is put in words (`pausedWords`), the app's labels, and its actions.
  * Called on every update: it draws from scratch only when the factory changes.

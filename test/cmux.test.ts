@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { SessionState } from "../src/session-state";
-import { activateCommand, agentInForeground, windowOf, tabTtys, type CmuxNotification, cleanTitle, liveStates, mergeSessions, parseCreatedRef, tabTitles, waitingWorkspaces } from "../src/adapters/cmux";
+import { activateCommand, agentInForeground, cmuxAdapter, type CmuxDeps, type CmuxLookup, resolveCmux, windowOf, tabTtys, type CmuxNotification, cleanTitle, liveStates, mergeSessions, parseCreatedRef, tabTitles, waitingWorkspaces } from "../src/adapters/cmux";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const HOUR = 3_600_000;
@@ -299,5 +301,231 @@ describe("activateCommand", () => {
 
   test("falls back to the released cmux", () => {
     expect(activateCommand({})).toEqual(["open", "-b", "com.cmuxterm.app"]);
+  });
+});
+
+describe("resolveCmux", () => {
+  const ON_PATH = "/usr/local/bin/cmux";
+  const APP = "/Applications/cmux.app/Contents/Resources/bin/cmux";
+  const USER_APP = join(homedir(), "Applications/cmux.app/Contents/Resources/bin/cmux");
+  let onPath: string | null;
+  let executables: Set<string>;
+  let lookup: CmuxLookup;
+
+  beforeEach(() => {
+    onPath = null;
+    executables = new Set();
+    lookup = { which: (name) => (name === "cmux" ? onPath : null), isExecutable: (p) => executables.has(p) };
+  });
+
+  describe("when cmux is on PATH", () => {
+    beforeEach(() => {
+      onPath = ON_PATH;
+      executables.add(APP);
+    });
+
+    test("uses the one on PATH", () => {
+      expect(resolveCmux(undefined, lookup)).toBe(ON_PATH);
+    });
+  });
+
+  describe("when cmux isn't on PATH but the app is in /Applications", () => {
+    beforeEach(() => executables.add(APP));
+
+    test("uses the CLI inside the app", () => {
+      expect(resolveCmux(undefined, lookup)).toBe(APP);
+    });
+  });
+
+  describe("when cmux isn't on PATH but the app is in ~/Applications", () => {
+    beforeEach(() => executables.add(USER_APP));
+
+    test("uses the CLI inside the user's app", () => {
+      expect(resolveCmux(undefined, lookup)).toBe(USER_APP);
+    });
+  });
+
+  describe("when cmuxPath is set", () => {
+    beforeEach(() => {
+      onPath = ON_PATH;
+      executables.add("/opt/cmux/bin/cmux");
+    });
+
+    test("uses cmuxPath over the one on PATH", () => {
+      expect(resolveCmux("/opt/cmux/bin/cmux", lookup)).toBe("/opt/cmux/bin/cmux");
+    });
+  });
+
+  describe("when cmuxPath starts with ~", () => {
+    beforeEach(() => executables.add(join(homedir(), "bin/cmux")));
+
+    test("expands it to the home directory", () => {
+      expect(resolveCmux("~/bin/cmux", lookup)).toBe(join(homedir(), "bin/cmux"));
+    });
+  });
+
+  describe("when cmuxPath isn't an executable", () => {
+    beforeEach(() => {
+      onPath = ON_PATH;
+    });
+
+    test("says to fix or remove cmuxPath", () => {
+      expect(() => resolveCmux("/opt/cmux/bin/cmux", lookup)).toThrow('cmux not found at "/opt/cmux/bin/cmux": fix "cmuxPath"');
+    });
+  });
+
+  describe("when cmuxPath isn't a string", () => {
+    beforeEach(() => {
+      onPath = ON_PATH;
+    });
+
+    test("says cmuxPath must be the CLI's path", () => {
+      expect(() => resolveCmux(123, lookup)).toThrow('"cmuxPath" in the sessions block of your config must be the path to the cmux CLI');
+    });
+  });
+
+  describe("when cmuxPath is empty", () => {
+    beforeEach(() => {
+      onPath = ON_PATH;
+    });
+
+    test("says cmuxPath must be the CLI's path", () => {
+      expect(() => resolveCmux("", lookup)).toThrow('"cmuxPath" in the sessions block of your config must be the path to the cmux CLI');
+    });
+  });
+
+  describe("when cmux is nowhere", () => {
+    test("says to install cmux or set cmuxPath", () => {
+      expect(() => resolveCmux(undefined, lookup)).toThrow('cmux not found: install cmux (https://cmux.dev), or set "cmuxPath"');
+    });
+  });
+});
+
+describe("cmuxAdapter's cmux CLI", () => {
+  const CLI = "/Applications/cmux.app/Contents/Resources/bin/cmux";
+  const ctx = { now: NOW, env: {} };
+  const TREE = JSON.stringify({ windows: [{ id: "win-1", workspaces: [{ id: "ws-1", ref: "workspace:1", panes: [{ ref: "surface:1", id: "sf-1", title: "t", tty: "ttys001" }] }] }] });
+  let calls: string[][];
+  let whichCalls: number;
+  let deps: CmuxDeps;
+
+  /** The CLI each cmux command ran, leaving out the other programs the adapter runs. */
+  const cmuxClis = () => calls.filter((c) => c[0] !== "ps" && c[0] !== "open").map((c) => c[0]);
+  const expectAllCli = () => {
+    expect(cmuxClis().length).toBeGreaterThan(0);
+    expect(cmuxClis().every((cli) => cli === CLI)).toBe(true);
+  };
+
+  beforeEach(() => {
+    calls = [];
+    whichCalls = 0;
+    deps = {
+      lookup: { which: () => (whichCalls++, null), isExecutable: (p) => p === CLI },
+      readStates: () => [],
+      run: async (cmd) => {
+        calls.push(cmd);
+        if (cmd[0] === "ps") return "S+ claude\n";
+        if (cmd.includes("tree")) return TREE;
+        if (cmd.includes("new-workspace")) return "OK workspace:1";
+        if (cmd.includes("list-notifications")) return "[]";
+        if (cmd.includes("workspace")) return JSON.stringify({ workspaces: [{ id: "ws-1", ref: "workspace:1", current_directory: "/w" }] });
+        return "";
+      },
+    };
+  });
+
+  describe("when collecting sessions", () => {
+    beforeEach(() => cmuxAdapter({ adapter: "cmux" }, deps).collect(ctx));
+
+    test("runs every cmux command through the resolved CLI", () => {
+      expectAllCli();
+    });
+  });
+
+  describe("when focusing a tab", () => {
+    beforeEach(() => cmuxAdapter({ adapter: "cmux" }, deps).focus!("workspace:1", ctx, "sf-1"));
+
+    test("runs every cmux command through the resolved CLI", () => {
+      expectAllCli();
+    });
+  });
+
+  describe("when reading a screen", () => {
+    beforeEach(() => cmuxAdapter({ adapter: "cmux" }, deps).read!("workspace:1", ctx, "sf-1", 10));
+
+    test("runs cmux through the resolved CLI", () => {
+      expectAllCli();
+    });
+  });
+
+  describe("when typing into an agent's tab", () => {
+    beforeEach(() => cmuxAdapter({ adapter: "cmux" }, deps).send!("workspace:1", ctx, "sf-1", { text: "hi" }));
+
+    test("runs every cmux command through the resolved CLI", () => {
+      expectAllCli();
+    });
+  });
+
+  describe("when pressing a key in an agent's tab", () => {
+    beforeEach(() => cmuxAdapter({ adapter: "cmux" }, deps).send!("workspace:1", ctx, "sf-1", { key: "enter" }));
+
+    test("runs every cmux command through the resolved CLI", () => {
+      expectAllCli();
+    });
+  });
+
+  describe("when opening a workspace", () => {
+    beforeEach(() => cmuxAdapter({ adapter: "cmux" }, deps).open!("/w", "name", ctx));
+
+    test("runs every cmux command through the resolved CLI", () => {
+      expectAllCli();
+    });
+  });
+
+  describe("when used more than once", () => {
+    beforeEach(async () => {
+      const adapter = cmuxAdapter({ adapter: "cmux" }, deps);
+      await adapter.read!("workspace:1", ctx, undefined, 10);
+      await adapter.read!("workspace:1", ctx, undefined, 10);
+    });
+
+    test("looks the CLI up only once", () => {
+      expect(whichCalls).toBe(1);
+    });
+  });
+
+  describe("when cmux is installed after the first call", () => {
+    beforeEach(async () => {
+      let installed = false;
+      deps.lookup = { which: () => null, isExecutable: (p) => installed && p === CLI };
+      const adapter = cmuxAdapter({ adapter: "cmux" }, deps);
+      await adapter.read!("workspace:1", ctx, undefined, 10).catch(() => {});
+      installed = true;
+      await adapter.read!("workspace:1", ctx, undefined, 10);
+    });
+
+    test("finds it on the next call", () => {
+      expect(cmuxClis()).toEqual([CLI]);
+    });
+  });
+
+  describe("when cmuxPath isn't an executable", () => {
+    test("fails collecting with the cmuxPath message", async () => {
+      await expect(cmuxAdapter({ adapter: "cmux", cmuxPath: "/opt/cmux/bin/cmux" }, deps).collect(ctx)).rejects.toThrow('fix "cmuxPath"');
+    });
+  });
+
+  describe("when cmux can't be found", () => {
+    beforeEach(() => {
+      deps.lookup = { which: () => null, isExecutable: () => false };
+    });
+
+    test("collects no cmux sessions instead of failing", async () => {
+      expect(await cmuxAdapter({ adapter: "cmux" }, deps).collect(ctx)).toEqual([]);
+    });
+
+    test("fails an action with the not-found message", async () => {
+      await expect(cmuxAdapter({ adapter: "cmux" }, deps).read!("workspace:1", ctx, undefined, 10)).rejects.toThrow("cmux not found: install cmux");
+    });
   });
 });

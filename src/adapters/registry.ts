@@ -1,4 +1,5 @@
 import { claudeHookAdapter } from "./claude-hook";
+import { claudeTranscriptsAdapter } from "./claude-transcripts";
 import { cmuxAdapter } from "./cmux";
 import { commandCodeHost, commandSessions, commandTickets, commandWorktrees } from "./command";
 import { gitAdapter } from "./git";
@@ -20,6 +21,7 @@ export const ADAPTERS: Factories = {
   },
   tickets: { jira: jiraAdapter, shortcut: shortcutAdapter, command: commandTickets, none: () => none },
   sessions: { cmux: cmuxAdapter, "claude-hook": claudeHookAdapter, command: commandSessions, none: () => none },
+  history: { "claude-transcripts": claudeTranscriptsAdapter, none: () => none },
 };
 
 export function buildAdapter<P extends PortName>(port: P, opts: AdapterOptions): Ports[P] {

@@ -407,6 +407,12 @@ a.ge-key { padding-block: var(--key-pad, 1px); margin-block: calc(1px - var(--ke
 .ge-linked { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .ge-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .ge-chips .row-chip { font-family: inherit; cursor: pointer; }
+/* A past session's row: what it did and when; only its chips act. */
+.ge-pasts { margin-top: 2px; }
+.ge-row.ge-past { cursor: default; }
+.ge-past b { font-family: inherit; }
+.ge-past em { max-width: none; font-variant-numeric: tabular-nums; }
+.ge-copy { position: fixed; top: -100px; opacity: 0; }
 .ge-handoff { border-color: color-mix(in oklab, var(--hl-down) 45%, var(--line)); background: color-mix(in oklab, var(--hl-down) 6%, var(--card)); }
 .ge-handoff .ge-eye { color: var(--hl-down); }
 .ge-handoff p { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-2); }
@@ -424,7 +430,7 @@ a.ge-key { padding-block: var(--key-pad, 1px); margin-block: calc(1px - var(--ke
   a.ge-key:hover { background: linear-gradient(color-mix(in oklab, var(--ink) 14%, transparent) 0 0) center / 100% 17px no-repeat; }
   a.ge-keylink:hover { text-decoration: underline; }
   .ge-x:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); }
-  .ge-row:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); }
+  .ge-row:not(.ge-past):hover { background: color-mix(in oklab, var(--ink) 7%, transparent); }
   .ge-linehead:hover { color: var(--ink-2); }
   .ge-chips .row-chip:hover { color: var(--ink); border-color: var(--ink-3); }
   .ge-btn:hover { border-color: var(--ink-3); transform: translateY(-1px); }

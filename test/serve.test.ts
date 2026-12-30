@@ -579,6 +579,39 @@ describe("work serve API", () => {
       });
     });
 
+    describe("for a past session on a factory's ticket", () => {
+      const past = { sessionId: "past-1", source: "claude-transcripts", project: "-w-old-folder", branches: ["CHK-7-receipt"], prs: [], startedAt: "2026-11-01T09:00:00.000Z", endedAt: "2026-11-01T10:00:00.000Z" };
+      const other = { ...past, sessionId: "past-2", branches: ["CHK-8-other"] };
+
+      beforeEach(() => {
+        const ticket = { key: "CHK-7", title: "Receipt email", status: "To Do", statusCategory: "new", url: "https://tracker.test/browse/CHK-7" };
+        const factory = buildFeature({ name: "Checkout v2", tickets: [ticket], links: [] }, [], [], undefined, (w) => (w.key === "CHK-7" ? [{ id: "past-1", role: "built", startedAt: past.startedAt, endedAt: past.endedAt, otherPrs: 0 }] : []));
+        deps.snapshot = () => ({ ...snap([]), features: [factory] });
+        deps.history = () => [past, other];
+      });
+
+      test("gives the tool's agent page for it, in the folder its transcript is in", async () => {
+        expect((await tool({ tool: "gs", session: "past-1", feature: "Checkout v2", ticket: "CHK-7" })).url).toBe("http://127.0.0.1:4777/#/-w-old-folder/past-1/timeline");
+      });
+
+      test("refuses a session the history has but the ticket doesn't list", async () => {
+        expect((await tool({ tool: "gs", session: "past-2", feature: "Checkout v2", ticket: "CHK-7" })).error).toBe("no such session on a ticket here");
+      });
+
+      test("refuses a ticket the factory doesn't have", async () => {
+        expect((await req("POST", "/api/tool", { tool: "gs", session: "past-1", feature: "Checkout v2", ticket: "CHK-99" })).status).toBe(404);
+      });
+
+      test("refuses a tool with no agent link", async () => {
+        expect((await tool({ tool: "wr", session: "past-1", feature: "Checkout v2", ticket: "CHK-7" })).error).toBe("wr has no page for that session");
+      });
+
+      test("refuses a tool whose agent link needs a folder the history doesn't keep", async () => {
+        deps.tools!.config.gs!.links = { agent: "/#/{cwd}/{sessionId}" };
+        expect((await tool({ tool: "gs", session: "past-1", feature: "Checkout v2", ticket: "CHK-7" })).error).toBe("gs has no page for that session");
+      });
+    });
+
     describe("without tools configured", () => {
       beforeEach(() => {
         delete deps.tools;

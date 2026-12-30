@@ -79,6 +79,7 @@ const LANE_PAD = 8; // and how far one that doesn't keeps from its first and las
 /** How far a link keeps from a card it passes. */
 const CLEARANCE = 4;
 const OUTSIDE_FOOT = 12; // the room under the outside column's last blocker
+const SPREAD_MOST = 2; // waves move apart to fill a wide stage, but no further than this many times their own spacing
 
 const byKey = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 const isDone = (t) => t.statusCategory === "done";
@@ -201,16 +202,31 @@ function route(from, to, between, channels, bounds) {
 }
 
 /**
+ * How far apart a picture's waves go so that, drawn at `scale`, it is as wide as a stage `stageWidth` across: the
+ * cards keep their size and the room between the waves grows. `laid` is the picture as it is laid out now. A
+ * picture already as wide as the stage keeps its own spacing, and no wave goes further than `SPREAD_MOST` of them.
+ */
+export function spreadColumn(stageWidth, laid, scale) {
+  const gaps = laid.columns.length - 1;
+  if (gaps < 1) return CARD_SIZE.column;
+  const spare = Math.floor(stageWidth / scale) - laid.natural.width;
+  return clamp(CARD_SIZE.column + spare / gaps, CARD_SIZE.column, CARD_SIZE.column * SPREAD_MOST);
+}
+
+/**
  * Lays a factory out. Gives the picture's size, a column per wave (and one for
  * outside blockers, when there are any), a lane per group over the waves it spans, a box per ticket by key, and a path per link.
+ * `column` is how far apart the waves are, when a wide stage spreads them (`spreadColumn`); `natural` is the
+ * picture's size at their own spacing, which is what the camera fits to the stage.
  */
-export function layout(view) {
+export function layout(view, { column = CARD_SIZE.column } = {}) {
   const size = CARD_SIZE;
   const waves = waveCount(view);
   const hasOutside = view.outside.length > 0;
   const firstX = LEFT + (hasOutside ? size.outsideWidth + 38 : 10);
-  const columnX = (wave) => firstX + (wave - 1) * size.column;
-  const width = columnX(Math.max(waves, 1)) + size.width + RIGHT;
+  const columnX = (wave) => firstX + Math.round((wave - 1) * column);
+  const widthAt = (apart) => firstX + Math.round((Math.max(waves, 1) - 1) * apart) + size.width + RIGHT;
+  const width = widthAt(column);
 
   const placed = placeLanes(view, size);
   const { centre, bottom } = placed;
@@ -267,7 +283,7 @@ export function layout(view) {
     };
   });
 
-  return { width, height, size, columns, outsideColumn: hasOutside ? { x: LEFT, width: size.outsideWidth } : null, lanes, nodes, edges };
+  return { width, height, natural: { width: widthAt(CARD_SIZE.column), height }, size, column, columns, outsideColumn: hasOutside ? { x: LEFT, width: size.outsideWidth } : null, lanes, nodes, edges };
 }
 
 /**

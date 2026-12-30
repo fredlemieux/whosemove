@@ -1,0 +1,3 @@
+[test]
+# Keeps every test, and every server a test starts, off this computer's own agent transcripts and their index.
+preload = ["./test/preload.ts"]

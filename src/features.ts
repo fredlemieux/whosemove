@@ -1,5 +1,6 @@
 import { deriveStage } from "./engine";
-import type { FeatureCard, FeatureGraph, FeatureTicket, FeatureView, LineState, Move, Need, NeedKind, PullRequest, Station, StationSignal, Stage, WorkItem } from "./types";
+import type { TicketWork } from "./past-sessions";
+import type { FeatureCard, FeatureGraph, FeatureTicket, FeatureView, LineState, Move, Need, NeedKind, PastSessionRef, PullRequest, Station, StationSignal, Stage, WorkItem } from "./types";
 
 type Link = FeatureGraph["links"][number];
 
@@ -305,8 +306,11 @@ function paths(cards: LaidOut[], links: Link[], cyclic: string[]) {
   };
 }
 
-/** Lays one feature out in waves and joins each ticket to its work: PRs, worktrees, agents and needs. */
-export function buildFeature(graph: FeatureGraph, items: WorkItem[], needs: Need[], stations: Station[] = DEFAULT_STATIONS): FeatureView {
+/** The past agent sessions on a ticket, from what it has to match them on (see past-sessions.ts). */
+export type PastSessionsOf = (work: TicketWork) => PastSessionRef[];
+
+/** Lays one feature out in waves and joins each ticket to its work: PRs, worktrees, agents, past agents and needs. */
+export function buildFeature(graph: FeatureGraph, items: WorkItem[], needs: Need[], stations: Station[] = DEFAULT_STATIONS, pastSessionsOf?: PastSessionsOf): FeatureView {
   const { tickets, own, links, outsideKeys, warnings } = normalise(graph, stations);
   const outside = new Set(outsideKeys);
 
@@ -334,6 +338,10 @@ export function buildFeature(graph: FeatureGraph, items: WorkItem[], needs: Need
       ...(station && { station: station.name }),
       prs: item?.prs ?? [],
       sessions: item?.sessions ?? [],
+      pastSessions: pastSessionsOf?.({
+        key: t.key, prs: item?.prs ?? [], worktreeBranches: item?.worktrees.map((w) => w.branch) ?? [],
+        liveIds: (item?.sessions ?? []).flatMap((s) => (s.hookSessionId ? [s.hookSessionId] : [])),
+      }) ?? [],
     };
     const move = moveOf(card, ticketNeeds, station);
     return move ? { ...card, move } : card;
@@ -355,6 +363,6 @@ export function buildFeature(graph: FeatureGraph, items: WorkItem[], needs: Need
 }
 
 /** Lays out every feature, each with its own stations, or DEFAULT_STATIONS when it lists none. */
-export function buildFeatures(graphs: FeatureGraph[], items: WorkItem[], needs: Need[], stationsFor: (name: string) => Station[] | undefined): FeatureView[] {
-  return graphs.map((g) => buildFeature(g, items, needs, stationsFor(g.name) ?? DEFAULT_STATIONS));
+export function buildFeatures(graphs: FeatureGraph[], items: WorkItem[], needs: Need[], stationsFor: (name: string) => Station[] | undefined, pastSessionsOf?: PastSessionsOf): FeatureView[] {
+  return graphs.map((g) => buildFeature(g, items, needs, stationsFor(g.name) ?? DEFAULT_STATIONS, pastSessionsOf));
 }
