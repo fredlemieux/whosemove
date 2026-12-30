@@ -648,12 +648,18 @@ function prRow(pr) {
 }
 
 /** What an agent is doing, by the state the app gives it: waiting on you, paused on a usage limit, or else at work. */
-const agentWords = (s) => ({ waiting: "waiting on you", paused: S.host.pausedWords(s) })[S.host.agentState(s)] ?? "at work";
+function agentWords(s) {
+  const is = S.host.agentState(s);
+  return is === "paused" ? S.host.pausedWords(s) : is === "waiting" ? "waiting on you" : "at work";
+}
 /** The colour an agent's row takes for that state. */
 const agentTone = (s) => ({ waiting: "needs-you", paused: "paused" })[S.host.agentState(s)] ?? "building";
 
-const agentRow = (s, i) => add(h("button", `ge-row ge-agent s-${agentTone(s)}`, null, { type: "button", "data-agent": i }),
-  h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, agentWords(s), { title: agentWords(s) }));
+function agentRow(s, i) {
+  const words = agentWords(s);
+  return add(h("button", `ge-row ge-agent s-${agentTone(s)}`, null, { type: "button", "data-agent": i }),
+    h("i"), h("b", null, "agent"), h("span", null, s.title || s.cwd), h("em", null, words, { title: words }));
+}
 
 /**
  * A PR's or an agent's row, with a chip beside it for each running tool that has a page for it (`link`: "worktree" or

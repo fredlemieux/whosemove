@@ -350,7 +350,7 @@ The [adapters guide](docs/ADAPTERS.md) covers each adapter's options, the JSON e
 - **It never blocks and prints nothing.**
 - **`PostToolUse` runs for every tool**, so approving a permission prompt clears "needs permission" as soon as the next tool finishes. `async` keeps it off the agent's critical path, and it writes nothing unless the state changes.
 - **A session counts as asking** when its last message ends in a question or a numbered list of options.
-- **A session counts as paused** when its turn ends on a usage or rate limit (`StopFailure` with `rate_limit`, or the transcript's last entry being that error). It shows as "paused · usage limit, resets 22:00", or without the time when the message gives none, in its own calm colour. It isn't your move, and a new prompt, a finished tool or Claude Code carrying on at the reset clears it. Without `StopFailure` registered, an agent stopped on a limit stays "at work".
+- **A session counts as paused** when its turn ends on a usage or rate limit (`StopFailure` with `rate_limit`, or the transcript's last entry being that error). It shows as "paused · usage limit, resets 22:00", or without the time when the message gives none, in its own calm colour. It isn't your move, and a new prompt, a finished tool or Claude Code carrying on at the reset clears it. Once the reset has passed with nothing carrying it on, it counts as finished, and one with no reset time is treated as finished from the start (your move when cmux says it waits). Any other API error ends the turn as finished. Without `StopFailure` registered, an agent stopped on a limit stays "at work".
 - **State files** live in `~/.cache/work/sessions` (`WORK_SESSIONS_DIR` to move them).
 
 ## Configuration reference

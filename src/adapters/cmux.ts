@@ -95,13 +95,17 @@ export function liveStates(states: SessionState[], tabs: Map<string, string> | n
   return tabs ? states.filter((s) => !s.surfaceId || tabs.has(s.surfaceId)) : states;
 }
 
+/** The agent's turn is over and nothing will carry it on: it finished, or paused on a limit with no reset time. */
+const turnOver = (h: Pick<SessionState, "state" | "resetsAt">) => h.state === "finished" || (h.state === "paused" && !h.resetsAt);
+
 /**
  * Hook-recorded sessions replace cmux's guess for any workspace they cover.
  * Workspaces with no hook state (sessions started before the hook) keep the cmux fallback.
  * A hook session is named after its own tab when known, since several can share a workspace.
  * A finished agent is waiting when cmux says its workspace needs input (Claude Code's "waiting for your
  * input" notice), so it waits exactly as long as cmux shows it, not for every turn that ever ended. A paused agent
- * isn't, until its limit has reset at `now` with nothing carrying it on: then it has finished.
+ * isn't, until its limit has reset at `now` with nothing carrying it on: then it has finished. One paused with no reset
+ * time has nothing to wait for, so it is waiting just as a finished one is.
  */
 export function mergeSessions(cmux: Session[], hookStates: SessionState[], tabs: Map<string, string> = new Map(), now = Date.now()): Session[] {
   const titles = new Map(cmux.map((s) => [s.workspaceId, s.title]));
@@ -113,7 +117,7 @@ export function mergeSessions(cmux: Session[], hookStates: SessionState[], tabs:
     workspaceId: h.workspaceId,
     title: cleanTitle((h.surfaceId && tabs.get(h.surfaceId)) || (h.workspaceId && titles.get(h.workspaceId)) || h.branch || h.cwd),
     cwd: h.cwd,
-    waiting: h.state === "asking" || h.state === "blocked" || (h.state === "finished" && !!h.workspaceId && needsInput.has(h.workspaceId)),
+    waiting: h.state === "asking" || h.state === "blocked" || (turnOver(h) && !!h.workspaceId && needsInput.has(h.workspaceId)),
     question: h.question ?? (h.state === "blocked" ? "needs permission" : undefined),
     source: "hook",
     state: h.state,

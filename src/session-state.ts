@@ -84,13 +84,15 @@ function wallClock(t: number, zone: string): number {
   return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"));
 }
 
-const knownZone = (zone: string | undefined): zone is string => {
+function knownZone(zone: string | undefined): zone is string {
+  if (!zone) return false;
   try {
-    return !!zone && !!new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
   } catch {
     return false; // not a zone name, e.g. "local time"
   }
-};
+}
 
 /**
  * When a limit's message says it resets ("resets 10pm (Europe/Madrid)"): the first such time after `now`, in the zone
@@ -135,7 +137,7 @@ export function stateAt(s: Pick<SessionState, "state" | "resetsAt">, now = Date.
  * after a Stop whose message speaks of a limit, so an ordinary turn's end reads nothing more.
  */
 export function mayEndOnLimit(input: HookInput, lastMessage: string | undefined): boolean {
-  return input.hook_event_name === "StopFailure" || (input.hook_event_name === "Stop" && /\blimit\b/i.test(lastMessage ?? ""));
+  return input.hook_event_name === "StopFailure" || (input.hook_event_name === "Stop" && /limit/i.test(lastMessage ?? ""));
 }
 
 /**

@@ -157,6 +157,20 @@ describe("mergeSessions with an agent paused on a usage limit", () => {
     });
   });
 
+  describe("with no reset time", () => {
+    beforeEach(() => {
+      delete paused.resetsAt;
+    });
+
+    test("is waiting when cmux says its workspace needs input", () => {
+      expect(mergeSessions(cmux, [paused], new Map(), NOW)[0]?.waiting).toBe(true);
+    });
+
+    test("is not waiting when cmux doesn't say so", () => {
+      expect(mergeSessions(cmux.map((s) => ({ ...s, waiting: false })), [paused], new Map(), NOW)[0]?.waiting).toBe(false);
+    });
+  });
+
   describe("once the limit has reset with nothing carrying it on", () => {
     const later = Date.parse("2026-11-30T23:00:00Z");
 
