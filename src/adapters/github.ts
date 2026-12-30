@@ -13,6 +13,9 @@ const prFields = (checks: boolean) => `
   author{login} repository{nameWithOwner defaultBranchRef{name}}
   commits(last:1){nodes{commit{id oid committedDate statusCheckRollup{state ${checks ? CONTEXTS : ""}}}}}
   latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}}
+  latestReviews(first:20){nodes{author{__typename login} state submittedAt}}
+  reviews(last:10){nodes{author{__typename login} state submittedAt}}
+  comments(last:10){nodes{author{__typename login} createdAt}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login} ... on Team{slug} ... on Bot{login}}}}
   reviewThreads(first:100){nodes{isResolved}}
   baseRef{open:associatedPullRequests(states:OPEN){totalCount} merged:associatedPullRequests(states:MERGED,last:1){nodes{number}}}`;
@@ -139,10 +142,31 @@ function belowMerged(n: any): number | undefined {
   return n.baseRef.merged?.nodes?.[0]?.number ?? undefined;
 }
 
+const isBot = (author: any) => author?.__typename === "Bot";
+
+/**
+ * Who last commented and when: comment-only reviews, from each reviewer's latest (which leaves out the author's own)
+ * and the latest few (where the author's replies in threads are), and the latest few conversation comments. An
+ * approval or change request is a review, not a comment. Undefined when GitHub wasn't asked.
+ */
+function commentsOf(n: any): PullRequest["comments"] {
+  if (!n.latestReviews && !n.reviews && !n.comments) return undefined;
+  const reviews = [...(n.latestReviews?.nodes ?? []), ...(n.reviews?.nodes ?? [])].filter((r: any) => r.state === "COMMENTED");
+  const said = [
+    ...reviews.map((r: any) => ({ author: r.author?.login ?? "", at: r.submittedAt, bot: isBot(r.author) })),
+    ...(n.comments?.nodes ?? []).map((c: any) => ({ author: c.author?.login ?? "", at: c.createdAt, bot: isBot(c.author) })),
+  ];
+  const seen = new Set<string>();
+  return said
+    .filter((c) => c.author && !seen.has(`${c.author} ${c.at}`) && seen.add(`${c.author} ${c.at}`))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
 export function toPr(n: any, ignore: string[] = []): PullRequest {
   const reviews: PullRequest["reviews"] = (n.latestOpinionatedReviews?.nodes ?? []).map((r: any) => ({
-    author: r.author?.login ?? "", state: r.state, submittedAt: r.submittedAt, bot: r.author?.__typename === "Bot",
+    author: r.author?.login ?? "", state: r.state, submittedAt: r.submittedAt, bot: isBot(r.author),
   }));
+  const comments = commentsOf(n);
   return {
       repo: n.repository.nameWithOwner,
       number: n.number,
@@ -166,6 +190,7 @@ export function toPr(n: any, ignore: string[] = []): PullRequest {
     ...(n.isInMergeQueue ? { inMergeQueue: true } : {}),
     ...(belowMerged(n) ? { belowMerged: belowMerged(n) } : {}),
     ...(n.reviewThreads ? { openThreads: n.reviewThreads.nodes.filter((t: any) => !t.isResolved).length } : {}),
+    ...(comments ? { comments } : {}),
   };
 }
 

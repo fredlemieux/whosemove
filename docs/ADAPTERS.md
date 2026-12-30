@@ -184,6 +184,7 @@ A codeHost `PR` is:
 | `reviews` | `[{ author, state, submittedAt }]` |
 | `lastCommitAt` | ISO |
 | `requestedReviewers` | `[login]` |
+| `comments` | `[{ author, at (ISO), bot (bool) }]`: comment-only reviews and conversation comments, the author's replies included; tells a reviewer waiting on your reply from one you've answered |
 
 A `sessions` command adapter can also make `work go` jump and open new sessions, with placeholders filled in shell-quoted:
 

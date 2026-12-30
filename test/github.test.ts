@@ -522,6 +522,118 @@ describe("toPr", () => {
   });
 });
 
+describe("toPr comments", () => {
+  const user = (login: string) => ({ __typename: "User", login });
+  const node = (over: Record<string, unknown> = {}) => ({
+    number: 9, title: "T", url: "https://gh/pr/9", isDraft: false, headRefName: "b", baseRefName: "main", updatedAt: "2026-12-01T00:00:00Z",
+    reviewDecision: null, mergeStateStatus: "CLEAN", isInMergeQueue: false, author: { login: "me" },
+    repository: { nameWithOwner: "acme/app", defaultBranchRef: { name: "main" } },
+    commits: { nodes: [{ commit: { oid: "abc", committedDate: "2026-12-01T00:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] },
+    latestOpinionatedReviews: { nodes: [] },
+    latestReviews: { nodes: [] },
+    reviews: { nodes: [] },
+    comments: { nodes: [] },
+    reviewRequests: { nodes: [] },
+    reviewThreads: { nodes: [] },
+    ...over,
+  });
+  let comments: PullRequest["comments"];
+
+  describe("with a reviewer's comment-only review", () => {
+    beforeEach(() => {
+      comments = toPr(node({ latestReviews: { nodes: [{ author: user("sam-lee"), state: "COMMENTED", submittedAt: "2026-12-01T10:00:00Z" }] } })).comments;
+    });
+
+    test("keeps it as their comment", () => {
+      expect(comments).toEqual([{ author: "sam-lee", at: "2026-12-01T10:00:00Z", bot: false }]);
+    });
+  });
+
+  describe("with the author's reply in a thread, which only the latest few reviews hold", () => {
+    beforeEach(() => {
+      comments = toPr(node({ reviews: { nodes: [{ author: user("me"), state: "COMMENTED", submittedAt: "2026-12-01T11:00:00Z" }] } })).comments;
+    });
+
+    test("keeps it as the author's comment", () => {
+      expect(comments).toEqual([{ author: "me", at: "2026-12-01T11:00:00Z", bot: false }]);
+    });
+  });
+
+  describe("with a conversation comment", () => {
+    beforeEach(() => {
+      comments = toPr(node({ comments: { nodes: [{ author: user("sam-lee"), createdAt: "2026-12-01T12:00:00Z" }] } })).comments;
+    });
+
+    test("keeps it at the time it was written", () => {
+      expect(comments).toEqual([{ author: "sam-lee", at: "2026-12-01T12:00:00Z", bot: false }]);
+    });
+  });
+
+  describe("with a bot's comment", () => {
+    beforeEach(() => {
+      comments = toPr(node({ comments: { nodes: [{ author: { __typename: "Bot", login: "coderabbitai" }, createdAt: "2026-12-01T12:00:00Z" }] } })).comments;
+    });
+
+    test("flags it as a bot's", () => {
+      expect(comments?.[0]?.bot).toBe(true);
+    });
+  });
+
+  describe("with an approval", () => {
+    beforeEach(() => {
+      comments = toPr(node({ latestReviews: { nodes: [{ author: user("sam-lee"), state: "APPROVED", submittedAt: "2026-12-01T10:00:00Z" }] } })).comments;
+    });
+
+    test("leaves it out", () => {
+      expect(comments).toEqual([]);
+    });
+  });
+
+  describe("with the same review among the latest per reviewer and the latest few", () => {
+    beforeEach(() => {
+      const review = { author: user("sam-lee"), state: "COMMENTED", submittedAt: "2026-12-01T10:00:00Z" };
+      comments = toPr(node({ latestReviews: { nodes: [review] }, reviews: { nodes: [review] } })).comments;
+    });
+
+    test("keeps it once", () => {
+      expect(comments).toHaveLength(1);
+    });
+  });
+
+  describe("with a comment from a deleted account", () => {
+    beforeEach(() => {
+      comments = toPr(node({ comments: { nodes: [{ author: null, createdAt: "2026-12-01T12:00:00Z" }] } })).comments;
+    });
+
+    test("leaves it out", () => {
+      expect(comments).toEqual([]);
+    });
+  });
+
+  describe("with comments from several places", () => {
+    beforeEach(() => {
+      comments = toPr(node({
+        latestReviews: { nodes: [{ author: user("sam-lee"), state: "COMMENTED", submittedAt: "2026-12-01T12:00:00Z" }] },
+        comments: { nodes: [{ author: user("me"), createdAt: "2026-12-01T11:00:00Z" }] },
+      })).comments;
+    });
+
+    test("orders them oldest first", () => {
+      expect(comments?.map((c) => c.author)).toEqual(["me", "sam-lee"]);
+    });
+  });
+
+  describe("when GitHub wasn't asked for comments", () => {
+    beforeEach(() => {
+      comments = toPr(node({ latestReviews: undefined, reviews: undefined, comments: undefined })).comments;
+    });
+
+    test("has none", () => {
+      expect(comments).toBeUndefined();
+    });
+  });
+});
+
 describe("retarget", () => {
   let calls: string[][];
 

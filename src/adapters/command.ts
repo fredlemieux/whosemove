@@ -33,6 +33,12 @@ export function toTickets(value: unknown): Ticket[] {
   });
 }
 
+function toComments(port: string, index: number, value: unknown): PullRequest["comments"] {
+  const ok = Array.isArray(value) && value.every((c) => typeof c?.author === "string" && typeof c.at === "string");
+  if (!ok) throw new Error(`command (${port}): item ${index}'s comments must be a list of { author, at, bot }`);
+  return (value as NonNullable<PullRequest["comments"]>).map((c) => ({ author: c.author, at: c.at, ...(c.bot === true && { bot: true }) }));
+}
+
 function toPrs(port: string, value: unknown): PullRequest[] {
   return list(port, value).map((x, i) => {
     const p = check(port, x, i, { repo: "string", number: "number", title: "string", url: "string", branch: "string" });
@@ -47,6 +53,7 @@ function toPrs(port: string, value: unknown): PullRequest[] {
       reviews: p.reviews ?? [],
       lastCommitAt: p.lastCommitAt ?? null,
       requestedReviewers: p.requestedReviewers ?? [],
+      ...(p.comments !== undefined && { comments: toComments(port, i, p.comments) }),
     };
   });
 }

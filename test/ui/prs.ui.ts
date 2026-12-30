@@ -307,6 +307,31 @@ describe("Your PRs rows", () => {
     });
   });
 
+  describe("a PR a reviewer commented on since your last push", () => {
+    beforeEach(() => open({ prs: [pr(1, { requestedReviewers: [], comments: [{ author: "sam-lee", at: "2026-11-30T00:00:00Z" }] })] }));
+
+    test("says YOU", async () => {
+      expect(await row(1).locator(".badge").textContent()).toBe("YOU");
+    });
+
+    test("says who commented", async () => {
+      expect(await row(1).locator(".pr-status").textContent()).toBe("sam-lee commented, reply");
+    });
+  });
+
+  describe("a PR whose reviewer you've replied to", () => {
+    const comments = [{ author: "sam-lee", at: "2026-11-30T00:00:00Z" }, { author: "me", at: "2026-11-30T01:00:00Z" }];
+    beforeEach(() => open({ prs: [pr(1, { requestedReviewers: [], comments })] }));
+
+    test("says THEM", async () => {
+      expect(await row(1).locator(".badge").textContent()).toBe("THEM");
+    });
+
+    test("says who it's waiting on", async () => {
+      expect(await row(1).locator(".pr-status").textContent()).toBe("waiting on sam-lee after your reply");
+    });
+  });
+
   describe("a PR with open review threads", () => {
     beforeEach(() => open({ prs: [pr(1, { openThreads: 2 })] }));
 
