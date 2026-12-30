@@ -2,9 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AdapterOptions, PortName } from "./adapters/types";
-import type { Focus } from "./focus";
 import { parseTools, type ToolsConfig } from "./serve/tools";
-import type { NeedKind, Station, StationSignal } from "./types";
+import type { Focus, NeedKind, Station, StationSignal } from "./types";
 
 export interface AgentConfig {
   /** Shell command that starts the agent. {prompt}, {promptFile}, {worktree}, {launchDir} are filled shell-quoted. */

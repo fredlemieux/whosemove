@@ -1,21 +1,8 @@
 import type { Config } from "./config";
 import { expandHome } from "./paths";
-import type { FeatureView, Need, PullRequest, Session, Snapshot, WorkItem } from "./types";
+import type { FeatureView, Focus, Need, PullRequest, Session, Snapshot, WorkItem } from "./types";
 
-/**
- * One named focus (config "focus"), e.g. work or side projects: the part of the snapshot it claims. Something shows in
- * a focus when one of its matchers claims it; a new kind of matcher is a field here, a key in the config's object form,
- * and a claim in CLAIMS.
- */
-export interface Focus {
-  name: string;
-  /** "owner/*" or "owner/name" globs match code-host repos; bare names (globs too) match local repos (worktrees.repos keys). */
-  repos: string[];
-  /** Claims what is tied to no repo at all, like an agent working in a folder outside every repo. */
-  noRepo: boolean;
-  /** Claims a ticket with no PR or worktree yet, which no repo can tell apart. */
-  tickets: boolean;
-}
+export type { Focus };
 
 /** What a thing on the page is tied to, which is all a focus looks at: its repos, and whether it is a ticket. */
 export interface Ties {

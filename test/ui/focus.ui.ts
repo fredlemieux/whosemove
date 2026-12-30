@@ -174,6 +174,25 @@ describe("the focus switcher", () => {
     });
   });
 
+  describe("in a window where the header only just fits", () => {
+    beforeEach(async () => {
+      serve();
+      await open();
+      await choose("side");
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    });
+
+    test("fits the counters, switcher and hint included", async () => {
+      expect(await page.locator("#counters").evaluate((c) => c.scrollWidth <= c.clientWidth)).toBe(true);
+    });
+
+    test("keeps the connection controls inside the header", async () => {
+      const [conn, header] = await Promise.all([page.locator(".conn").boundingBox(), page.locator("header").boundingBox()]);
+      expect(conn!.x + conn!.width).toBeLessThanOrEqual(header!.x + header!.width);
+    });
+  });
+
   describe("opened from a link with ?focus=work", () => {
     beforeEach(async () => {
       serve();
@@ -201,6 +220,21 @@ describe("the focus switcher", () => {
 
       test("opens on the server's default", async () => {
         expect(await lit()).toBe("personal");
+      });
+
+      test("leaves the default out of the address", async () => {
+        expect(await focusParam()).toBeNull();
+      });
+
+      describe("and the page is loaded again", () => {
+        beforeEach(async () => {
+          await page.reload();
+          await page.locator("#updated").filter({ hasText: /\d/ }).waitFor();
+        });
+
+        test("doesn't keep the default as its own choice", async () => {
+          expect(await page.evaluate(() => localStorage.getItem("work-focus"))).toBeNull();
+        });
       });
     });
 

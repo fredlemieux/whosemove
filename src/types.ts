@@ -286,3 +286,18 @@ export interface RawInputs {
   /** Approvals a repo ("owner/name") needs before a review from me stops mattering. Default 1. */
   requiredApprovals?: (repo: string) => number;
 }
+
+/**
+ * One named focus (config "focus"), e.g. work or side projects: the part of the snapshot it claims. Something shows in
+ * a focus when one of its matchers claims it; a new kind of matcher is a field here, a key in the
+ * config's object form (FOCUS_KEYS in src/config.ts), and a claim in CLAIMS (src/focus.ts).
+ */
+export interface Focus {
+  name: string;
+  /** "owner/*" or "owner/name" globs match code-host repos; bare names (globs too) match local repos (worktrees.repos keys). */
+  repos: string[];
+  /** Claims what is tied to no repo at all, like an agent working in a folder outside every repo. */
+  noRepo: boolean;
+  /** Claims a ticket with no PR or worktree yet, which no repo can tell apart. */
+  tickets: boolean;
+}

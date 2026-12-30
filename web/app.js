@@ -1031,13 +1031,13 @@ function render() {
   renderUpdate(state.update);
   renderWhatsNew(state.whatsNew);
   renderTools();
+  renderFocus();
   showReadAt(snap.generatedAt);
   $("refresh").hidden = !state.can?.refresh;
   renderRefresh();
   fitHeader(); // after the Refresh label is set: its width counts towards which layout fits
   renderFactory(); // once the header is final: a ticket's address scrolls the board against its height
   if (openSession) updateInboxHeader();
-  renderFocus();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
   const name = state.focus?.current ? `whosemove · ${state.focus.current}` : "whosemove";
   document.title = waiting ? `(${waiting}) ${name}` : name;
@@ -1257,6 +1257,7 @@ $("reply").onsubmit = (e) => {
 // in the address (?focus=, beside the #route), so a bookmark or a shared link opens on it. "" is All; never chosen, the
 // server's default (work serve --focus) applies.
 const FOCUS_KEY = "work-focus";
+const ALL = ""; // the focus that is every focus: no filter
 let focusWish = new URLSearchParams(location.search).get("focus");
 if (focusWish !== null) saveFocus(focusWish);
 else try { focusWish = localStorage.getItem(FOCUS_KEY); } catch {}
@@ -1268,7 +1269,8 @@ function saveFocus(name) {
 // The focus asked for, as a query parameter after `sep`; nothing when it was never chosen.
 const focusQuery = (sep) => (focusWish === null ? "" : `${sep}focus=${encodeURIComponent(focusWish)}`);
 
-// The address says the focus shown, so copying it shares the view. Replaced, not pushed: Back goes between places.
+// The address says the focus chosen, so copying it shares the view. Only a choice writes it: a device that never chose
+// keeps following the server's default. Replaced, not pushed: Back goes between places.
 function showFocusInAddress(name) {
   const q = new URLSearchParams(location.search);
   if (name) q.set("focus", name);
@@ -1301,18 +1303,17 @@ function renderFocus() {
     b.onclick = () => !on && chooseFocus(name);
     return b;
   };
-  const parts = [choice("", "All"), ...f.names.map((n) => choice(n, n))];
+  const parts = [choice(ALL, "All"), ...f.names.map((n) => choice(n, n))];
   const hidden = HIDDEN_KINDS.filter(([k]) => f.hidden[k] > 0);
   const total = hidden.reduce((sum, [k]) => sum + f.hidden[k], 0);
-  if (f.current && total) {
+  if (f.current !== ALL && total) {
     const hint = el("button", "focus-hidden");
     hint.append(el("b", null, String(total)), el("span", "long", " hidden in other focuses"), el("span", "short", " hidden"));
     hint.title = `${hidden.map(([k, one, many]) => `${f.hidden[k]} ${f.hidden[k] === 1 ? one : many}`).join(", ")} in other focuses: tap for All`;
-    hint.onclick = () => chooseFocus("");
+    hint.onclick = () => chooseFocus(ALL);
     parts.push(hint);
   }
   bar.replaceChildren(...parts);
-  showFocusInAddress(f.current);
 }
 
 // ── live connection

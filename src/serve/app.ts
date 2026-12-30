@@ -169,14 +169,17 @@ export function groupAgents(sessions: Session[], now = Date.now(), quietAfterMin
   };
 }
 
+/** The focus that is every focus: the whole snapshot, unfiltered. */
+export const ALL = "";
+
 /**
  * The focus a page is shown: the one it asked for, "" being All; when it hasn't asked, the server's default. A name the
  * config doesn't have (renamed since the link was made) is All.
  */
 export function shownFocus(deps: Pick<ServeDeps, "focus">, asked: string | null | undefined): string {
   const names = deps.focus?.names ?? [];
-  const wanted = asked ?? deps.focus?.default ?? "";
-  return names.includes(wanted) ? wanted : "";
+  const wanted = asked ?? deps.focus?.default ?? ALL;
+  return names.includes(wanted) ? wanted : ALL;
 }
 
 /**
@@ -197,7 +200,7 @@ export function state(deps: Pick<ServeDeps, "snapshot" | "playbookKinds" | "sess
   const a = deps.sessions.adapter;
   const whole = deps.snapshot();
   const focus = shownFocus(deps, asked);
-  const snapshot = focus && deps.focus ? deps.focus.view(whole, focus) : whole;
+  const snapshot = focus !== ALL && deps.focus ? deps.focus.view(whole, focus) : whole;
   const quietAfterMinutes = deps.quietAfterMinutes ?? QUIET_AFTER_MINUTES;
   const agents = groupAgents(snapshot.sessions, Date.now(), quietAfterMinutes);
   return {
@@ -221,7 +224,7 @@ function hiddenBy(whole: ReturnType<typeof listed>, shown: ReturnType<typeof lis
   return { needs: whole.needs - shown.needs, agents: whole.agents - shown.agents, prs: whole.prs - shown.prs, factories: whole.factories - shown.factories };
 }
 
-/** What a dashboard's connection keeps: the focus it's shown ("" for All). */
+/** What a dashboard's connection keeps: the focus it's shown (ALL for every focus). */
 export interface Viewer {
   focus: string;
 }
@@ -229,6 +232,10 @@ export interface Viewer {
 type StateDeps = Parameters<typeof state>[0];
 const viewTopic = (focus: string) => `view:${focus}`;
 const stateMessage = (deps: StateDeps, focus: string) => JSON.stringify({ type: "state", ...state(deps, focus) });
+
+/** A page asking to be shown another focus. */
+const isFocusMessage = (msg: unknown): msg is { type: "focus"; focus: string } =>
+  typeof msg === "object" && msg !== null && "type" in msg && msg.type === "focus" && "focus" in msg && typeof msg.focus === "string";
 
 /**
  * A dashboard's live connection. Every page is on "state", for the read clock; and on its focus's own topic, for the
@@ -250,17 +257,15 @@ export function stateSocket(deps: StateDeps) {
       } catch {
         return;
       }
-      if (typeof msg !== "object" || msg === null || (msg as { type?: unknown }).type !== "focus") return;
-      const asked = (msg as { focus?: unknown }).focus;
-      if (typeof asked !== "string") return;
+      if (!isFocusMessage(msg)) return;
       ws.unsubscribe(viewTopic(ws.data.focus));
-      ws.data.focus = shownFocus(deps, asked);
+      ws.data.focus = shownFocus(deps, msg.focus);
       ws.subscribe(viewTopic(ws.data.focus));
       ws.send(stateMessage(deps, ws.data.focus));
     },
     /** Sends each focus that a page is on its state now. */
     publish(server: { publish(topic: string, data: string): unknown; subscriberCount(topic: string): number }) {
-      for (const focus of ["", ...(deps.focus?.names ?? [])]) {
+      for (const focus of [ALL, ...(deps.focus?.names ?? [])]) {
         if (server.subscriberCount(viewTopic(focus))) server.publish(viewTopic(focus), stateMessage(deps, focus));
       }
     },
