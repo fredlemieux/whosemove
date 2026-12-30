@@ -71,6 +71,15 @@ Workspaces in [cmux](https://cmux.dev) plus its "waiting for input" notification
 | `agentRecentHours` | 24 |
 | `claudeHook` | `true` |
 | `agentProcesses` | `["claude"]`: the processes that count as a live agent before the dashboard types into a tab |
+| `cmuxPath` | found for you: the cmux CLI, e.g. `"~/bin/cmux"` |
+
+**Finding the cmux CLI.** cmux only puts `cmux` on PATH inside its own terminals, so `work serve` started anywhere else (another terminal app, in the background, or restarted from the dashboard) may not see it. `work` looks for it in this order and keeps the first it finds:
+
+1. `cmuxPath`, when set. If it isn't an executable, the sessions list shows that as an error and actions fail with it.
+2. `cmux` on PATH.
+3. The CLI inside the app: `/Applications/cmux.app/Contents/Resources/bin/cmux`, then `~/Applications/cmux.app/Contents/Resources/bin/cmux`.
+
+When there's none, the dashboard lists no cmux workspaces, and focusing, reading or typing into a tab fails with `cmux not found: install cmux (https://cmux.dev), or set "cmuxPath" in the sessions block of your config to its CLI`.
 
 ### `claude-hook` (sessions)
 
