@@ -155,6 +155,10 @@ describe("the focus switcher", () => {
         test("opens on it", async () => {
           expect(await lit()).toBe("side");
         });
+
+        test("puts it back in the address, so a copied link shares it", async () => {
+          expect(await focusParam()).toBe("side");
+        });
       });
 
       describe("and the hint is tapped", () => {
@@ -195,7 +199,7 @@ describe("the focus switcher", () => {
         });
         if (was) stale.push(was);
       }
-    });
+    }, 30_000); // ~46 widths, two switches each: well past the 5s default
 
     test("leaves the header in the layout it fits", () => {
       expect(stale).toEqual([]);

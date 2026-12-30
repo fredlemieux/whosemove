@@ -1269,7 +1269,10 @@ const FOCUS_KEY = "work-focus";
 const ALL = ""; // the focus that is every focus: no filter
 let focusWish = new URLSearchParams(location.search).get("focus");
 if (focusWish !== null) saveFocus(focusWish);
-else try { focusWish = localStorage.getItem(FOCUS_KEY); } catch {}
+else {
+  try { focusWish = localStorage.getItem(FOCUS_KEY); } catch {}
+  if (focusWish !== null) showFocusInAddress(focusWish); // chosen on an earlier visit: still a choice, so shared too
+}
 
 function saveFocus(name) {
   try { localStorage.setItem(FOCUS_KEY, name); } catch {}

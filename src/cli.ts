@@ -61,6 +61,13 @@ const flagValue = (args: string[], name: string) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 
+/** The config, with the focus --focus names checked before anything slow reads: a misspelt focus is an error naming those it has. */
+function configFor(focus: string | undefined): Config {
+  const cfg = loadConfig();
+  if (focus !== undefined) findFocus(cfg.focus, focus);
+  return cfg;
+}
+
 /** The snapshot as --focus shows it, or whole without it. A focus the config doesn't have is an error naming those it has. */
 function focused(cfg: Config, snap: Snapshot, focus: string | undefined): Snapshot {
   return focus === undefined ? snap : focusView(snap, focusRules(cfg), focus);
@@ -75,14 +82,14 @@ async function main() {
   switch (cmd) {
     case "next":
     case undefined: {
-      const cfg = loadConfig();
+      const cfg = configFor(focus);
       const snap = await snapshot(cfg, refresh);
       // Numbered as the whole list is, so `work go <n>` goes to the item shown.
       console.log(renderNext(focused(cfg, snap, focus), all, focus === undefined ? undefined : { name: focus, whole: snap }) + updateNotice(cfg));
       break;
     }
     case "board": {
-      const cfg = loadConfig();
+      const cfg = configFor(focus);
       console.log(renderBoard(focused(cfg, await snapshot(cfg, refresh), focus)) + updateNotice(cfg));
       break;
     }
@@ -103,8 +110,7 @@ async function main() {
         break;
       }
       if (what !== undefined) throw new Error(`work serve ${what}: no such command. Try work serve, work serve stop or work serve restart.`);
-      const cfg = loadConfig();
-      if (focus !== undefined) findFocus(cfg.focus, focus);
+      const cfg = configFor(focus);
       await serve(cfg, { host: flag("--host"), port: port ? Number(port) : undefined, focus });
       break;
     }
@@ -113,7 +119,7 @@ async function main() {
       break;
     case "status": {
       // The agents' view, so unlike next and board it reads the factories too.
-      const cfg = loadConfig();
+      const cfg = configFor(focus);
       console.log(JSON.stringify(focused(cfg, await snapshot(cfg, refresh, EVERYTHING), focus), null, 2));
       break;
     }
