@@ -14,8 +14,8 @@ const prFields = (checks: boolean) => `
   commits(last:1){nodes{commit{id oid committedDate statusCheckRollup{state ${checks ? CONTEXTS : ""}}}}}
   latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}}
   latestReviews(first:20){nodes{author{__typename login} state submittedAt}}
-  reviews(last:10){nodes{author{__typename login} state submittedAt}}
-  comments(last:10){nodes{author{__typename login} createdAt}}
+  reviews(last:20){nodes{author{__typename login} state submittedAt}}
+  comments(last:20){nodes{author{__typename login} createdAt}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login} ... on Team{slug} ... on Bot{login}}}}
   reviewThreads(first:100){nodes{isResolved}}
   baseRef{open:associatedPullRequests(states:OPEN){totalCount} merged:associatedPullRequests(states:MERGED,last:1){nodes{number}}}`;
@@ -144,13 +144,13 @@ function belowMerged(n: any): number | undefined {
 
 const isBot = (author: any) => author?.__typename === "Bot";
 
+const comment = (author: any, at: string): PrComment => ({ author: author?.login ?? "", at, ...(isBot(author) && { bot: true }) });
+
 /**
  * Who last commented and when: comment-only reviews, from each reviewer's latest (which leaves out the author's own)
  * and the latest few (where the author's replies in threads are), and the latest few conversation comments. An
  * approval or change request is a review, not a comment. Undefined when GitHub wasn't asked.
  */
-const comment = (author: any, at: string): PrComment => ({ author: author?.login ?? "", at, ...(isBot(author) && { bot: true }) });
-
 function commentsOf(n: any): PrComment[] | undefined {
   if (!n.latestReviews && !n.reviews && !n.comments) return undefined;
   const reviews = [...(n.latestReviews?.nodes ?? []), ...(n.reviews?.nodes ?? [])].filter((r: any) => r.state === "COMMENTED");
