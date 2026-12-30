@@ -2,10 +2,12 @@
 // tools and views; typed into, it finds tickets, tools and views; ">" lists commands. Then the header's Back and
 // Forward. Run with `bun run test:ui`.
 import { beforeEach, describe, expect, test } from "bun:test";
-import { address, CHECKOUT_HASH, type LinkTool, open, openedTabs, page, PHONE, ranOnMac, TOOL_URL, update } from "./gods-eye.harness";
+import { address, CHECKOUT_HASH, GRAPH, type LinkTool, open, openedTabs, page, PHONE, ranOnMac, TOOL_URL, update } from "./gods-eye.harness";
 
+/** On a Mac, so ⌘K opens it wherever the tests run. */
+const MAC = { platform: "MacIntel" } as const;
 /** Great Scott answers, shown as a tab; Logs is configured but isn't answering. */
-const TOOLS: { tool: "tab"; linkTools: LinkTool[] } = { tool: "tab", linkTools: [{ id: "logs", name: "Logs", links: {}, up: false }] };
+const TOOLS: { tool: "tab"; linkTools: LinkTool[]; platform: "MacIntel" } = { tool: "tab", linkTools: [{ id: "logs", name: "Logs", links: {}, up: false }], ...MAC };
 
 const overlay = () => page.locator("#jump");
 const box = () => page.locator("#jump .jump-box");
@@ -97,14 +99,25 @@ describe("Jump to…", () => {
     });
   });
 
-  describe("opened with Ctrl+K", () => {
+  describe("opened with Ctrl+K, on a computer that isn't a Mac", () => {
     beforeEach(async () => {
-      await open(TOOLS);
+      await open({ ...TOOLS, platform: "Win32" });
       await page.keyboard.press("Control+k");
     });
 
     test("shows the overlay", async () => {
       expect(await isOpen()).toBe(true);
+    });
+  });
+
+  describe("Control+K on a Mac", () => {
+    beforeEach(async () => {
+      await open(TOOLS);
+      await page.keyboard.press("Control+k");
+    });
+
+    test("is left to text boxes, where it deletes to the end of the line, rather than opening the overlay", async () => {
+      expect(await isOpen()).toBe(false);
     });
   });
 
@@ -129,12 +142,16 @@ describe("Jump to…", () => {
 
   describe("empty, with nothing visited yet and the first tool not answering", () => {
     beforeEach(async () => {
-      await open({ linkTools: [{ id: "logs", name: "Logs", links: {}, up: false }, { id: "evals", name: "Evals", links: {} }] });
+      await open({ linkTools: [{ id: "logs", name: "Logs", links: {}, up: false }, { id: "evals", name: "Evals", links: {} }], ...MAC });
       await page.keyboard.press("Meta+k");
     });
 
     test("lights the first tool that answers, so Enter opens something", async () => {
       expect(await lit().locator(".jump-label").textContent()).toBe("Evals");
+    });
+
+    test("says a tool without a tab opens on its own", async () => {
+      expect(await option("Evals").locator(".jump-hint").textContent()).toBe("opens on its own ↗");
     });
   });
 
@@ -188,6 +205,10 @@ describe("Jump to…", () => {
 
     test("says a tool that isn't answering isn't", async () => {
       expect(await option("Logs").locator(".jump-hint").textContent()).toBe("not answering");
+    });
+
+    test("says a tool shown as a tab opens here", async () => {
+      expect(await option("Great Scott").locator(".jump-hint").textContent()).toBe("opens here");
     });
 
     test("lists Your moves, the factory list and each factory under Views", async () => {
@@ -287,7 +308,7 @@ describe("Jump to…", () => {
   // A tool with its own `open` command launches that on the Mac, from the hub and from a search alike, never a tab.
   describe("listing a tool opened by its own command", () => {
     beforeEach(async () => {
-      await open({ tool: "own-open" });
+      await open({ tool: "own-open", ...MAC });
       await page.keyboard.press("Meta+k");
     });
 
@@ -298,7 +319,7 @@ describe("Jump to…", () => {
 
   describe("picking a tool opened by its own command, from the hub", () => {
     beforeEach(async () => {
-      await open({ tool: "own-open" });
+      await open({ tool: "own-open", ...MAC });
       await page.keyboard.press("Meta+k");
       await option("Great Scott").click();
       await page.locator("#toast:not([hidden])").waitFor();
@@ -315,7 +336,7 @@ describe("Jump to…", () => {
 
   describe("picking a tool opened by its own command, from a search", () => {
     beforeEach(async () => {
-      await open({ tool: "own-open" });
+      await open({ tool: "own-open", ...MAC });
       await search("scott");
       await page.keyboard.press("Enter");
       await page.locator("#toast:not([hidden])").waitFor();
@@ -369,6 +390,18 @@ describe("Jump to…", () => {
     });
 
     test("underlines the words that matched", async () => {
+      expect(await lit().locator(".jump-label mark").allTextContents()).toEqual(["Receipt", "email"]);
+    });
+  });
+
+  describe("searching for words in a ticket's title that starts with an emoji", () => {
+    beforeEach(async () => {
+      const tickets = GRAPH.tickets.map((t) => (t.key === "CHK-5" ? { ...t, title: "🧾 Receipt email is sent on payment" } : t));
+      await open({ ...TOOLS, graph: { ...GRAPH, tickets } });
+      await search("receipt email");
+    });
+
+    test("still underlines just the words that matched", async () => {
       expect(await lit().locator(".jump-label mark").allTextContents()).toEqual(["Receipt", "email"]);
     });
   });

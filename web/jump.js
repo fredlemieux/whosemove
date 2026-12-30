@@ -26,7 +26,7 @@ const list = $("jump-list");
 const tally = $("jump-count");
 const scopeChip = $("jump-scope");
 
-let host = null; // what app.js lent when it opened
+let host = null; // what app.js lent when it opened: { mac, catalog() }
 let scope = null; // "tools" when opened from the Tools button: only tools, until the chip is cleared
 let opener = null; // where the focus goes back to
 let shown = []; // the entries on the list, in order
@@ -57,14 +57,15 @@ function marked(cls, text, marks) {
   let run = "";
   let lit = false;
   const flush = () => run && out.append(lit ? el("mark", null, run) : run);
-  [...text].forEach((ch, i) => {
+  // By UTF-16 unit, as rank counts them, so an emoji before a match doesn't move its underline.
+  for (let i = 0; i < text.length; i++) {
     if (at.has(i) !== lit) {
       flush();
       run = "";
       lit = !lit;
     }
-    run += ch;
-  });
+    run += text[i];
+  }
   flush();
   return out;
 }
@@ -174,7 +175,7 @@ function onKey(e) {
     e.preventDefault();
     return f[(at + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
   }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") return e.preventDefault(), input.select();
+  if ((host.mac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "k") return e.preventDefault(), input.select();
   if (e.target !== input) return;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") return e.preventDefault(), step(e.key === "ArrowDown" ? 1 : -1);
   if (e.key === "Enter") return e.preventDefault(), run(active);
