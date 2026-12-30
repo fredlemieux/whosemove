@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { commandSessions, commandTickets, toCodeHost, toFeature, toSessions, toTickets, toWorktrees } from "../src/adapters/command";
 import { fillTemplate } from "../src/adapters/exec";
 import type { AdapterContext } from "../src/adapters/types";
-import type { FeatureGraph, FeatureTicket } from "../src/types";
+import type { FeatureGraph, FeatureTicket, PullRequest } from "../src/types";
 
 const ctx: AdapterContext = { now: 0, env: { ...process.env, GREETING: "hi" } };
 
@@ -47,6 +47,53 @@ describe("toCodeHost", () => {
     test("returns no review requests", () => {
       const pr = { repo: "o/r", number: 1, title: "T", url: "u", branch: "b" };
       expect(toCodeHost({ myPrs: [pr] }).reviewRequests).toEqual([]);
+    });
+  });
+
+  describe("with a PR's comments", () => {
+    let prs: PullRequest[];
+
+    beforeEach(() => {
+      const comments = [{ author: "sam-lee", at: "2026-12-01T10:00:00Z" }, { author: "coderabbitai", at: "2026-12-01T11:00:00Z", bot: true }];
+      prs = toCodeHost({ myPrs: [{ repo: "acme/app", number: 1, title: "T", url: "u", branch: "b", comments }] }).myPrs;
+    });
+
+    test("keeps them, with who is a bot", () => {
+      expect(prs[0]?.comments).toStrictEqual([{ author: "sam-lee", at: "2026-12-01T10:00:00Z" }, { author: "coderabbitai", at: "2026-12-01T11:00:00Z", bot: true }]);
+    });
+  });
+
+  describe("with a PR without comments", () => {
+    test("leaves them unknown", () => {
+      expect(toCodeHost({ myPrs: [{ repo: "acme/app", number: 1, title: "T", url: "u", branch: "b" }] }).myPrs[0]?.comments).toBeUndefined();
+    });
+  });
+
+  describe("when a PR's comment lacks its time", () => {
+    test("throws naming the list", () => {
+      const pr = { repo: "acme/app", number: 1, title: "T", url: "u", branch: "b", comments: [{ author: "sam-lee" }] };
+      expect(() => toCodeHost({ myPrs: [pr] })).toThrow("codeHost.myPrs): item 0's comments");
+    });
+  });
+
+  describe("when a PR's comment has a time that isn't one", () => {
+    test("throws naming the list", () => {
+      const pr = { repo: "acme/app", number: 1, title: "T", url: "u", branch: "b", comments: [{ author: "sam-lee", at: "yesterday" }] };
+      expect(() => toCodeHost({ myPrs: [pr] })).toThrow("codeHost.myPrs): item 0's comments");
+    });
+  });
+
+  describe("when a PR's comment says it's a bot with something other than true or false", () => {
+    test("throws naming the list", () => {
+      const pr = { repo: "acme/app", number: 1, title: "T", url: "u", branch: "b", comments: [{ author: "ci", at: "2026-12-01T10:00:00Z", bot: "yes" }] };
+      expect(() => toCodeHost({ myPrs: [pr] })).toThrow("codeHost.myPrs): item 0's comments");
+    });
+  });
+
+  describe("when a PR's comment has no author", () => {
+    test("throws naming the list", () => {
+      const pr = { repo: "acme/app", number: 1, title: "T", url: "u", branch: "b", comments: [{ author: "", at: "2026-12-01T10:00:00Z" }] };
+      expect(() => toCodeHost({ myPrs: [pr] })).toThrow("codeHost.myPrs): item 0's comments");
     });
   });
 
