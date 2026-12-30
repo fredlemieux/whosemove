@@ -36,7 +36,7 @@ The same list runs live on a tablet next to your keyboard, with [`work serve`](#
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dashboard-dark.png">
-  <img src="assets/readme/dashboard-light.png" width="800" alt="The whosemove dashboard on a tablet: an agent waiting on you glows with its question, another is paused on a usage limit, needs as tiles, your PRs below, counters across the top">
+  <img src="assets/readme/dashboard-light.png" width="800" alt="The whosemove dashboard on a tablet: a header with back and forward arrows, Jump to…, Tools and a focus switcher on All, counters under it; an agent waiting on you glows with its question, another is paused on a usage limit, needs as tiles, your PRs below">
 </picture></p>
 
 **Everything is joined on the ticket key** in the branch name (`ABC-12-paginate` → `ABC-12`). A ticket, its worktrees, its PRs and the agent working in it become one item. A worktree whose branch has no key (an app's generated name, like `user/f3lm5`) joins the item of the PR it's working on: the one whose head commit is among its latest commits (`git` worktrees), so even unpushed commits on top keep it there.
@@ -191,8 +191,14 @@ Change requests from bots (e.g. CodeRabbit) block like anyone's. On your own PRs
 - **Back and Forward.** ‹ and › beside the name, or ⌃- and ⌃⇧- on a Mac (Alt+← and Alt+→ elsewhere), step through the places you've been, the same steps as the browser's own Back and Forward.
 
 <p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/jump-dark.png">
+  <img src="assets/readme/jump-light.png" width="800" alt="Jump to… open over the dashboard with nothing typed: recent places (two factories, a ticket, the factory list), the Great Scott tool with its green dot, and the views">
+</picture></p>
+<p align="center"><i>Jump to… with nothing typed: where you've been, your tools and every view, a keypress away.</i></p>
+
+<p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/phone-dark.png">
-  <img src="assets/readme/phone-light.png" width="260" alt="The dashboard on a phone: counters, then agents waiting with their questions, then the first Needs you tile">
+  <img src="assets/readme/phone-light.png" width="260" alt="The dashboard on a phone: back and forward arrows and a search icon, the focus switcher on All, counters, then agents waiting with their questions, then the first Needs you tile">
 </picture></p>
 
 ### What you need
