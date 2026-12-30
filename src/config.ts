@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AdapterOptions, PortName } from "./adapters/types";
+import type { Focus } from "./focus";
 import { parseTools, type ToolsConfig } from "./serve/tools";
 import type { NeedKind, Station, StationSignal } from "./types";
 
@@ -76,6 +77,8 @@ export interface Config {
   serve: ServeConfig;
   /** Other local web apps the dashboard links to or shows, by id (see src/serve/tools.ts). */
   tools: ToolsConfig;
+  /** Named slices of the work, e.g. work and side projects, in config order (see src/focus.ts). None: no switcher. */
+  focus: Focus[];
 }
 
 /** One feature (a factory, to the person): its name, the adapter that reads it and that adapter's options, how often to read it, and its stations. */
@@ -85,6 +88,8 @@ export type FeatureConfig = AdapterOptions & {
   refreshSeconds: number;
   /** The stations its tickets pass through. Default: the ones whosemove can see for itself (DEFAULT_STATIONS). */
   stations?: Station[];
+  /** The focuses it shows in, whatever its tickets' repos say. */
+  focus?: string[];
 };
 
 const FEATURE_REFRESH_SECONDS = 300;
@@ -121,15 +126,24 @@ function parseStations(raw: unknown, feature: string): Station[] {
   });
 }
 
+/** A factory's own focus: one name or a list, each a focus the config has. */
+function parseFeatureFocus(raw: unknown, feature: string, focuses: readonly string[]): string[] {
+  const names = typeof raw === "string" ? [raw] : raw;
+  if (!Array.isArray(names) || !names.length || names.some((n) => typeof n !== "string")) throw new Error(`Factory "${feature}": focus must be a focus's name, or a list of them`);
+  const unknown = names.find((n) => !focuses.includes(n));
+  if (unknown !== undefined) throw new Error(`Factory "${feature}": no focus called "${unknown}" (configured: ${focuses.join(", ") || "none"})`);
+  return names;
+}
+
 /** Checks the features and fills each one's defaults, and its connection from the tickets port when they share an adapter. */
-export function parseFeatures(raw: unknown, tickets: AdapterOptions): FeatureConfig[] {
+export function parseFeatures(raw: unknown, tickets: AdapterOptions, focuses: readonly string[] = []): FeatureConfig[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) throw new Error(`Config "features" must be a list`);
   const names = new Set<string>();
   return raw.map((f: unknown, i) => {
     const name = isObject(f) ? f.name : undefined;
     if (!isObject(f) || typeof name !== "string" || !name.trim()) throw new Error(`Factory ${i + 1} in "features" needs a "name"`);
-    const { adapter, refreshSeconds = FEATURE_REFRESH_SECONDS, stations, ...options } = f;
+    const { adapter, refreshSeconds = FEATURE_REFRESH_SECONDS, stations, focus, ...options } = f;
     if (typeof adapter !== "string") throw new Error(`Factory "${name}" needs an "adapter" name`);
     if (names.has(name)) throw new Error(`Two factories are named "${name}"`);
     names.add(name);
@@ -140,7 +154,40 @@ export function parseFeatures(raw: unknown, tickets: AdapterOptions): FeatureCon
     return {
       ...shared, ...options, name, adapter, refreshSeconds,
       ...(stations !== undefined && { stations: parseStations(stations, name) }),
+      ...(focus !== undefined && { focus: parseFeatureFocus(focus, name, focuses) }),
     };
+  });
+}
+
+/** The keys a focus's object form takes. */
+const FOCUS_KEYS = ["repos", "noRepo", "tickets"];
+/** "owner/name" (either part a glob), or a local repo's bare name. */
+const REPO_PATTERN = /^[^\s/]+(\/[^\s/]+)?$/;
+
+/** One focus: a list of repo matchers, or { repos?, noRepo?, tickets? }. It has to claim something. */
+function parseOneFocus(name: string, raw: unknown): Focus {
+  const fail = (why: string) => new Error(`Focus "${name}": ${why}`);
+  const spec = Array.isArray(raw) ? { repos: raw } : raw;
+  if (!isObject(spec)) throw fail(`must be a list of repos, or an object like { "repos": [...], "noRepo": true }`);
+  const unknown = Object.keys(spec).find((k) => !FOCUS_KEYS.includes(k));
+  if (unknown !== undefined) throw fail(`unknown key "${unknown}" (known: ${FOCUS_KEYS.join(", ")})`);
+  const { repos = [], noRepo = false, tickets = false } = spec;
+  if (!Array.isArray(repos)) throw fail("repos must be a list");
+  const bad = repos.find((r: unknown) => typeof r !== "string" || !REPO_PATTERN.test(r));
+  if (bad !== undefined) throw fail(`${JSON.stringify(bad)} isn't a repo: use "owner/name" or "owner/*" for a code-host repo, or a local repo's name`);
+  if (typeof noRepo !== "boolean") throw fail("noRepo must be true or false");
+  if (typeof tickets !== "boolean") throw fail("tickets must be true or false");
+  if (!repos.length && !noRepo && !tickets) throw fail("claims nothing: give it repos, noRepo or tickets");
+  return { name, repos: repos as string[], noRepo, tickets };
+}
+
+/** Checks the focuses and keeps them in config order. */
+export function parseFocus(raw: unknown): Focus[] {
+  if (raw === undefined) return [];
+  if (!isObject(raw)) throw new Error(`Config "focus" must be an object of named focuses, e.g. { "work": ["acme/*"] }`);
+  return Object.entries(raw).map(([name, spec]) => {
+    if (!name.trim()) throw new Error(`Config "focus" has a focus with no name`);
+    return parseOneFocus(name, spec);
   });
 }
 
@@ -158,6 +205,8 @@ export interface ServeConfig {
   quietAfterMinutes: number;
   /** An Easter egg: a factory's page offers the Orbit chart beside God's-eye. Off by default. */
   orbit: boolean;
+  /** The focus a page opens on until it picks one of its own. Default: All. */
+  focus?: string;
 }
 
 /** Flags that take several values: anything after them, up to the next flag or --, is theirs. */
@@ -194,6 +243,7 @@ const DEFAULTS: Config = {
   updateCheck: true,
   serve: { host: "127.0.0.1", port: 7777, refreshSeconds: 60, quietAfterMinutes: 60, orbit: false },
   tools: {},
+  focus: [],
 };
 
 export const CONFIG_PATH = process.env.WORK_CONFIG ?? join(homedir(), ".config/work/config.json");
@@ -217,10 +267,15 @@ export function parseConfig(raw: Record<string, unknown>): Config {
   cfg.playbooks = { ...DEFAULT_PLAYBOOKS, ...(raw.playbooks as object | undefined) };
   cfg.serve = { ...DEFAULTS.serve, ...(raw.serve as object | undefined) };
   cfg.tools = parseTools(raw.tools);
-  cfg.features = parseFeatures(raw.features, cfg.tickets);
+  cfg.focus = parseFocus(raw.focus);
+  const focuses = cfg.focus.map((f) => f.name);
+  cfg.features = parseFeatures(raw.features, cfg.tickets, focuses);
   const quiet = cfg.serve.quietAfterMinutes;
   if (typeof quiet !== "number" || !(quiet > 0)) throw new Error(`serve.quietAfterMinutes must be a number of minutes above 0 (got ${JSON.stringify(quiet)})`);
   if (typeof cfg.serve.orbit !== "boolean") throw new Error(`serve.orbit must be true or false (got ${JSON.stringify(cfg.serve.orbit)})`);
+  if (cfg.serve.focus !== undefined && !focuses.includes(cfg.serve.focus)) {
+    throw new Error(`serve.focus: no focus called ${JSON.stringify(cfg.serve.focus)} (configured: ${focuses.join(", ") || "none"})`);
+  }
   if (!["none", "worktree", "command"].includes(cfg.checkout.strategy)) {
     throw new Error(`checkout.strategy must be none, worktree or command (got "${cfg.checkout.strategy}")`);
   }

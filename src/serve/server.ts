@@ -10,11 +10,12 @@ import type { PortName } from "../adapters/types";
 import { assemble, collectInputs, EVERYTHING, type Inputs, PORTS_ONLY, type ReadScope, readsEveryPort, wire } from "../collect";
 import { mergeBlocker } from "../engine";
 import type { Config } from "../config";
+import { focusRules, focusView } from "../focus";
 import { SESSIONS_DIR } from "../session-state";
 import type { PullRequest, Snapshot } from "../types";
 import { encode, renderSVG } from "../vendor/uqr.mjs";
 import { checkForUpdate, headCommit, noteServed, readUpdateState, runUpdate, type ServeUpdate, servedChanges, serveUpdate, serveUpdateLine, shouldCheck } from "../update";
-import { handle, loadStatic, state, tokenOk, type ServeDeps } from "./app";
+import { handle, loadStatic, stateSocket, tokenOk, type ServeDeps, type Viewer } from "./app";
 import { forget, noteRunning, predecessorGone, startReplacement } from "./lifecycle";
 import { type ReadClock, readSchedules, readsInFlight } from "./refresh";
 import { versionCheck } from "./version-check";
@@ -182,7 +183,7 @@ export async function readCert(name: string): Promise<{ validTo?: Date; error?: 
 export const sameSnapshot = (a: Snapshot, b: Snapshot) =>
   JSON.stringify({ ...a, generatedAt: "" }) === JSON.stringify({ ...b, generatedAt: "" });
 
-export async function serve(cfg: Config, opts: { host?: string; port?: number }): Promise<void> {
+export async function serve(cfg: Config, opts: { host?: string; port?: number; focus?: string }): Promise<void> {
   const mode = opts.host ?? cfg.serve.host;
   // "tailscale-https": listen on this machine only; tailscale serve brings the tablet in over HTTPS.
   const viaHttps = mode === "tailscale-https";
@@ -233,10 +234,14 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   /** Reads what `scope` covers, restarting the clocks it covers; resolves to whether it worked. */
   const refresh = (scope: ReadScope) => schedules.read(scope);
   const only = (...ports: PortName[]): ReadScope => ({ ports, features: "none" });
+  const rules = focusRules(cfg);
   const deps = {
     token, playbookKinds, sessions,
     quietAfterMinutes: cfg.serve.quietAfterMinutes,
     orbit: cfg.serve.orbit,
+    ...(cfg.focus.length && {
+      focus: { names: cfg.focus.map((f) => f.name), default: opts.focus ?? cfg.serve.focus, view: (s: Snapshot, name: string) => focusView(s, rules, name) },
+    }),
     snapshot: () => snap,
     history: () => inputs.history,
     webDir: join(ROOT, "web"),
@@ -346,7 +351,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
       if (JSON.stringify(next) === JSON.stringify(update)) return;
       update = next;
       if (next) console.log(`  ${serveUpdateLine(next)}`);
-      server.publish("state", JSON.stringify({ type: "state", ...state(deps) }));
+      socket.publish(server);
     },
   });
 
@@ -364,7 +369,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
       const changed = !sameSnapshot(snap, next) || JSON.stringify(up) !== JSON.stringify(toolsUp);
       snap = next;
       toolsUp = up;
-      if (changed) server.publish("state", JSON.stringify({ type: "state", ...state(deps) }));
+      if (changed) socket.publish(server);
       return true;
     }).catch((e) => {
       console.error(`work serve: refresh failed: ${(e as Error).message}`);
@@ -373,24 +378,24 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     return queue;
   };
 
-  const server = Bun.serve({
+  const socket = stateSocket(deps);
+  const server = Bun.serve<Viewer>({
     hostname: host,
     port,
     fetch(req, srv) {
       const url = new URL(req.url);
       if (url.pathname === "/ws") {
         if (!tokenOk(url.searchParams.get("token"), token)) return new Response("missing or wrong token", { status: 401 });
-        return srv.upgrade(req) ? undefined : new Response("expected a WebSocket", { status: 400 });
+        return srv.upgrade(req, { data: socket.viewer(url) }) ? undefined : new Response("expected a WebSocket", { status: 400 });
       }
       return handle(req, deps);
     },
     websocket: {
       open(ws) {
-        ws.subscribe("state");
-        ws.send(JSON.stringify({ type: "state", ...state(deps) }));
+        socket.open(ws);
         deps.looked();
       },
-      message() {},
+      message: (ws, raw) => socket.message(ws, raw),
     },
   });
 

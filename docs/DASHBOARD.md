@@ -11,6 +11,7 @@
 - [Needs you](#needs-you)
 - [Your PRs](#your-prs)
 - [Counters](#counters)
+- [Focus](#focus)
 - [Light or dark](#light-or-dark)
 - [Upright or on a phone](#upright-or-on-a-phone)
 - [Factories](#factories)
@@ -120,6 +121,15 @@ Across the top: agents waiting, reviews, CI red, changes, to merge, PRs waiting 
 - **Tap Agents waiting** to open the first waiting agent.
 
 **When it updates:** sessions update the moment the Claude Code hook records a change. PRs and tickets refresh every `serve.refreshSeconds`.
+
+## Focus
+
+With [focuses](../README.md#focus-work-and-side-projects-apart) configured, a switcher sits beside the counters: **All**, then each focus.
+
+- **Tap a focus** to see only its agents, needs, PRs and factories. The counters and the tab's title count that focus only.
+- **"4 hidden"** says how much the focus leaves out. Hover it for a breakdown, and tap it to go back to All.
+- **The choice stays.** The device remembers it, and the address carries it (`?focus=side`), so a bookmark or a shared link opens on that focus.
+- **A device that never chose** opens on `serve.focus` (or `work serve --focus`), else All.
 
 ## Light or dark
 

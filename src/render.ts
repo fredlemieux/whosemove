@@ -55,17 +55,27 @@ function age(iso: string): string {
   return mins < 1 ? "just now" : mins < 60 ? `${mins}m ago` : `${Math.floor(mins / 60)}h ago`;
 }
 
-export function renderNext(snap: Snapshot, all: boolean): string {
-  const needs = all ? snap.needs : snap.needs.filter((n) => n.kind !== "stale");
+/** A focus `snap` was narrowed to, and the whole snapshot, whose numbering `work go <n>` goes by. */
+export interface NextFocus {
+  name: string;
+  whole: Snapshot;
+}
+
+export function renderNext(snap: Snapshot, all: boolean, focus?: NextFocus): string {
+  const listed = (s: Snapshot) => (all ? s.needs : s.needs.filter((n) => n.kind !== "stale"));
+  const needs = listed(snap);
+  const numbered = listed(focus?.whole ?? snap);
   const stale = snap.needs.length - needs.length;
-  const lines = [dim(`Needs you · ${needs.length} · updated ${age(snap.generatedAt)}`), ""];
-  needs.forEach((n, i) => {
+  const lines = [dim(`Needs you · ${needs.length}${focus ? ` · focus ${focus.name}` : ""} · updated ${age(snap.generatedAt)}`), ""];
+  for (const n of needs) {
     const shown = trunc(n.itemKey, 22).trimEnd();
     const key = link(bold(shown), n.links?.ticket) + " ".repeat(22 - shown.length);
-    lines.push(` ${String(i + 1).padStart(2)}  ${BADGE[n.kind]}  ${key} ${trunc(n.summary, 48)} ${link(dim(n.detail), n.links?.pr)}`);
-  });
+    lines.push(` ${String(numbered.indexOf(n) + 1).padStart(2)}  ${BADGE[n.kind]}  ${key} ${trunc(n.summary, 48)} ${link(dim(n.detail), n.links?.pr)}`);
+  }
   if (needs.length === 0) lines.push("  Nothing needs you. 🎉");
   if (stale > 0) lines.push("", dim(`  + ${stale} stale (work next --all)`));
+  const elsewhere = numbered.length - needs.length;
+  if (elsewhere > 0) lines.push(dim(`  + ${elsewhere} hidden in other focuses (work next without --focus)`));
   lines.push(...renderMyPrs(snap));
   for (const e of snap.errors) lines.push(c(33)(`  ⚠ ${e}`));
   lines.push("", dim("  work go <n> to jump"));

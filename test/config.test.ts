@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { buildAdapter } from "../src/adapters/registry";
 import { approvalsFor, type FeatureConfig, parseConfig, parseFeatures, promptSwallowedBy } from "../src/config";
+import type { Focus } from "../src/focus";
 import type { Station } from "../src/types";
 
 describe("parseConfig", () => {
@@ -349,6 +350,135 @@ describe("parseConfig features", () => {
     test("fills its connection from the tickets port", () => {
       const cfg = parseConfig({ tickets: { adapter: "jira", baseUrl: "https://acme.atlassian.net" }, features: [{ name: "F", adapter: "jira", jql: "x" }] });
       expect(cfg.features[0]?.baseUrl).toBe("https://acme.atlassian.net");
+    });
+  });
+});
+
+describe("parseConfig focus", () => {
+  describe("when it's not set", () => {
+    test("has no focuses", () => {
+      expect(parseConfig({}).focus).toEqual([]);
+    });
+  });
+
+  describe("with a list of repos", () => {
+    let focus: Focus[];
+    beforeEach(() => {
+      focus = parseConfig({ focus: { work: ["acme/*", "shop"], side: ["garden-shed"] } }).focus;
+    });
+
+    test("keeps the focuses in config order", () => {
+      expect(focus.map((f) => f.name)).toEqual(["work", "side"]);
+    });
+
+    test("takes the list as its repos", () => {
+      expect(focus[0]!.repos).toEqual(["acme/*", "shop"]);
+    });
+
+    test("claims neither repo-less things nor tickets", () => {
+      expect([focus[0]!.noRepo, focus[0]!.tickets]).toEqual([false, false]);
+    });
+  });
+
+  describe("with the object form", () => {
+    let focus: Focus;
+    beforeEach(() => {
+      focus = parseConfig({ focus: { work: { repos: ["acme/*"], tickets: true } } }).focus[0]!;
+    });
+
+    test("takes its repos", () => {
+      expect(focus.repos).toEqual(["acme/*"]);
+    });
+
+    test("takes its tickets flag", () => {
+      expect(focus.tickets).toBe(true);
+    });
+  });
+
+  describe("with noRepo alone", () => {
+    test("is a focus with no repos", () => {
+      expect(parseConfig({ focus: { personal: { noRepo: true } } }).focus[0]).toEqual({ name: "personal", repos: [], noRepo: true, tickets: false });
+    });
+  });
+
+  describe("when it isn't an object", () => {
+    test("is refused", () => {
+      expect(() => parseConfig({ focus: ["acme/*"] })).toThrow(`"focus" must be an object of named focuses`);
+    });
+  });
+
+  describe("with a focus that's neither a list nor an object", () => {
+    test("is refused naming it", () => {
+      expect(() => parseConfig({ focus: { work: "acme/*" } })).toThrow(`Focus "work": must be a list of repos`);
+    });
+  });
+
+  describe("with an unknown key", () => {
+    test("is refused listing the known ones", () => {
+      expect(() => parseConfig({ focus: { work: { repo: ["acme/*"] } } })).toThrow("known: repos, noRepo, tickets");
+    });
+  });
+
+  describe("with a repo that has two slashes", () => {
+    test("is refused", () => {
+      expect(() => parseConfig({ focus: { work: ["acme/shop/web"] } })).toThrow(`"acme/shop/web" isn't a repo`);
+    });
+  });
+
+  describe("with a repo that isn't text", () => {
+    test("is refused", () => {
+      expect(() => parseConfig({ focus: { work: [7] } })).toThrow("7 isn't a repo");
+    });
+  });
+
+  describe("with noRepo that isn't true or false", () => {
+    test("is refused", () => {
+      expect(() => parseConfig({ focus: { personal: { noRepo: "yes" } } })).toThrow("noRepo must be true or false");
+    });
+  });
+
+  describe("with tickets that isn't true or false", () => {
+    test("is refused", () => {
+      expect(() => parseConfig({ focus: { work: { tickets: 1 } } })).toThrow("tickets must be true or false");
+    });
+  });
+
+  describe("with a focus that claims nothing", () => {
+    test("is refused", () => {
+      expect(() => parseConfig({ focus: { work: [] } })).toThrow(`Focus "work": claims nothing`);
+    });
+  });
+
+  describe("with a factory that names a focus", () => {
+    test("keeps it as a list", () => {
+      const cfg = parseConfig({ focus: { work: ["acme/*"] }, features: [{ name: "Checkout", adapter: "command", run: "x", focus: "work" }] });
+      expect(cfg.features[0]!.focus).toEqual(["work"]);
+    });
+  });
+
+  describe("with a factory that names a focus the config doesn't have", () => {
+    test("is refused naming the ones there are", () => {
+      expect(() => parseConfig({ focus: { work: ["acme/*"] }, features: [{ name: "Checkout", adapter: "command", run: "x", focus: "side" }] }))
+        .toThrow(`Factory "Checkout": no focus called "side" (configured: work)`);
+    });
+  });
+
+  describe("with a factory whose focus isn't a name", () => {
+    test("is refused", () => {
+      expect(() => parseConfig({ focus: { work: ["acme/*"] }, features: [{ name: "Checkout", adapter: "command", run: "x", focus: 3 }] }))
+        .toThrow(`Factory "Checkout": focus must be a focus's name`);
+    });
+  });
+
+  describe("with serve.focus naming a focus", () => {
+    test("keeps it", () => {
+      expect(parseConfig({ focus: { work: ["acme/*"] }, serve: { focus: "work" } }).serve.focus).toBe("work");
+    });
+  });
+
+  describe("with serve.focus naming no focus", () => {
+    test("is refused", () => {
+      expect(() => parseConfig({ focus: { work: ["acme/*"] }, serve: { focus: "side" } })).toThrow(`serve.focus: no focus called "side"`);
     });
   });
 });

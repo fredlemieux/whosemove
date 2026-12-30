@@ -13,7 +13,7 @@ const hashToken = new URLSearchParams(location.hash.slice(1)).get("token");
 if (hashToken) {
   localStorage.setItem("work-token", hashToken);
   const rest = location.hash.slice(1).split("&").filter((p) => !p.startsWith("token=")).join("&");
-  history.replaceState(null, "", location.pathname + (rest ? `#${rest}` : ""));
+  history.replaceState(null, "", location.pathname + location.search + (rest ? `#${rest}` : ""));
 }
 const token = localStorage.getItem("work-token");
 
@@ -1037,8 +1037,10 @@ function render() {
   fitHeader(); // after the Refresh label is set: its width counts towards which layout fits
   renderFactory(); // once the header is final: a ticket's address scrolls the board against its height
   if (openSession) updateInboxHeader();
+  renderFocus();
   const waiting = snap.sessions.filter((s) => s.waiting).length;
-  document.title = waiting ? `(${waiting}) whosemove` : "whosemove";
+  const name = state.focus?.current ? `whosemove · ${state.focus.current}` : "whosemove";
+  document.title = waiting ? `(${waiting}) ${name}` : name;
 }
 
 function showReadAt(iso) {
@@ -1250,6 +1252,69 @@ $("reply").onsubmit = (e) => {
   input.value = "";
 };
 
+// ── focus (config "focus"): All, or one named slice of the work, such as work or side projects. The server sends the
+// state as the chosen focus shows it, so the counters, lists and title all follow. The choice is kept on this device and
+// in the address (?focus=, beside the #route), so a bookmark or a shared link opens on it. "" is All; never chosen, the
+// server's default (work serve --focus) applies.
+const FOCUS_KEY = "work-focus";
+let focusWish = new URLSearchParams(location.search).get("focus");
+if (focusWish !== null) saveFocus(focusWish);
+else try { focusWish = localStorage.getItem(FOCUS_KEY); } catch {}
+
+function saveFocus(name) {
+  try { localStorage.setItem(FOCUS_KEY, name); } catch {}
+}
+
+// The focus asked for, as a query parameter after `sep`; nothing when it was never chosen.
+const focusQuery = (sep) => (focusWish === null ? "" : `${sep}focus=${encodeURIComponent(focusWish)}`);
+
+// The address says the focus shown, so copying it shares the view. Replaced, not pushed: Back goes between places.
+function showFocusInAddress(name) {
+  const q = new URLSearchParams(location.search);
+  if (name) q.set("focus", name);
+  else q.delete("focus");
+  const search = q.toString() ? `?${q}` : "";
+  if (search !== location.search) history.replaceState(history.state, "", location.pathname + search + location.hash);
+}
+
+async function chooseFocus(name) {
+  focusWish = name;
+  saveFocus(name);
+  showFocusInAddress(name);
+  if (socket?.readyState === WebSocket.OPEN) return socket.send(JSON.stringify({ type: "focus", focus: name }));
+  const s = await api(`/api/state${focusQuery("?")}`);
+  if (s.snapshot) receiveState(s), render();
+}
+
+const HIDDEN_KINDS = [["needs", "move", "moves"], ["agents", "agent", "agents"], ["prs", "PR", "PRs"], ["factories", "factory", "factories"]];
+
+// The switcher, then how much the focus leaves out: a tap on that shows All, so nothing is out of reach.
+function renderFocus() {
+  const f = state.focus;
+  const bar = $("focus");
+  bar.hidden = !f;
+  if (!f) return;
+  const choice = (name, label) => {
+    const on = f.current === name;
+    const b = el("button", on ? "on" : null, label);
+    b.setAttribute("aria-pressed", String(on));
+    b.onclick = () => !on && chooseFocus(name);
+    return b;
+  };
+  const parts = [choice("", "All"), ...f.names.map((n) => choice(n, n))];
+  const hidden = HIDDEN_KINDS.filter(([k]) => f.hidden[k] > 0);
+  const total = hidden.reduce((sum, [k]) => sum + f.hidden[k], 0);
+  if (f.current && total) {
+    const hint = el("button", "focus-hidden");
+    hint.append(el("b", null, String(total)), el("span", "long", " hidden in other focuses"), el("span", "short", " hidden"));
+    hint.title = `${hidden.map(([k, one, many]) => `${f.hidden[k]} ${f.hidden[k] === 1 ? one : many}`).join(", ")} in other focuses: tap for All`;
+    hint.onclick = () => chooseFocus("");
+    parts.push(hint);
+  }
+  bar.replaceChildren(...parts);
+  showFocusInAddress(f.current);
+}
+
 // ── live connection
 function showPair() {
   $("pair").hidden = false;
@@ -1257,9 +1322,10 @@ function showPair() {
 
 let backoff = 500;
 let boot = null; // which start of the server this page came from
+let socket = null; // the live connection, which a focus switch is sent down
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
+  const ws = (socket = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}${focusQuery("&")}`));
   ws.onopen = () => {
     backoff = 500;
     $("dot").classList.add("on");
@@ -1331,7 +1397,7 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", showTheme
 showTheme();
 // iPad suspends pages: reconnect promptly when it comes back.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && state) api("/api/state").then((s) => s.snapshot && (receiveState(s), render()));
+  if (!document.hidden && state) api(`/api/state${focusQuery("?")}`).then((s) => s.snapshot && (receiveState(s), render()));
 });
 
 // ── keep the screen on while the dashboard is open (needs HTTPS: work serve --host tailscale-https).
