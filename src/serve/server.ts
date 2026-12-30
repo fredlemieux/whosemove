@@ -17,6 +17,7 @@ import { checkForUpdate, headCommit, noteServed, readUpdateState, runUpdate, typ
 import { handle, loadStatic, state, tokenOk, type ServeDeps } from "./app";
 import { forget, noteRunning, predecessorGone, startReplacement } from "./lifecycle";
 import { type ReadClock, readSchedules, readsInFlight } from "./refresh";
+import { versionCheck } from "./version-check";
 
 export const TOKEN_PATH = process.env.WORK_SERVE_TOKEN_FILE ?? join(homedir(), ".config/work/serve-token");
 const ROOT = join(import.meta.dir, "../..");
@@ -257,6 +258,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
       return snap.generatedAt;
     },
     looked: () => schedules.looked(),
+    checkVersion: () => checkVersion(true),
     clock: (): ReadClock => reads.clock(schedules.clocks()),
     // After a merge the PR leaves the list; the next refresh shows that.
     // The snapshot can be minutes old, so the code host is asked again first, and the merge is pinned to the commit checked.
@@ -331,19 +333,19 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
     tools,
   };
 
-  // Fetches at most once a day (always at start); notices a local update (work update, git pull) within minutes.
-  const checkVersion = async (fetch: boolean) => {
-    try {
-      if (!updateChecksOff && (fetch || shouldCheck(readUpdateState(), Date.now(), false))) await checkForUpdate();
+  // Fetches at start, on Refresh, and otherwise once a day; notices a local update (work update, git pull) within minutes.
+  const checkVersion = versionCheck({
+    off: updateChecksOff,
+    due: () => shouldCheck(readUpdateState(), Date.now(), false),
+    fetch: () => checkForUpdate(),
+    show: async () => {
       const next = serveUpdate(readUpdateState(), startedHead, await headCommit(), updateChecksOff);
       if (JSON.stringify(next) === JSON.stringify(update)) return;
       update = next;
       if (next) console.log(`  ${serveUpdateLine(next)}`);
       server.publish("state", JSON.stringify({ type: "state", ...state(deps) }));
-    } catch {
-      // a failed version check must never break the server
-    }
-  };
+    },
+  });
 
   // One read at a time; each publishes only when something changed, and resolves to whether it worked.
   // A read of every port also checks which tools answer.
