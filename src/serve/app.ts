@@ -8,7 +8,7 @@ import type { MergeOutcome, PastSession } from "../adapters/types";
 import type { PullRequest, Session, Snapshot } from "../types";
 import type { Changes, ServeUpdate } from "../update";
 import type { ReadClock } from "./refresh";
-import { agentLink, prWorktree, proxiedPath, sessionLink, ticketLink, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
+import { agentLink, openCommand, prWorktree, proxiedPath, sessionLink, ticketLink, worktreeLink, type ToolInfo, type ToolsConfig } from "./tools";
 
 /** Keys the dashboard may press in an agent's terminal. Nothing that quits apps or switches windows. */
 export const KEYS = ["enter", "escape", "up", "down", "left", "right", "tab", "shift+tab", "backspace", "ctrl+c"];
@@ -42,6 +42,8 @@ export interface ServeDeps {
   /** Opens a URL on this computer (only ever one taken from the snapshot). */
   /** Opens a link on the Mac; resolves to a note for the person when it couldn't do it the best way. */
   openUrl(url: string): Promise<string | undefined | void>;
+  /** Runs a tool's own `open` command line on this computer. */
+  runOpen(line: string): Promise<void>;
   /** Squash-merges one of your PRs, when the code host can; absent, the dashboard offers no merge button. */
   mergePr?(pr: PullRequest): Promise<{ ok: true; outcome: MergeOutcome } | { ok: false; reason: string }>;
   /** Reruns a PR's failed CI, when the code host can; absent, the dashboard offers no rerun button. */
@@ -372,7 +374,8 @@ export async function handle(req: Request, deps: ServeDeps): Promise<Response> {
           if (!url) return fail(404, card ? `${tool.name ?? b.tool} has no page for tickets` : "no such ticket in a factory here");
         }
         if (b.onMac === true) {
-          const note = await deps.openUrl(url);
+          const own = openCommand(tool, url);
+          const note = own ? await deps.runOpen(own) : await deps.openUrl(url);
           return json({ ok: true, onMac: true, ...(note && { note }) });
         }
         const proxied = tool.remote && tools.proxyOrigin ? tools.proxyOrigin + proxiedPath(tool, b.tool as string, deps.token, url) : undefined;

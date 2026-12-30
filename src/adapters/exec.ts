@@ -19,6 +19,23 @@ export async function run(
 /** Runs a shell command line, so config can use pipes, ~ and quoting. */
 export const sh = (line: string, env?: Record<string, string | undefined>) => run(["sh", "-c", line], { env });
 
+/**
+ * Starts a shell command line that launches something, such as an app, and waits only for the shell to exit.
+ * Its output is ignored, so a child it leaves running can't hold the call open; a shell still running after
+ * `timeoutMs` is killed.
+ */
+export async function launch(line: string, timeoutMs: number): Promise<void> {
+  const proc = Bun.spawn(["sh", "-c", line], { stdin: "ignore", stdout: "ignore", stderr: "ignore", env: { ...process.env, CMUX_QUIET: "1" } });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<"timeout">((done) => (timer = setTimeout(() => done("timeout"), timeoutMs)));
+  const code = await Promise.race([proc.exited, timedOut]).finally(() => clearTimeout(timer));
+  if (code === "timeout") {
+    proc.kill();
+    throw new Error(`${line.slice(0, 60)} timed out after ${timeoutMs}ms`);
+  }
+  if (code !== 0) throw new Error(`${line.slice(0, 60)} failed (${code})`);
+}
+
 /** Single-quotes a value for safe substitution into a shell command line. */
 export const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
