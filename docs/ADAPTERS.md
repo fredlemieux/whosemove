@@ -319,7 +319,7 @@ From each transcript it reads only three things: when the session started, every
 - **What's in it:** for each transcript, by its path: its session id, project folder, branches, PRs, start and end times, and how far it has been read. Nothing anyone wrote in a session.
 - **Why it's kept:** transcripts only grow, so each read picks up where the last stopped, and only reads what was appended since.
 - **Its size:** about 300 bytes per session, so around 6 MB for 15,000 sessions.
-- **Its first build** reads every transcript once, which can take a while with many (tens of seconds for gigabytes of them). Later reads take a second or two.
+- **Its first build** reads every transcript once, which can take a while with many (tens of seconds for gigabytes of them). `work serve` doesn't wait for it: the factory shows at once, and its past sessions join it once they're read. Later reads take a second or two.
 - **When it's rebuilt:** a new version of whosemove that keeps something else rebuilds it, and so does a corrupt file.
 - **What's dropped:** a transcript that is gone, or older than `maxAgeDays`, leaves it on the next read.
 - **It's safe to delete.** It's a cache: deleting it only costs one slower read, which rebuilds it. Nothing is lost.

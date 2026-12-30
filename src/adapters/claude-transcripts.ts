@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { expandHome } from "../paths";
@@ -15,6 +16,7 @@ const DAY_MS = 86_400_000;
 /** How much of a transcript is read at once. A longer line is read whole, however long. */
 const CHUNK_BYTES = 8 * 1024 * 1024;
 const FILES_AT_ONCE = 4;
+const STATS_AT_ONCE = 32;
 
 /** What the index keeps of one transcript: how far it has been read, and what matching needs from what was read. */
 export interface IndexEntry {
@@ -141,30 +143,28 @@ export interface Transcript {
   mtimeMs: number;
 }
 
-/** Each session's own transcript in the projects folders, newer than `since`. A subagent's, in a folder of its session's, is left out. */
-export function listTranscripts(dirs: string[], since: number): Transcript[] {
-  const out: Transcript[] = [];
+/** The entries of a folder, or none when it isn't one (or is gone). */
+const entriesOf = (dir: string) => readdir(dir).catch(() => [] as string[]);
+
+/**
+ * Each session's own transcript in the projects folders, newer than `since`. A subagent's, in a folder of its
+ * session's, is left out. Everything is asked of the disk without blocking, a few at a time: there can be tens of
+ * thousands of them, and the server goes on answering meanwhile.
+ */
+export async function listTranscripts(dirs: string[], since: number): Promise<Transcript[]> {
+  const found: Omit<Transcript, "size" | "mtimeMs">[] = [];
   for (const root of dirs) {
-    if (!existsSync(root)) continue;
-    for (const project of readdirSync(root)) {
-      let names: string[];
-      try {
-        names = readdirSync(join(root, project));
-      } catch {
-        continue; // not a folder
-      }
-      for (const name of names.filter((n) => n.endsWith(".jsonl"))) {
-        const path = join(root, project, name);
-        try {
-          const st = statSync(path);
-          if (st.isFile() && st.mtimeMs >= since) out.push({ path, project, sessionId: basename(name, ".jsonl"), size: st.size, mtimeMs: st.mtimeMs });
-        } catch {
-          // gone since it was listed
-        }
-      }
-    }
+    const projects = await entriesOf(root);
+    const names = await mapAtMost(projects, STATS_AT_ONCE, (project) => entriesOf(join(root, project)));
+    projects.forEach((project, i) => {
+      for (const name of names[i]!.filter((n) => n.endsWith(".jsonl"))) found.push({ path: join(root, project, name), project, sessionId: basename(name, ".jsonl") });
+    });
   }
-  return out;
+  const stats = await mapAtMost(found, STATS_AT_ONCE, (t) => stat(t.path).catch(() => undefined)); // gone since it was listed
+  return found.flatMap((t, i) => {
+    const st = stats[i];
+    return st?.isFile() && st.mtimeMs >= since ? [{ ...t, size: st.size, mtimeMs: st.mtimeMs }] : [];
+  });
 }
 
 /** A transcript's entry brought up to date: kept when unchanged, read on when it grew, read again when it shrank. */
@@ -213,7 +213,7 @@ export function claudeTranscriptsAdapter(opts: AdapterOptions): HistorySource {
   return {
     async collect(ctx) {
       const o = options(opts, ctx.env);
-      const { index, changed } = await refreshIndex(readIndex(o.index), listTranscripts(o.dirs, ctx.now - o.maxAgeMs));
+      const { index, changed } = await refreshIndex(readIndex(o.index), await listTranscripts(o.dirs, ctx.now - o.maxAgeMs));
       if (changed) writeIndex(o.index, index);
       return Object.values(index.files).filter((e) => e.branches.length || e.prs.length).map(pastSession);
     },

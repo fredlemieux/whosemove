@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assemble, collect, collectInputs, type Inputs, PORTS_ONLY } from "../src/collect";
+import { assemble, collect, collectInputs, EVERYTHING, type Inputs, PORTS_ONLY } from "../src/collect";
 import { type Config, parseConfig } from "../src/config";
 import type { FeatureView, Snapshot } from "../src/types";
 
@@ -320,6 +320,28 @@ describe("collecting past sessions", () => {
 
     test("lists none on a ticket it didn't work on", () => {
       expect(assemble(cfg, inputs).features[0]!.cards.find((c) => c.key === "CHK-2")!.pastSessions).toEqual([]);
+    });
+  });
+
+  describe("with a factory read that doesn't wait for them", () => {
+    let first: Inputs;
+    beforeEach(async () => {
+      first = await collectInputs(cfg, EVERYTHING, undefined, { waitForHistory: false });
+      await collectInputs(cfg, { ports: [], features: "all" }); // waits for the read the first one started
+    });
+
+    test("has them on a later read of anything, once read", async () => {
+      expect((await collectInputs(cfg, { ports: [], features: "none" }, first)).history.map((s) => s.sessionId)).toEqual(["past-1"]);
+    });
+  });
+
+  describe("with a history adapter that can't read", () => {
+    beforeEach(() => {
+      cfg = { ...cfg, history: { adapter: "claude-transcripts", maxAgeDays: 0 } };
+    });
+
+    test("says why under the list", async () => {
+      expect(assemble(cfg, await collectInputs(cfg)).errors).toEqual([expect.stringContaining("history (claude-transcripts): \"maxAgeDays\"")]);
     });
   });
 

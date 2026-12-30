@@ -110,15 +110,53 @@ async function readFeature(f: FeatureConfig, now: number, prev: FeatureRead | un
   }
 }
 
+/** One history config's reads: the one running, if any, and what the last one gave. */
+interface HistoryReads {
+  running?: Promise<void>;
+  /** What the last read that worked found. */
+  latest?: PastSession[];
+  /** The last read's errors. */
+  errors: string[];
+}
+
+/** By the history config, so reads of the same config share them, as the server's reads do. */
+const historyReads = new WeakMap<AdapterOptions, HistoryReads>();
+
+/**
+ * Starts a read of the history port, unless one is running already; resolves when the running read ends. A read that
+ * fails keeps what the last one that worked found.
+ */
+function readHistory(cfg: Config, now: number): Promise<void> {
+  let reads = historyReads.get(cfg.history);
+  if (!reads) historyReads.set(cfg.history, (reads = { errors: [] }));
+  const own = reads;
+  own.running ??= (async () => {
+    const errors: string[] = [];
+    const w = tryWire("history", cfg, now, errors);
+    const found = w && (await attempt(w.label, errors, () => w.adapter.collect(w.ctx), undefined));
+    if (found) own.latest = found;
+    own.errors = errors;
+  })().finally(() => (own.running = undefined));
+  return own.running;
+}
+
+export interface CollectOptions {
+  /**
+   * Wait for the history read a factory read starts. Default true. The server doesn't: a first read of every
+   * transcript can take a minute, so the factory shows at once, and its past sessions join it on a later read.
+   */
+  waitForHistory?: boolean;
+}
+
 /** Collects what `scope` covers (everything by default), keeping `prev` for the rest. */
-export async function collectInputs(cfg: Config, scope: ReadScope = EVERYTHING, prev: Inputs = EMPTY): Promise<Inputs> {
+export async function collectInputs(cfg: Config, scope: ReadScope = EVERYTHING, prev: Inputs = EMPTY, opts: CollectOptions = {}): Promise<Inputs> {
   const now = Date.now();
   const next: Inputs = { ...prev, errors: { ...prev.errors } };
   const picked = new Set(featuresIn(scope, cfg.features.map((f) => f.name)));
   const reads = Promise.all(cfg.features.filter((f) => picked.has(f.name)).map(async (f) => [f.name, await readFeature(f, now, prev.features[f.name])] as const));
   // Past sessions only show on a factory's tickets, so they are read whenever a factory is.
-  const ports: PortName[] = picked.size ? [...scope.ports, "history"] : [...scope.ports];
-  await Promise.all(ports.map(async (port) => {
+  const history = picked.size ? readHistory(cfg, now) : undefined;
+  await Promise.all(scope.ports.map(async (port) => {
     const errors: string[] = [];
     const w = tryWire(port, cfg, now, errors);
     if (w) {
@@ -136,12 +174,18 @@ export async function collectInputs(cfg: Config, scope: ReadScope = EVERYTHING, 
           next.sessions = await attempt(w.label, errors, async () => withApps(await s.adapter.collect(s.ctx), appsFor(cfg.sessions)), []);
           break;
         }
-        case "history": next.history = await attempt(w.label, errors, () => (w as Wired<"history">).adapter.collect(w.ctx), prev.history); break;
       }
     }
     next.errors[port] = errors;
   }));
   next.features = { ...prev.features, ...Object.fromEntries(await reads) };
+  if (history && opts.waitForHistory !== false) await history;
+  // Whatever read last finished, even one started by an earlier read: so it shows on the next read of anything.
+  const found = historyReads.get(cfg.history);
+  if (found) {
+    next.history = found.latest ?? prev.history;
+    next.errors.history = found.errors;
+  }
   return next;
 }
 

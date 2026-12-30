@@ -73,10 +73,13 @@ export function pastSessionMatcher(history: PastSession[], o: MatchOptions): (wo
     const branches = new Set([...work.prs.map((p) => p.branch), ...work.worktreeBranches].filter(usable));
     const onBranch = new Set([...(byKey.get(work.key) ?? []), ...[...branches].flatMap((b) => byBranch.get(b) ?? [])]);
     const linked = new Set([...prs].flatMap((id) => byPr.get(id) ?? []));
-    const seen = new Set(work.liveIds);
-    return [...new Set([...onBranch, ...linked])]
-      .sort((a, b) => b.endedAt.localeCompare(a.endedAt))
-      .filter((s) => !seen.has(s.sessionId) && !!seen.add(s.sessionId))
+    // One per session id, the newest, leaving out the live ones: a session can be found in two folders.
+    const newest = new Map<string, PastSession>();
+    for (const s of [...onBranch, ...linked].sort((a, b) => b.endedAt.localeCompare(a.endedAt))) {
+      if (!newest.has(s.sessionId)) newest.set(s.sessionId, s);
+    }
+    for (const id of work.liveIds) newest.delete(id);
+    return [...newest.values()]
       .slice(0, MAX_PAST_SESSIONS)
       .map((s) => {
         const otherPrs = s.prs.filter((p) => !prs.has(prId(p))).length;

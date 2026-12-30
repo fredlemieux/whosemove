@@ -21,7 +21,8 @@ export interface ToolConfig {
   remote?: boolean;
   /**
    * Where in it to go, appended to `url`. `agent`: {sessionId} {project} (Claude Code's folder name for the agent's
-   * directory) {cwd}; a past session's page is built from it too, unless it needs {cwd}, which the history doesn't keep. `worktree`: {path} {pathHash} (first 12 hex digits of the path's SHA-1) {branch}. `ticket`: {feature}
+   * directory) {cwd}; a past session's page is built from it too, unless it needs {cwd}, which the history doesn't
+   * keep. `worktree`: {path} {pathHash} (first 12 hex digits of the path's SHA-1) {branch}. `ticket`: {feature}
    * (the factory's name) {key}.
    */
   links?: { agent?: string; worktree?: string; ticket?: string };
@@ -78,13 +79,13 @@ export function agentLink(tool: ToolConfig, s: Pick<Session, "hookSessionId" | "
   return tool.url + fill(tool.links.agent, { sessionId: s.hookSessionId, project: projectDir(s.cwd), cwd: s.cwd });
 }
 
-/** Whether a tool's agent link can be filled for a past session: the history keeps no folder, so not one that needs {cwd}. */
-const hasSessionLink = (tool: ToolConfig) => !!tool.links?.agent && !tool.links.agent.includes("{cwd}");
+/** A tool's agent link, when it can be filled for a past session: the history keeps no folder, so not one that needs {cwd}. */
+const sessionTemplate = (tool: ToolConfig) => (tool.links?.agent?.includes("{cwd}") ? undefined : tool.links?.agent);
 
 /** The tool's page for a past session, from its agent link, with the folder its transcript is really in as {project}. */
 export function sessionLink(tool: ToolConfig, s: Pick<PastSession, "sessionId" | "project">): string | undefined {
-  if (!hasSessionLink(tool)) return undefined;
-  return tool.url + fill(tool.links!.agent!, { sessionId: s.sessionId, project: s.project });
+  const template = sessionTemplate(tool);
+  return template && tool.url + fill(template, { sessionId: s.sessionId, project: s.project });
 }
 
 /** The tool's page for a worktree, or undefined when it has no worktree link. */
@@ -138,7 +139,7 @@ export function toolInfo(tools: ToolsConfig, up: Record<string, boolean>): ToolI
     show: t.show ?? "button",
     remote: !!t.remote,
     up: !!up[id],
-    links: { agent: !!t.links?.agent, worktree: !!t.links?.worktree, ticket: !!t.links?.ticket, session: hasSessionLink(t) },
+    links: { agent: !!t.links?.agent, worktree: !!t.links?.worktree, ticket: !!t.links?.ticket, session: !!sessionTemplate(t) },
   }));
 }
 

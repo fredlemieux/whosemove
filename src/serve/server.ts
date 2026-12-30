@@ -354,7 +354,7 @@ export async function serve(cfg: Config, opts: { host?: string; port?: number })
   const reads = readsInFlight(cfg.features.map((f) => f.name), publishClock);
   const enqueue = (scope: ReadScope) => {
     queue = reads.track(scope, queue.then(async () => {
-      inputs = await collectInputs(cfg, scope, inputs);
+      inputs = await collectInputs(cfg, scope, inputs, { waitForHistory: false });
       const next = assemble(cfg, inputs);
       const up = readsEveryPort(scope) ? await checkTools(cfg.tools) : toolsUp;
       const changed = !sameSnapshot(snap, next) || JSON.stringify(up) !== JSON.stringify(toolsUp);
