@@ -131,6 +131,8 @@ describe("the focus switcher", () => {
       });
 
       test("says how much other focuses hold", async () => {
+        await page.setViewportSize({ width: 1800, height: 900 }); // wide enough for the full header, now it holds the jump field too
+        await page.waitForFunction(() => document.querySelector("header")!.dataset.fit === "full");
         expect(await page.locator(".focus-hidden").innerText()).toBe("8 hidden in other focuses");
       });
 

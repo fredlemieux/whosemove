@@ -16,6 +16,11 @@ const stroke = (from: string, to: string) => link(from, to).evaluate((el) => get
 const pauseButton = () => page.locator(".go-pause");
 const drift = () => sky().getAttribute("data-drift");
 const place = (key: string) => planet(key).getAttribute("transform");
+/** Opens a tool from the header's Tools button, as a tap on it, then on the tool, does. */
+async function pickTool(name: string) {
+  await page.locator("#tools-open").click();
+  await page.locator("#jump .jump-opt", { hasText: name }).click();
+}
 /** Waits until the rings have carried a planet on from where it is now: proof that the drift is running. */
 async function drifting(key = "CHK-5") {
   const before = await place(key);
@@ -622,7 +627,7 @@ describe("the orbit's drift", () => {
     beforeEach(async () => {
       await open({ ...orbit, motion: true, tool: "tab" });
       await drifting();
-      await page.locator("#tools .tool-tab", { hasText: "Great Scott" }).click();
+      await pickTool("Great Scott");
       await driftIs("held");
       before = await place("CHK-5");
       await page.waitForTimeout(400);
@@ -638,7 +643,7 @@ describe("the orbit's drift", () => {
 
     describe("once the tool is put away", () => {
       beforeEach(async () => {
-        await page.locator("#tools .tool-tab", { hasText: "Great Scott" }).click();
+        await pickTool("Great Scott");
         await driftIs("on");
       });
 

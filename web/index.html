@@ -34,8 +34,10 @@
   <header data-fit="full">
     <button id="home" class="brand" title="Back to whosemove"><img src="/icon-256.png" alt=""><span>whosemove</span></button>
     <div class="nav">
+      <nav class="steps" aria-label="History"><button id="back" class="step" aria-label="Back" title="Back (⌃-)" disabled>‹</button><button id="forward" class="step" aria-label="Forward" title="Forward (⌃⇧-)" disabled>›</button></nav>
       <nav id="mode" class="mode" aria-label="View" hidden><button id="mode-moves">Your moves</button><button id="mode-factory">Factory <i id="mode-count"></i></button></nav>
-      <nav id="tools" class="tools" aria-label="Tools" hidden></nav>
+      <button id="jump-open" class="jump-field" aria-haspopup="dialog" aria-label="Jump to…"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25"/><path d="m10.2 10.2 3.3 3.3"/></svg><span class="jump-words">Jump to…</span><kbd id="jump-kbd">⌘K</kbd></button>
+      <button id="tools-open" class="tools-open" aria-haspopup="dialog" hidden><span id="tools-name">Tools</span><i aria-hidden="true">▾</i></button>
     </div>
     <nav id="focus" class="focus" aria-label="Focus" hidden></nav>
     <div id="counters" class="counters"></div>
@@ -111,8 +113,23 @@
     <div id="whats-new-list"></div>
   </aside>
 
+  <div id="jump" class="jump" hidden>
+    <div class="jump-scrim"></div>
+    <div class="jump-box" role="dialog" aria-modal="true" aria-label="Jump to">
+      <div class="jump-head">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25"/><path d="m10.2 10.2 3.3 3.3"/></svg>
+        <button id="jump-scope" class="jump-scope" aria-label="Search everything, not just tools" hidden>Tools ✕</button>
+        <input id="jump-q" type="text" role="combobox" aria-expanded="true" aria-controls="jump-list" aria-autocomplete="list" aria-label="Jump to" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="jump-close" class="jump-close" aria-label="Close"><span class="esc">esc</span><span class="done">Close</span></button>
+      </div>
+      <div id="jump-list" class="jump-list" role="listbox" aria-label="Places, tools and commands"></div>
+      <div class="jump-foot"><span class="jump-keys"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>↵</kbd> open <kbd>esc</kbd> close</span><span id="jump-count"></span></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" hidden></div>
   <script type="module" src="/factory.js"></script>
+  <script type="module" src="/jump.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

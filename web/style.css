@@ -122,15 +122,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
 .col, .screen, #picker-list { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 
 /* Small controls look compact but answer to a finger: the hit area is never under 44px. */
-.chip, .row-chip, .tool-tab, .mode button, .refresh, .update, .theme, .clear-filter { position: relative; }
-.chip::after, .row-chip::after, .tool-tab::before, .mode button::before, .refresh::before, .update::before, .theme::before, .clear-filter::before {
+.chip, .row-chip, .mode button, .step, .jump-field, .tools-open, .refresh, .update, .theme, .clear-filter { position: relative; }
+.chip::after, .row-chip::after, .mode button::before, .step::before, .jump-field::before, .tools-open::before, .refresh::before, .update::before, .theme::before, .clear-filter::before {
   content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: max(100%, var(--tap)); height: max(100%, var(--tap));
 }
 
 /* ── header ── */
-/* Left to right: the name, where you can go (the views, then the tools), the counters, and at the right edge what the
-   page is connected to. app.js picks header[data-fit], the roomiest of the layouts below that the window has room for. */
+/* Left to right: the name, where you can go (Back and Forward, the views, Jump to… and the tools), the counters, and at
+   the right edge what the page is connected to. app.js picks header[data-fit], the roomiest of the layouts below that the window has room for. */
 header {
   display: grid; grid-template: "brand nav counters conn" auto / auto auto 1fr auto; align-items: center; padding: 8px 18px;
   border-bottom: 1px solid var(--line); background: color-mix(in oklab, var(--bg) 80%, transparent);
@@ -236,12 +236,17 @@ header[data-fit="stack"] .focus { max-width: 100%; margin: 6px 0 0; overflow-x: 
 :root[data-theme-choice="system"] .theme .i-system, :root[data-theme-choice="light"] .theme .i-light, :root[data-theme-choice="dark"] .theme .i-dark { display: inline; }
 .theme:active { color: var(--ink); background: var(--card-2); border-color: var(--line-2); }
 
-/* Where you can go, in one strip beside the name: Your moves | Factory (only there when a factory is configured), then
-   the tools. A tool shown here is a tab like the views; one that opens on its own is a link with an arrow. */
-.nav { grid-area: nav; justify-self: start; margin-right: 12px; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
-.nav:not(:has(> nav:not([hidden]))) { display: none; }
-.mode, .tools { display: flex; gap: 2px; }
-.mode:not([hidden]) + .tools { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--line); }
+/* Where you can go, beside the name: Back and Forward, Your moves | Factory (only there when a factory is configured),
+   Jump to… (⌘K), and Tools (only there when a tool is configured), which opens Jump to… on the tools. */
+.nav { grid-area: nav; justify-self: start; margin-right: 12px; display: flex; align-items: center; gap: 8px; }
+.steps { display: flex; margin-right: -2px; }
+.step {
+  display: grid; place-items: center; width: 28px; height: 34px; padding: 0 0 3px; border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: none; color: var(--ink-2); font-size: 21px; line-height: 1; cursor: pointer; transition: background .15s, color .15s, opacity .15s;
+}
+.step:disabled { opacity: .3; cursor: default; }
+.step:not(:disabled):active { color: var(--ink); background: var(--card-2); }
+.mode { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
 .mode button {
   display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 0; border-radius: 7px; background: none;
   color: var(--ink-2); font-size: 12.5px; font-weight: 550; white-space: nowrap; cursor: pointer;
@@ -250,19 +255,31 @@ header[data-fit="stack"] .focus { max-width: 100%; margin: 6px 0 0; overflow-x: 
 .mode button.on { color: var(--ink); background: var(--card-2); box-shadow: 0 0 0 1px var(--line-2), var(--shadow-low); }
 .mode i { font: 600 10.5px var(--mono); font-style: normal; padding: 0 5px; border-radius: 99px; color: var(--st-critical); background: color-mix(in oklab, var(--st-critical) 20%, transparent); }
 
-.tool-tab {
-  min-height: 30px; padding: 0 11px; border: 0; border-radius: 7px; background: none;
-  color: var(--ink-2); font-size: 12.5px; font-weight: 550; white-space: nowrap; cursor: pointer;
-  transition: background .15s, color .15s;
+/* Looks like a search box, and opens the overlay that is one. */
+.jump-field {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 172px; min-height: 38px; padding: 0 5px 0 10px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); color: var(--ink-3); font-size: 12.5px; white-space: nowrap; cursor: text;
+  transition: border-color .15s, background .15s, color .15s;
 }
-.tool-tab.active { color: var(--ink); background: var(--card-2); box-shadow: 0 0 0 1px var(--line-2), var(--shadow-low); }
-.tool-tab.external { font-weight: 500; }
+.jump-field svg, .jump-head svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.jump-words { flex: 1; text-align: left; }
+kbd { font: 600 10.5px/1 var(--mono); padding: 3px 6px; border-radius: 5px; border: 1px solid var(--line-2); border-bottom-width: 2px; color: var(--ink-2); background: var(--card); }
+.tools-open {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 11px 0 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg-2); color: var(--ink-2); font-size: 12.5px; font-weight: 550; white-space: nowrap; cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.tools-open i { font-style: normal; font-size: 9px; color: var(--ink-3); }
+.tools-open.active { color: var(--ink); background: var(--card-2); border-color: var(--line-2); box-shadow: var(--shadow-low); }
 
 /* Less room: shorter labels, and Refresh and the time of the read without their words. */
 header:not([data-fit="full"]) .counter .long:has(+ .short), header:not([data-fit="full"]) :is(.refresh b, .stamp-label) { display: none; }
 header:not([data-fit="full"]) .counter .short { display: inline; }
 header:not([data-fit="full"]) .refresh { padding: 0 10px; }
 header:is([data-fit="short"], [data-fit="tight"]) .counter { padding: 0 9px; }
+/* Jump to… gives up its words before the counters give up any more. */
+header:is([data-fit="tight"], [data-fit="rows"]) .jump-field { min-width: 0; }
+header:is([data-fit="tight"], [data-fit="rows"]) .jump-words { display: none; }
 /* Less still: a counter at zero has nothing to open, so it goes (unless it's the one the lists are narrowed to). */
 header[data-fit="tight"] .counter.zero:not(.active) { display: none; }
 /* Narrower than that the counters get a row of their own, all six again, spread from edge to edge. */
@@ -276,15 +293,81 @@ header[data-fit="stack"] .brand img { flex: none; }
 header[data-fit="stack"] .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 header[data-fit="stack"] .conn { gap: 8px; margin-left: 10px; }
 header[data-fit="stack"] .theme { width: 28px; margin: 0 -4px; }
-header[data-fit="stack"] .nav { max-width: 100%; margin: 4px 0 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-/* The strip scrolls sideways when a wide font or more tools make it longer than the screen; its buttons draw in first. */
-header[data-fit="stack"] :is(.mode button, .tool-tab) { padding: 0 8px; }
+/* On a phone: Back, Forward and a search button, with the views between. Tools are a search away. */
+header[data-fit="stack"] .nav { max-width: 100%; margin: 4px 0 0; gap: 6px; }
+header[data-fit="stack"] .mode button { padding: 0 8px; }
+header[data-fit="stack"] .jump-field { min-width: 0; width: 38px; padding: 0; justify-content: center; }
+header[data-fit="stack"] :is(.jump-words, .jump-field kbd, .tools-open) { display: none; }
 header[data-fit="stack"] .counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 6px -4px 0; }
 header[data-fit="stack"] .counter { padding: 0 6px; gap: 5px; font-size: 11.5px; overflow: hidden; }
 header[data-fit="stack"] .counter span { overflow: hidden; text-overflow: ellipsis; }
 
 .tool-view { flex: 1; display: flex; min-height: 0; }
 .tool-view iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
+
+/* ── Jump to… (web/jump.js): a box over the page; on a phone, the whole screen ── */
+.jump { position: fixed; inset: 0; z-index: 28; display: flex; justify-content: center; align-items: flex-start; padding: 11vh 16px 16px; }
+.jump-scrim { position: absolute; inset: 0; background: color-mix(in oklab, var(--bg) 55%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.jump-box {
+  position: relative; display: flex; flex-direction: column; width: min(660px, 100%); max-height: min(600px, 78vh); overflow: hidden;
+  border: 1px solid var(--line-2); border-radius: 14px; background: var(--card); box-shadow: var(--shadow-high);
+  animation: sheet-in .2s var(--ease) both;
+}
+.jump-head { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; min-height: 58px; border-bottom: 1px solid var(--line); color: var(--ink-3); }
+.jump-head svg { width: 18px; height: 18px; }
+#jump-q { flex: 1; min-width: 0; height: 56px; border: 0; outline: 0; background: none; color: var(--ink); font: 500 17px var(--sans); user-select: text; -webkit-user-select: text; }
+#jump-q::placeholder { color: var(--ink-3); }
+.jump-scope {
+  flex: none; min-height: 26px; padding: 0 9px; border: 1px solid color-mix(in oklab, var(--tone-working) 45%, transparent); border-radius: 99px;
+  background: color-mix(in oklab, var(--tone-working) 13%, transparent); color: var(--tone-working); font-size: 12px; font-weight: 650; cursor: pointer;
+}
+.jump-close {
+  flex: none; min-height: 26px; padding: 0 8px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 6px;
+  background: var(--card-2); color: var(--ink-2); font: 600 11px var(--mono); cursor: pointer;
+}
+.jump-close .done { display: none; }
+.jump-list { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 8px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; overscroll-behavior: contain; }
+.jump-group { --sc: var(--ink-3); }
+.jump-group.g-tools { --sc: var(--tone-working); }
+.jump-group.g-views { --sc: var(--hl-up); }
+.jump-group.g-tickets { --sc: var(--tone-you); }
+.jump-group.g-commands { --sc: var(--st-critical); }
+.jump-title {
+  display: flex; align-items: center; gap: 8px; padding: 12px 10px 5px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3);
+}
+.jump-title::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--sc); }
+.jump-opt {
+  display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 5px 10px; border: 1px solid transparent; border-radius: 9px; cursor: pointer;
+}
+.jump-opt[aria-selected="true"] { background: var(--card-2); border-color: var(--line-2); box-shadow: var(--shadow-low); }
+.jump-opt.off { opacity: .55; cursor: default; }
+.jump-icon { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--ink-3); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.jump-opt[aria-selected="true"] .jump-icon { stroke: var(--sc); }
+.jump-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
+.jump-key { flex: none; font: 700 13px var(--mono); color: var(--ink); }
+.jump-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: var(--ink); }
+.jump-opt mark { background: none; color: inherit; font-weight: 750; text-decoration: underline 2px var(--hl-up); text-underline-offset: 3px; }
+.jump-hint { flex: 0 1 auto; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-3); }
+.g-views .here .jump-hint::before { content: "here · "; color: var(--tone-ready); font-weight: 600; }
+.jump-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.jump-dot.up { background: var(--tone-done); box-shadow: 0 0 8px color-mix(in oklab, var(--tone-done) var(--halo), transparent); }
+.jump-dot.down { border: 1.5px solid var(--tone-failing); }
+.jump-badge {
+  flex: none; padding: 3px 7px; border-radius: 6px; white-space: nowrap; font-size: 10px; font-weight: 700; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--sc); background: color-mix(in oklab, var(--sc) 15%, transparent);
+}
+.jump-badge.s-blocked { color: var(--ink-2); }
+.jump-empty, .jump-none { padding: 6px 10px 8px 37px; color: var(--ink-3); font-size: 13px; }
+.jump-none { padding: 22px 10px; text-align: center; }
+.jump-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; }
+.jump-keys { display: flex; align-items: center; gap: 5px; }
+.jump-keys kbd { margin-left: 4px; }
+.jump-keys kbd:first-child { margin-left: 0; }
+
+/* A tile picked in Jump to…: it rings for a moment, so the eye finds it. */
+.tile.flash { animation: flash 1.8s var(--ease) both; }
+@keyframes flash { 0%, 45% { box-shadow: 0 0 0 3px var(--focus), var(--tile-shadow); } 100% { box-shadow: 0 0 0 3px transparent, var(--tile-shadow); } }
 
 /* ── layout ── */
 main { flex: 1; display: grid; grid-template-columns: minmax(280px, clamp(320px, 26vw, 420px)) minmax(0, 1fr); min-height: 0; }
@@ -668,7 +751,10 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .refresh:hover, .update:hover { border-color: var(--ink-3); background: var(--card-2); }
   .theme:hover { color: var(--ink); background: var(--card); border-color: var(--line-2); }
   .whats-new-close:hover { color: var(--ink); background: var(--card-2); border-color: var(--line-2); }
-  .tool-tab:not(.active):hover { color: var(--ink); background: var(--card); }
+  .step:not(:disabled):hover { color: var(--ink); background: var(--card); }
+  .jump-field:hover { color: var(--ink-2); border-color: var(--line-2); background: var(--card); }
+  .tools-open:not(.active):hover { color: var(--ink); background: var(--card); }
+  .jump-close:hover, .jump-scope:hover { border-color: var(--ink-3); }
   .mode button:not(.on):hover { color: var(--ink); }
   .frow:hover { transform: translateY(-2px); border-color: var(--line-2); box-shadow: var(--shadow-low); }
   .frow:hover .frow-go { color: var(--ink); transform: translateX(3px); }
@@ -726,6 +812,13 @@ h2 em { font-style: normal; font-size: 12px; font-weight: 500; letter-spacing: 0
   .keys { gap: 6px; }
   .keys button { flex: 1 0 auto; min-width: 46px; padding: 0 10px; }
   .sep { display: none; }
+  .jump { padding: 0; }
+  .jump-box { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .jump-close { font: 600 13px var(--sans); min-height: 32px; padding: 0 10px; }
+  .jump-close .esc, .jump-keys { display: none; }
+  .jump-close .done { display: inline; }
+  .jump-opt { min-height: 48px; }
+  .g-tickets .jump-hint { display: none; }
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }

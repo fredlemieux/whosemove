@@ -1,4 +1,4 @@
-import type { CiState, MyPrStatus, Need, NeedKind, PullRequest, RawInputs, Session, Stage, WorkItem, Worktree } from "./types";
+import type { CiState, MyPrStatus, Need, NeedKind, PrComment, PullRequest, RawInputs, Session, Stage, WorkItem, Worktree } from "./types";
 
 export function keyFor(branch: string, pattern: RegExp): { key: string; kind: "ticket" | "adhoc" } {
   const m = branch.match(pattern);
@@ -53,6 +53,30 @@ function hostHolds(pr: PullRequest): string | undefined {
   }
 }
 
+const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
+
+/**
+ * The talk on my PR, from its comments: my latest move (a push, or a reply if that came later), and each other
+ * person who commented, at their latest comment, oldest first: unanswered if that came after my move, else answered.
+ * Bots don't count, nor a comment its writer has since followed with an approval or change request: the review rules
+ * answer those.
+ */
+function talk(pr: PullRequest): { move: { at: string | null; by: "push" | "reply" }; unanswered: PrComment[]; answered: PrComment[] } {
+  const comments = pr.comments ?? [];
+  const reply = comments.filter((c) => c.author === pr.author).map((c) => c.at).sort((a, b) => ms(a) - ms(b)).at(-1);
+  const move = reply && ms(reply) > ms(pr.lastCommitAt) ? { at: reply, by: "reply" as const } : { at: pr.lastCommitAt, by: "push" as const };
+  const latest = new Map<string, string>();
+  for (const c of comments) {
+    if (c.bot || c.author === pr.author) continue;
+    const opinion = pr.reviews.find((r) => r.author === c.author);
+    if (opinion && ms(opinion.submittedAt) >= ms(c.at)) continue;
+    if (ms(c.at) > ms(latest.get(c.author))) latest.set(c.author, c.at);
+  }
+  const people = [...latest].map(([author, at]) => ({ author, at })).sort((a, b) => ms(a.at) - ms(b.at));
+  const after = (p: PrComment) => ms(p.at) > ms(move.at);
+  return { move, unanswered: people.filter(after), answered: people.filter((p) => !after(p)) };
+}
+
 const retargetStatus = (pr: PullRequest) => `#${pr.belowMerged} below it merged · retarget to ${pr.defaultBranch}`;
 
 /** One-line status of my own PR and whose move it is. */
@@ -79,6 +103,15 @@ export function myPrStatus(itemKey: string, pr: PullRequest): MyPrStatus {
     return { ...done, status: "approved, ready to merge", ready: true };
   }
   if (failing(pr)) return { ...base, status: `CI failing, fix before review`, waitingOn: "me", since: null };
+  // Someone commented since my last push or reply: they're waiting on my answer.
+  const { move, unanswered, answered } = talk(pr);
+  if (unanswered.length) {
+    return { ...base, status: `${who(unanswered.map((p) => p.author))} commented, reply${ci}`, waitingOn: "me", since: unanswered[0]!.at };
+  }
+  // I answered, and nobody is asked to review nor has approved or asked for changes: the move is theirs who commented.
+  if (answered.length && pr.requestedReviewers.length === 0 && !pr.reviews.some((r) => !r.bot)) {
+    return { ...base, status: `waiting on ${who(answered.map((p) => p.author))} after your ${move.by}${ci}`, waitingOn: "reviewers", since: move.at };
+  }
   const reviewed = pr.reviews.map((r) => r.submittedAt).sort().at(-1);
   const since = [pr.lastCommitAt, reviewed].filter(Boolean).sort().at(-1) ?? null;
   if (pr.requestedReviewers.length === 0 && pr.reviews.length === 0) {

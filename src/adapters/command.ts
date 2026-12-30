@@ -1,4 +1,4 @@
-import type { FeatureGraph, FeatureTicket, Hold, PullRequest, Session, Ticket, Worktree } from "../types";
+import type { FeatureGraph, FeatureTicket, Hold, PrComment, PullRequest, Session, Ticket, Worktree } from "../types";
 import { fillTemplate, sh } from "./exec";
 import type { AdapterContext, AdapterOptions, CodeHost, SessionSource, TicketSource, WorktreeSource } from "./types";
 
@@ -33,6 +33,12 @@ export function toTickets(value: unknown): Ticket[] {
   });
 }
 
+function toComments(port: string, index: number, value: unknown): PrComment[] {
+  const ok = Array.isArray(value) && value.every((c) => typeof c?.author === "string" && c.author !== "" && typeof c.at === "string" && !Number.isNaN(Date.parse(c.at)) && (c.bot === undefined || typeof c.bot === "boolean"));
+  if (!ok) throw new Error(`command (${port}): item ${index}'s comments must be a list of { author, at (ISO time), bot? (true or false) }`);
+  return (value as PrComment[]).map((c) => ({ author: c.author, at: c.at, ...(c.bot === true && { bot: true }) }));
+}
+
 function toPrs(port: string, value: unknown): PullRequest[] {
   return list(port, value).map((x, i) => {
     const p = check(port, x, i, { repo: "string", number: "number", title: "string", url: "string", branch: "string" });
@@ -47,6 +53,7 @@ function toPrs(port: string, value: unknown): PullRequest[] {
       reviews: p.reviews ?? [],
       lastCommitAt: p.lastCommitAt ?? null,
       requestedReviewers: p.requestedReviewers ?? [],
+      ...(p.comments !== undefined && { comments: toComments(port, i, p.comments) }),
     };
   });
 }

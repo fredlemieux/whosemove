@@ -1,4 +1,4 @@
-import type { CiState, PullRequest, ReviewDecision } from "../types";
+import type { CiState, PrComment, PullRequest, ReviewDecision } from "../types";
 import { run } from "./exec";
 import type { AdapterContext, AdapterOptions, CodeHost, MergeOutcome } from "./types";
 
@@ -13,6 +13,9 @@ const prFields = (checks: boolean) => `
   author{login} repository{nameWithOwner defaultBranchRef{name}}
   commits(last:1){nodes{commit{id oid committedDate statusCheckRollup{state ${checks ? CONTEXTS : ""}}}}}
   latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}}
+  latestReviews(first:20){nodes{author{__typename login} state submittedAt}}
+  reviews(last:20){nodes{author{__typename login} state submittedAt}}
+  comments(last:20){nodes{author{__typename login} createdAt}}
   reviewRequests(first:20){nodes{requestedReviewer{... on User{login} ... on Team{slug} ... on Bot{login}}}}
   reviewThreads(first:100){nodes{isResolved}}
   baseRef{open:associatedPullRequests(states:OPEN){totalCount} merged:associatedPullRequests(states:MERGED,last:1){nodes{number}}}`;
@@ -139,10 +142,32 @@ function belowMerged(n: any): number | undefined {
   return n.baseRef.merged?.nodes?.[0]?.number ?? undefined;
 }
 
+const isBot = (author: any) => author?.__typename === "Bot";
+
+const comment = (author: any, at: string): PrComment => ({ author: author?.login ?? "", at, ...(isBot(author) && { bot: true }) });
+
+/**
+ * Who last commented and when: comment-only reviews, from each reviewer's latest (which leaves out the author's own)
+ * and the latest few (where the author's replies in threads are), and the latest few conversation comments. An
+ * approval or change request is a review, not a comment. Undefined when GitHub wasn't asked.
+ */
+function commentsOf(n: any): PrComment[] | undefined {
+  if (!n.latestReviews && !n.reviews && !n.comments) return undefined;
+  const reviews = [...(n.latestReviews?.nodes ?? []), ...(n.reviews?.nodes ?? [])].filter((r: any) => r.state === "COMMENTED");
+  const said: PrComment[] = [
+    ...reviews.map((r: any) => comment(r.author, r.submittedAt)),
+    ...(n.comments?.nodes ?? []).map((c: any) => comment(c.author, c.createdAt)),
+  ];
+  // The same review can be both a reviewer's latest and among the latest few.
+  const once = new Map(said.filter((c) => c.author).map((c) => [`${c.author} ${c.at}`, c]));
+  return [...once.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
 export function toPr(n: any, ignore: string[] = []): PullRequest {
   const reviews: PullRequest["reviews"] = (n.latestOpinionatedReviews?.nodes ?? []).map((r: any) => ({
-    author: r.author?.login ?? "", state: r.state, submittedAt: r.submittedAt, bot: r.author?.__typename === "Bot",
+    author: r.author?.login ?? "", state: r.state, submittedAt: r.submittedAt, bot: isBot(r.author),
   }));
+  const comments = commentsOf(n);
   return {
       repo: n.repository.nameWithOwner,
       number: n.number,
@@ -166,6 +191,7 @@ export function toPr(n: any, ignore: string[] = []): PullRequest {
     ...(n.isInMergeQueue ? { inMergeQueue: true } : {}),
     ...(belowMerged(n) ? { belowMerged: belowMerged(n) } : {}),
     ...(n.reviewThreads ? { openThreads: n.reviewThreads.nodes.filter((t: any) => !t.isResolved).length } : {}),
+    ...(comments ? { comments } : {}),
   };
 }
 

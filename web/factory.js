@@ -1188,5 +1188,14 @@ function render(container, view, host) {
   }
 }
 
-window.godsEye = { render, close };
+/**
+ * What the app's Jump to… can change about the factory on show, or null when none is: which picture it is (`orbit`,
+ * null when Orbit isn't offered) and whether the line is folded, with the setters its own buttons use.
+ */
+function controls() {
+  if (!S || !S.head.isConnected || S.container.hidden) return null;
+  return { orbit: orbitOffered() ? inOrbit() : null, folded: S.folded, setPicture, setFolded };
+}
+
+window.godsEye = { render, close, controls };
 window.dispatchEvent(new Event("godseye"));

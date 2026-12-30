@@ -103,6 +103,8 @@ interface Opening {
   viewport?: { width: number; height: number };
   /** A screen a finger uses: taps, and no hover. */
   touch?: boolean;
+  /** The computer the page thinks it's on, for its keyboard shortcuts. The one running the tests by default. */
+  platform?: "MacIntel" | "Win32";
   /** What this device remembered for Keys | Titles. */
   cards?: "keys" | "titles";
   /** What this device remembered for God's-eye | Orbit. */
@@ -129,7 +131,7 @@ export interface LinkTool {
 }
 
 /** Serves the dashboard with one factory and opens it at `hash`, ready once it has rendered. */
-export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DESKTOP, touch = false, cards, picture, orbit = true, motion = false, tool, linkTools = [], work = {}, history = [] }: Opening = {}) {
+export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DESKTOP, touch = false, platform, cards, picture, orbit = true, motion = false, tool, linkTools = [], work = {}, history = [] }: Opening = {}) {
   const sessions = work.sessions ?? SESSIONS;
   const { items, needs, myPrs } = buildSnapshot({
     worktrees: work.worktrees ?? [], myPrs: work.prs ?? PRS, reviewRequests: [], tickets: [], sessions, keyPattern: KEY_PATTERN, now: NOW, staleAfterMs: 7 * 86_400_000,
@@ -181,7 +183,8 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
   // On bun test's clock (UTC), so a time made here reads the same on the page.
   context = await browser.newContext({ viewport, timezoneId: "UTC", reducedMotion: motion ? "no-preference" : "reduce", ...(touch && { hasTouch: true, isMobile: true }) });
   page = await context.newPage();
-  await page.addInitScript(([token, remembered, chart]) => {
+  await page.addInitScript(([token, remembered, chart, computer]) => {
+    if (computer) Object.defineProperty(navigator, "platform", { get: () => computer });
     localStorage.setItem("work-token", token!);
     if (remembered && !localStorage.getItem("whosemove.cards")) localStorage.setItem("whosemove.cards", remembered);
     if (chart && !localStorage.getItem("whosemove.picture")) localStorage.setItem("whosemove.picture", chart);
@@ -189,7 +192,7 @@ export async function open({ graph = GRAPH, hash = CHECKOUT_HASH, viewport = DES
     const w = window as unknown as { openedTabs: string[] };
     w.openedTabs = [];
     window.open = (url) => (w.openedTabs.push(String(url)), null);
-  }, [TOKEN, cards ?? "", picture ?? ""]);
+  }, [TOKEN, cards ?? "", picture ?? "", platform ?? ""]);
   await page.goto(`http://127.0.0.1:${server.port}/${hash}`);
   await page.locator("#updated").filter({ hasText: /\d/ }).waitFor();
   await page.locator("#factory-view [data-key]").first().waitFor({ state: "attached" });

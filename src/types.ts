@@ -42,6 +42,12 @@ export interface PullRequest {
   /** Pending review requests (users or teams). */
   requestedReviewers: string[];
   /**
+   * Who last said something on it and when, when the code host says: comment-only reviews (written in the review's
+   * body or in its threads) and conversation comments, the author's own replies included. Only the latest few are
+   * kept. Without it, an approval or change request is the only word a reviewer has.
+   */
+  comments?: PrComment[];
+  /**
    * The code host's own word on whether it would merge now (GitHub's mergeStateStatus: CLEAN, BLOCKED, DIRTY,
    * BEHIND, UNSTABLE, HAS_HOOKS, UNKNOWN). It sees what the checks list can't, like a required check that never reported.
    */
@@ -62,6 +68,13 @@ export interface PullRequest {
   mergeQueue?: boolean;
   /** It's already in its branch's merge queue. */
   inMergeQueue?: boolean;
+}
+
+/** Someone's comment on a PR, at the time they wrote it (ISO). */
+export interface PrComment {
+  author: string;
+  at: string;
+  bot?: boolean;
 }
 
 export interface MyPrStatus {
