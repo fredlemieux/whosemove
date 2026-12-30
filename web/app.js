@@ -1303,7 +1303,7 @@ function recentEntries() {
 function toolEntries() {
   return (state?.tools ?? []).map((t) => {
     const on = toolView === t.id;
-    const how = !t.up ? "not answering" : on ? "on show" : !LOCAL && !t.remote ? "opens on your computer" : t.show === "tab" ? "opens here" : "opens on its own ↗";
+    const how = !t.up ? "not answering" : on ? "on show" : !LOCAL && !t.remote ? "opens on your computer" : t.show === "tab" ? "opens here" : LOCAL && t.ownOpen ? "opens in its own app" : "opens on its own ↗";
     return { id: `tool:${t.id}`, icon: "tool", label: t.name, also: t.id, hint: how, dot: t.up ? "up" : "down", disabled: !t.up, here: on, run: () => (on ? showDashboard() : openTool(t)) };
   });
 }

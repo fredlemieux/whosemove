@@ -125,9 +125,9 @@ Other web apps running on your computer, such as a session replayer or a diff re
 }
 ```
 
-**`show`:**
-
 Every tool is listed under **Tools** in the header, which opens [Jump to…](../README.md#the-dashboard-work-serve) on the tools, and in Jump to…'s own list.
+
+**`show`:**
 
 - **`"tab"`** shows the tool under whosemove's own header, which names it on the Tools button. **whosemove** (top left, outlined while a tool is open), any counter, or picking the tool again takes you straight back, and the tool stays loaded behind it.
 - **`"button"`** (the default) opens it in a browser tab of its own instead.

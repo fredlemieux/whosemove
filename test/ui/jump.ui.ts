@@ -2,7 +2,7 @@
 // tools and views; typed into, it finds tickets, tools and views; ">" lists commands. Then the header's Back and
 // Forward. Run with `bun run test:ui`.
 import { beforeEach, describe, expect, test } from "bun:test";
-import { address, CHECKOUT_HASH, type LinkTool, open, page, PHONE } from "./gods-eye.harness";
+import { address, CHECKOUT_HASH, type LinkTool, open, openedTabs, page, PHONE, ranOnMac, TOOL_URL } from "./gods-eye.harness";
 
 /** Great Scott answers, shown as a tab; Logs is configured but isn't answering. */
 const TOOLS: { tool: "tab"; linkTools: LinkTool[] } = { tool: "tab", linkTools: [{ id: "logs", name: "Logs", links: {}, up: false }] };
@@ -249,6 +249,41 @@ describe("Jump to…", () => {
       test("stays open", async () => {
         expect(await isOpen()).toBe(true);
       });
+    });
+  });
+
+  // A tool with its own `open` command launches that on the Mac, from the hub and from a search alike, never a tab.
+  describe("picking a tool opened by its own command, from the hub", () => {
+    beforeEach(async () => {
+      await open({ tool: "own-open" });
+      await page.keyboard.press("Meta+k");
+      await option("Great Scott").click();
+      await page.locator("#toast:not([hidden])").waitFor();
+    });
+
+    test("asks the server to run the tool's command", () => {
+      expect(ranOnMac).toEqual([`launch '${TOOL_URL}/'`]); // its home page, shell-quoted
+    });
+
+    test("opens no browser tab", async () => {
+      expect(await openedTabs()).toEqual([]);
+    });
+  });
+
+  describe("picking a tool opened by its own command, from a search", () => {
+    beforeEach(async () => {
+      await open({ tool: "own-open" });
+      await search("scott");
+      await page.keyboard.press("Enter");
+      await page.locator("#toast:not([hidden])").waitFor();
+    });
+
+    test("asks the server to run the tool's command", () => {
+      expect(ranOnMac).toEqual([`launch '${TOOL_URL}/'`]); // its home page, shell-quoted
+    });
+
+    test("opens no browser tab", async () => {
+      expect(await openedTabs()).toEqual([]);
     });
   });
 
