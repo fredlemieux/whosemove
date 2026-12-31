@@ -4,7 +4,7 @@
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/dashboard-dark.png">
-  <img src="../assets/readme/dashboard-light.png" width="800" alt="The whosemove dashboard on a tablet: an agent waiting on you glows with its question, another is paused on a usage limit, needs as tiles, your PRs below, counters across the top">
+  <img src="../assets/readme/dashboard-light.png" width="800" alt="The whosemove dashboard on a tablet: a header with back and forward arrows, Jump to…, Tools and a focus switcher on All, counters under it; an agent waiting on you glows with its question, another is paused on a usage limit, needs as tiles, your PRs below">
 </picture></p>
 
 - [Agents](#agents)
@@ -141,7 +141,7 @@ At 820px wide or less (an iPad held upright, a phone), the panels stack into one
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/phone-dark.png">
-  <img src="../assets/readme/phone-light.png" width="260" alt="The dashboard on a phone: counters, then agents waiting with their questions, then the first Needs you tile">
+  <img src="../assets/readme/phone-light.png" width="260" alt="The dashboard on a phone: back and forward arrows and a search icon, the focus switcher on All, counters, then agents waiting with their questions, then the first Needs you tile">
 </picture></p>
 
 ## Factories
